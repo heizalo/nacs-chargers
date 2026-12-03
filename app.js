@@ -1,5 +1,5 @@
 // Public rate-limited key; visible to anyone by design. Replace to rotate.
-const KEY = 'DEMO_KEY';
+const KEY = 'GFcJDcM8cLHkPwBKLJ6pgBpW9Gn9w9QNC7JDLhPd';
 const API = 'https://developer.nlr.gov/api/alt-fuel-stations/v1/nearest.json';
 
 // Drop Tesla-run networks, sort by distance. Mirrored in test_smoke.py.
