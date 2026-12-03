@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Non-Tesla NACS fast chargers</title>
+<style>
+body{margin:0;padding:16px;background:#111;color:#eee;font:24px/1.3 system-ui,sans-serif}
+h1{font-size:30px;margin:0 0 12px}
+#msg{font-size:26px;margin:12px 0}.err{color:#ff6b6b}
+form{display:flex;gap:12px;margin:12px 0}
+input{flex:1;font-size:28px;padding:16px;background:#222;color:#fff;border:2px solid #555;border-radius:12px}
+button{font-size:28px;padding:18px 28px;background:#2d6cdf;color:#fff;border:0;border-radius:12px;min-height:64px}
+.row{background:#1e1e1e;border-radius:14px;padding:16px;margin:16px 0}
+.net{color:#7dd3fc;font-weight:bold}.name{font-size:28px;font-weight:bold}
+.dim{color:#aaa;font-size:21px}
+.addr{display:none;font-size:34px;font-weight:bold;background:#000;border:2px solid #fff;border-radius:10px;padding:12px;margin-top:12px}
+</style></head><body>
+<h1>Non-Tesla chargers with Tesla (NACS) plug</h1>
+<div id="msg">Locating…</div>
+<form id="f"><input id="q" placeholder="ZIP or city, state" autocomplete="off"><button>Search</button></form>
+<div id="list"></div>
+<script src="app.js"></script>
+</body></html>
