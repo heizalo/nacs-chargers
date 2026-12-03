@@ -1,0 +1,27 @@
+HTTP/2 200 
+date: Thu, 03 Dec 2026 05:17:29 GMT
+content-type: application/json; charset=utf-8
+vary: Accept-Encoding
+access-control-allow-methods: GET, POST, OPTIONS
+access-control-allow-origin: *
+access-control-max-age: 86400
+age: 0
+cache-control: max-age=0, private, must-revalidate
+last-modified: Thu, 03 Dec 2026 05:17:29 GMT
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+vary: Accept-Encoding
+vary: Accept-Encoding,Accept-Encoding,Origin
+via: https/1.1 api-umbrella (ApacheTrafficServer [cMsSf ])
+x-api-umbrella-request-id: d279b14eh43befr6vqbg
+x-cache: MISS
+x-content-type-options: nosniff
+x-permitted-cross-domain-policies: none
+x-ratelimit-limit: 10
+x-ratelimit-remaining: 9
+x-request-id: a240daa0c8cd2434914c1910aff23701
+x-runtime: 0.053838
+x-vcap-request-id: a7543591-4f91-40bc-65cf-c3cebb098445
+x-xss-protection: 1; mode=block
+x-frame-options: SAMEORIGIN
+

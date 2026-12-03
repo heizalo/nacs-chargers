@@ -1,0 +1,1 @@
+HTTP 403 "You must specify an API key using the key query parameter or x-api-key header." for /v3/referencedata and /v3/poi without key (2026-12-03). Key requires OCM account; not created per rules.
