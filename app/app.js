@@ -27,6 +27,13 @@ async function search(loc) { // loc: {latitude, longitude}
 }
 
 function render(stations) {
+  // NACS ports + max kW from ev_charging_units; falls back to the site's total DC stall count.
+  const nacs = s => {
+    const u = (s.ev_charging_units || []).map(x => x.connectors?.TESLA).filter(c => c && c.port_count);
+    if (!u.length) return `${s.ev_dc_fast_num ?? '?'} DC fast stalls`;
+    const kw = Math.max(...u.map(c => c.power_kw || 0));
+    return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
+  };
   const list = document.getElementById('list');
   list.textContent = '';
   stations.forEach(s => {
@@ -35,7 +42,7 @@ function render(stations) {
     const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); };
     line('net', s.ev_network || 'Unknown network');
     line('name', s.station_name);
-    line('', `${s.distance.toFixed(1)} mi · ${s.ev_dc_fast_num ?? '?'} DC fast stalls`);
+    line('', `${s.distance.toFixed(1)} mi · ${nacs(s)}`);
     line('', 'Hours: ' + (s.access_days_time || 'unknown'));
     line('', s.ev_pricing || 'price unknown');
     line('dim', 'live availability: not available from public data');
