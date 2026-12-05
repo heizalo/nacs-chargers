@@ -72,7 +72,7 @@ function gDir(origin, stops, dest) { // stops ordered; origin/dest are "lat,lng"
 if (typeof module !== 'undefined') module.exports = {filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
-let map, layer, me, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
+let map, layer, me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
 
 function initMap() {
@@ -88,7 +88,7 @@ function highlight(id) {
 function drawMap(stations, line) {
   if (!map) return;
   layer.clearLayers(); const pts = [];
-  if (me) { L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(layer); pts.push([me.latitude, me.longitude]); }
+  if (me) { if (!meMarker) L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(layer); pts.push([me.latitude, me.longitude]); }
   if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: '#2d6cdf', weight: 5}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
     const m = L.circleMarker([s.latitude, s.longitude], {radius: 10, color: '#000', weight: 2, fillColor: stops.has(s.id) ? '#22c55e' : '#f59e0b', fillOpacity: 1}).addTo(layer);
@@ -204,8 +204,18 @@ if (typeof document !== 'undefined') {
   $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
   const msg = $('msg');
   if (!navigator.geolocation) msg.textContent = 'No geolocation. Enter ZIP or city, state.';
-  else navigator.geolocation.getCurrentPosition(
-    p => { me = {latitude: p.coords.latitude, longitude: p.coords.longitude}; run(me); },
-    e => { msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
-    {timeout: 15000});
+  else {
+    // Live tracking: first fix runs the search; later fixes move the "You" dot, refresh distances,
+    // and re-search nearby once the car has moved > 2 mi since the last search (at most every 60 s).
+    let last = null, lastT = 0;
+    navigator.geolocation.watchPosition(p => {
+      me = {latitude: p.coords.latitude, longitude: p.coords.longitude};
+      if (!last) { last = me; lastT = Date.now(); run(me); return; }
+      if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(map); } }
+      const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]);
+      if (mode === 'nearby' && moved > 2 && Date.now() - lastT > 60000) { last = me; lastT = Date.now(); run(me); }
+      else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
+    }, e => { if (!last) msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
+    {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
+  }
 }
