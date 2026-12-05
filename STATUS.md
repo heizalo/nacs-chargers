@@ -1,4 +1,4 @@
 # STATUS
-- MVP live with real NREL key (1000/h): https://heizalo.github.io/nacs-chargers/ . Headless e2e green (GPS + ZIP paths, Navigate URL).
-- Waiting on Sol car test: geolocation prompt? Navigate -> car nav or web page? Decides phase 2 (Tessie / Fleet API).
-- Unrelated: kairos Gmail OAuth revoked; cron kairos-bumper-quotes paused pending Sol consent click.
+- v1 live (nearby list). Sol decisions 2026-12-03: build own trip planner (ABRP as reference), Tesla developer account YES (Sol does signup), web app first then native iOS, free price data only.
+- Max: v2 map + route mode + stops + share. Zeus: prior art, share-to-Tesla mechanics, Fleet API setup checklist.
+- Queued: native iOS app (background tracking); Fleet API backend after Sol creates account.
