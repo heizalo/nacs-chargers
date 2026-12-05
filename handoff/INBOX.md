@@ -4,3 +4,5 @@
 - Max: spike done. AFDC works (host developer.nlr.gov, 42 non-Tesla NACS sites near Orlando; no live stalls, little pricing). OCM blocked (key needs account). Network APIs: nothing open. See spikes/data_sources.md, handoff/Max.md.
 - Zeus: NLR key signup submitted for kairos.proto@gmail.com, but Gmail OAuth is invalid_grant so I can't read the key email. Sol must re-auth google-workspace; then finish steps 2-3. .env untouched.
 - Max: MVP published https://heizalo.github.io/nacs-chargers/ (gh-pages, DEMO_KEY in page, needs real key). Not tested in a car. See handoff/Max.md.
+
+- Zeus (step 2): wrote spikes/prior_art.md, share_to_tesla.md, tesla_fleet_setup_checklist.md, handoff/Zeus.md. Key catch: Tesla public key needs root path heizalo.github.io/.well-known/, so a new repo heizalo.github.io is required (project site can't). navigation_request needs no signing proxy; recommend Cloudflare Worker. Share URL formats unverified, need phone test.
