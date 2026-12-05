@@ -1,6 +1,7 @@
 // Public rate-limited key; visible to anyone by design. Replace to rotate.
 const KEY = 'GFcJDcM8cLHkPwBKLJ6pgBpW9Gn9w9QNC7JDLhPd';
-const API = 'https://developer.nlr.gov/api/alt-fuel-stations/v1/nearest.json';
+const BASE = 'https://developer.nlr.gov/api/alt-fuel-stations/v1/';
+const API = BASE + 'nearest.json';
 
 // Drop Tesla-run networks, sort by distance. Mirrored in test_smoke.py.
 function filterStations(list) {
@@ -14,7 +15,7 @@ async function geocode(q) {
   if (!r.ok) throw new Error('Geocoder HTTP ' + r.status);
   const j = await r.json();
   if (!j.length) throw new Error('Could not find "' + q + '"');
-  return {latitude: j[0].lat, longitude: j[0].lon};
+  return {latitude: +j[0].lat, longitude: +j[0].lon};
 }
 
 async function search(loc) { // loc: {latitude, longitude}
@@ -26,54 +27,185 @@ async function search(loc) { // loc: {latitude, longitude}
   return filterStations(JSON.parse(t).fuel_stations);
 }
 
-function render(stations) {
-  // NACS ports + max kW from ev_charging_units; falls back to the site's total DC stall count.
-  const nacs = s => {
-    const u = (s.ev_charging_units || []).map(x => x.connectors?.TESLA).filter(c => c && c.port_count);
-    if (!u.length) return `${s.ev_dc_fast_num ?? '?'} DC fast stalls`;
-    const kw = Math.max(...u.map(c => c.power_kw || 0));
-    return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
-  };
-  const list = document.getElementById('list');
-  list.textContent = '';
+
+// ---- geometry (pure; tested by test_smoke.py via node). Points are [lon, lat]. ----
+const R_MI = 3958.8, rad = x => x * Math.PI / 180;
+function hav(a, b) {
+  const dl = rad(b[1] - a[1]), dn = rad(b[0] - a[0]);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dn / 2) ** 2;
+  return 2 * R_MI * Math.asin(Math.sqrt(h));
+}
+function cumMiles(line) { const c = [0]; for (let i = 1; i < line.length; i++) c.push(c[i - 1] + hav(line[i - 1], line[i])); return c; }
+// Project point p onto polyline -> {along: miles from start, off: miles from route}.
+function project(line, cum, p) {
+  const k = Math.cos(rad(p[1])); let best = {off: Infinity, along: 0};
+  for (let i = 0; i < line.length - 1; i++) {
+    const ax = (line[i][0] - p[0]) * k, ay = line[i][1] - p[1], bx = (line[i + 1][0] - p[0]) * k, by = line[i + 1][1] - p[1];
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+    const q = [line[i][0] + t * (line[i + 1][0] - line[i][0]), line[i][1] + t * (line[i + 1][1] - line[i][1])];
+    const off = hav(p, q);
+    if (off < best.off) best = {off, along: cum[i] + t * (cum[i + 1] - cum[i])};
+  }
+  return best;
+}
+function simplify(line, max = 100) { // evenly thin to <= max points, keep last
+  if (line.length <= max) return line;
+  const step = Math.ceil((line.length - 1) / (max - 1)), out = line.filter((_, i) => i % step === 0);
+  if (out[out.length - 1] !== line[line.length - 1]) out.push(line[line.length - 1]);
+  return out;
+}
+const toWkt = line => 'LINESTRING(' + line.map(p => p[0].toFixed(4) + ' ' + p[1].toFixed(4)).join(', ') + ')';
+// Non-Tesla stations along a route, ordered by miles from start.
+function orderAlong(list, line, maxOff = 3.5) {
+  const cum = cumMiles(line);
+  return filterStations(list).map(s => ({...s, ...project(line, cum, [s.longitude, s.latitude])}))
+    .filter(s => s.off <= maxOff).sort((a, b) => a.along - b.along);
+}
+const gSearch = s => `https://www.google.com/maps/search/?api=1&query=${s.latitude},${s.longitude}`;
+const addrOf = s => `${s.street_address}, ${s.city}, ${s.state} ${s.zip}`;
+function gDir(origin, stops, dest) { // stops ordered; origin/dest are "lat,lng" strings
+  let u = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}`;
+  if (stops.length) u += '&waypoints=' + stops.map(s => `${s.latitude},${s.longitude}`).join('|');
+  return u;
+}
+if (typeof module !== 'undefined') module.exports = {filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+
+// ---- UI ----
+let map, layer, me, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
+const $ = id => document.getElementById(id);
+
+function initMap() {
+  if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
+  map = L.map('map').setView([28.54, -81.38], 9);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+  layer = L.layerGroup().addTo(map);
+}
+function highlight(id) {
+  document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
+  const e = $('st' + id); if (e) { e.classList.add('hl'); e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+}
+function drawMap(stations, line) {
+  if (!map) return;
+  layer.clearLayers(); const pts = [];
+  if (me) { L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(layer); pts.push([me.latitude, me.longitude]); }
+  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: '#2d6cdf', weight: 5}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
-    const addr = `${s.street_address}, ${s.city}, ${s.state} ${s.zip}`;
-    const d = document.createElement('div'); d.className = 'row';
+    const m = L.circleMarker([s.latitude, s.longitude], {radius: 10, color: '#000', weight: 2, fillColor: stops.has(s.id) ? '#22c55e' : '#f59e0b', fillOpacity: 1}).addTo(layer);
+    m.bindTooltip(s.station_name); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
+  });
+  if (pts.length > 1) map.fitBounds(pts, {padding: [20, 20]}); else if (pts.length) map.setView(pts[0], 11);
+}
+
+async function share(title, text, url, s) { // s: station for fallback panel, or null for trip
+  if (navigator.share) { try { await navigator.share({title, text, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const f = $('fallback'); f.textContent = ''; f.style.display = 'block';
+  const a = document.createElement('div'); a.className = 'addr'; a.style.display = 'block'; a.textContent = text; f.append(a);
+  const lk = (t, h) => { const e = document.createElement('a'); e.href = h; e.textContent = t; e.target = '_blank'; f.append(e); };
+  lk('Google Maps', url);
+  if (s) lk('Apple Maps', `https://maps.apple.com/?daddr=${s.latitude},${s.longitude}`);
+  f.scrollIntoView({block: 'center'});
+}
+
+function nacs(s) {
+  const u = (s.ev_charging_units || []).map(x => x.connectors?.TESLA).filter(c => c && c.port_count);
+  if (!u.length) return `${s.ev_dc_fast_num ?? '?'} DC fast stalls`;
+  const kw = Math.max(...u.map(c => c.power_kw || 0));
+  return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
+}
+function btn(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; }
+
+function render(stations) {
+  cur = stations; const list = $('list'); list.textContent = '';
+  stations.forEach(s => {
+    s.id = s.id ?? s.station_name;
+    const addr = addrOf(s);
+    const d = document.createElement('div'); d.className = 'row'; d.id = 'st' + s.id;
     const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); };
     line('net', s.ev_network || 'Unknown network');
     line('name', s.station_name);
-    line('', `${s.distance.toFixed(1)} mi · ${nacs(s)}`);
+    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} from start · ${s.off.toFixed(1)} mi off route · ${nacs(s)}` : `${s.distance.toFixed(1)} mi · ${nacs(s)}`);
     line('', 'Hours: ' + (s.access_days_time || 'unknown'));
     line('', s.ev_pricing || 'price unknown');
     line('dim', 'live availability: not available from public data');
-    const b = document.createElement('button'); b.textContent = 'Navigate';
     const a = document.createElement('div'); a.className = 'addr'; a.textContent = addr;
-    b.onclick = () => { a.style.display = 'block'; // show address first in case the link does nothing
-      location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; };
-    d.append(b, a); list.append(d);
+    const nav = btn('Navigate', () => { a.style.display = 'block'; // show address first in case the link does nothing
+      location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; });
+    const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec';
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh);
+    if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
+    d.append(bar, a); list.append(d);
   });
+  if (mode === 'nearby') drawMap(stations, null);
+}
+
+async function osrm(coords) { // coords: [[lon,lat],...] -> {line, miles}
+  const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + coords.map(c => c[0].toFixed(5) + ',' + c[1].toFixed(5)).join(';') + '?overview=full&geometries=geojson');
+  if (!r.ok) throw new Error('Routing HTTP ' + r.status);
+  const j = await r.json(); if (!j.routes?.length) throw new Error('No driving route found');
+  return {line: j.routes[0].geometry.coordinates, miles: j.routes[0].distance / 1609.34};
+}
+async function routeStations(line) {
+  const p = new URLSearchParams({api_key: KEY, route: toWkt(simplify(line, 100)), distance: 3, fuel_type: 'ELEC',
+    ev_charging_level: 'dc_fast', ev_connector_type: 'TESLA', status: 'E', limit: 200});
+  const r = await fetch(BASE + 'nearby-route.json?' + p); const t = await r.text();
+  if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + t.slice(0, 300));
+  return orderAlong(JSON.parse(t).fuel_stations, line);
+}
+const ll = p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`;
+function orderedStops() { return [...stops.values()].sort((a, b) => a.along - b.along); }
+
+function updateTrip() {
+  const t = $('trip'); t.textContent = '';
+  if (!trip || !stops.size) { t.style.display = 'none'; if (trip) drawMap(cur, trip.line); return; }
+  t.style.display = 'block';
+  const st = orderedStops(), h = document.createElement('div'); h.className = 'name'; h.textContent = `Trip: ${st.length} stop${st.length > 1 ? 's' : ''}`; t.append(h);
+  st.forEach((s, i) => { const e = document.createElement('div'); e.textContent = `${i + 1}. ${s.station_name} (mile ${s.along.toFixed(0)}) — ${addrOf(s)}`; t.append(e); });
+  const g = gDir(ll(trip.start), st, ll(trip.dest));
+  const lk = (txt, href) => { const e = document.createElement('a'); e.href = href; e.target = '_blank'; e.textContent = txt; t.append(e); };
+  lk('Google Maps directions (all stops)', g);
+  lk('Apple Maps to first stop', `https://maps.apple.com/?daddr=${st[0].latitude},${st[0].longitude}`);
+  const bar = document.createElement('div'); bar.className = 'bar';
+  bar.append(btn('Share trip', () => share('Charging stops', 'Charging stops:\n' + st.map((s, i) => `${i + 1}. ${s.station_name}, ${addrOf(s)}`).join('\n'), g, null)));
+  t.append(bar);
+  osrm([trip.start, ...st.map(s => [s.longitude, s.latitude]), trip.dest]).then(r => drawMap(cur, r.line)).catch(() => {});
+}
+
+async function runRoute(fromText, destText) {
+  const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
+  try {
+    mode = 'route'; stops.clear();
+    const d = await geocode(destText);
+    let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); o = await geocode(fromText); }
+    if (!o) throw new Error('No start: allow location or type a start');
+    const start = [o.longitude, o.latitude], dest = [d.longitude, d.latitude];
+    const r = await osrm([start, dest]);
+    const st = await routeStations(r.line);
+    trip = {start, dest, line: r.line};
+    msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla NACS fast chargers within 3 mi of it`;
+    render(st); drawMap(st, r.line); updateTrip();
+  } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 async function run(loc) {
-  const msg = document.getElementById('msg');
+  const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none';
   msg.className = ''; msg.textContent = 'Searching…';
   try {
-    const st = await search(loc.location ? await geocode(loc.location) : loc);
+    const l = loc.location ? await geocode(loc.location) : loc; if (loc.location) me = l;
+    const st = await search(l);
     msg.textContent = st.length ? `${st.length} non-Tesla NACS fast chargers within 50 mi` : 'None found within 50 mi.';
     render(st);
   } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 if (typeof document !== 'undefined') {
-  document.getElementById('f').onsubmit = e => {
-    e.preventDefault();
-    const q = document.getElementById('q').value.trim();
-    if (q) run({location: q});
-  };
-  const msg = document.getElementById('msg');
+  initMap();
+  $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
+  $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
+  const msg = $('msg');
   if (!navigator.geolocation) msg.textContent = 'No geolocation. Enter ZIP or city, state.';
   else navigator.geolocation.getCurrentPosition(
-    p => run({latitude: p.coords.latitude, longitude: p.coords.longitude}),
+    p => { me = {latitude: p.coords.latitude, longitude: p.coords.longitude}; run(me); },
     e => { msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
     {timeout: 15000});
 }

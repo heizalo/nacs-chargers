@@ -28,5 +28,25 @@ try {
   await send('Page.navigate', { url: url + '?nogeo' }); await sleep(2000);
   await ev("document.getElementById('q').value='32801'; document.getElementById('f').requestSubmit()"); await sleep(8000);
   console.log('zip msg:', await ev("document.getElementById('msg').textContent"), '| rows:', await ev("document.querySelectorAll('.row').length"));
-  await send('Page.captureScreenshot').then(r => import('node:fs').then(fs => fs.writeFileSync('evidence/app_live.png', Buffer.from(r.data, 'base64'))));
+  // Route mode: Orlando -> Tampa, then Add stop, Share fallback, screenshots at phone and car sizes.
+  const fs = await import('node:fs');
+  const shot = async (f, w, h, mobile) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await sleep(1500); fs.writeFileSync(f, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
+  await send('Page.navigate', { url }); await sleep(6000);
+  await ev("document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit()");
+  await sleep(15000);
+  console.log('route msg:', await ev("document.getElementById('msg').textContent"));
+  const along = await ev("[...document.querySelectorAll('.row .dist')].map(e=>parseFloat(e.textContent.match(/mile ([0-9.]+)/)[1]))");
+  console.log('route rows:', along.length, '| miles-from-start:', along.join(','));
+  console.log('route ascending:', along.every((v, i) => !i || v >= along[i - 1]), '| tesla rows:', await ev("[...document.querySelectorAll('.row .net')].filter(e=>/tesla/i.test(e.textContent)).length"));
+  console.log('map markers:', await ev("document.querySelectorAll('.leaflet-interactive').length"), '| tiles:', await ev("document.querySelectorAll('.leaflet-tile').length"));
+  await ev("[...document.querySelectorAll('.row button')].find(b=>b.textContent==='Add stop').click()"); await sleep(3000);
+  console.log('trip panel:', JSON.stringify(await ev("document.getElementById('trip').innerText")));
+  console.log('google link:', await ev("document.querySelector('#trip a').href"));
+  console.log('apple link:', await ev("document.querySelectorAll('#trip a')[1].href"));
+  await ev("[...document.querySelectorAll('.row button')].find(b=>b.textContent==='Share').click()"); await sleep(1000);
+  console.log('share fallback:', JSON.stringify(await ev("document.getElementById('fallback').innerText")), await ev("document.querySelectorAll('#fallback a').length + ' links'"));
+  await shot('evidence/app_car.png', 1200, 900, false);
+  await shot('evidence/app_phone.png', 390, 844, true);
+  console.log('phone overflow-x:', await ev("document.documentElement.scrollWidth > innerWidth"), '| min button height:', await ev("Math.min(...[...document.querySelectorAll('.row button')].map(b=>b.getBoundingClientRect().height))"));
 } finally { ws.close(); chrome.kill(); }

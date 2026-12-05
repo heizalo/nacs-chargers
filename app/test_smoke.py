@@ -27,3 +27,20 @@ print('OK')
 al = json.load(open(os.path.join(root, 'spikes/afdc_all.json')))['fuel_stations']
 assert len(al) == 78 and len(filter_stations(al)) == 42
 print('unfiltered fixture: 78 -> 42')
+
+# Route projection + ordering: run the real app.js functions under node on the saved nearby-route fixture.
+import subprocess
+js = ("const a=require('./app/app.js'),l=require('./app/fixtures/route_pts.json'),j=require('./app/fixtures/afdc_route_sample.json');"
+      "const o=a.orderAlong(j.fuel_stations,l);const w=a.toWkt(a.simplify(l,100));"
+      "console.log(JSON.stringify({raw:j.fuel_stations.length,o:o.map(s=>[s.ev_network,+s.along.toFixed(2),+s.off.toFixed(2)]),pts:l.length,"
+      "wkt:w.split(',').length,total:a.cumMiles(l).pop(),"
+      "url:a.gDir('1,2',[{latitude:3,longitude:4},{latitude:5,longitude:6}],'7,8')}))")
+r = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
+o = r['o']
+assert o and len(o) < r['raw'], 'Tesla rows should be dropped'
+assert not any(n.startswith('Tesla') for n, _, _ in o)
+assert [x[1] for x in o] == sorted(x[1] for x in o), 'not in route order'
+assert all(0 <= x[2] <= 3.5 and 0 <= x[1] <= r['total'] + 0.1 for x in o), 'bad off/along'
+assert r['wkt'] <= 100 and 'waypoints=3,4|5,6' in r['url'] and 'origin=1,2' in r['url'] and 'destination=7,8' in r['url']
+print(f"route fixture: {r['raw']} raw -> {len(o)} non-Tesla, ordered by mile {o[0][1]}..{o[-1][1]} of {r['total']:.0f}, max off {max(x[2] for x in o)} mi, WKT pts {r['wkt']}, waypoint URL ok")
+print('ROUTE OK')

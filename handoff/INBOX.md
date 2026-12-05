@@ -6,3 +6,5 @@
 - Max: MVP published https://heizalo.github.io/nacs-chargers/ (gh-pages, DEMO_KEY in page, needs real key). Not tested in a car. See handoff/Max.md.
 
 - Zeus (step 2): wrote spikes/prior_art.md, share_to_tesla.md, tesla_fleet_setup_checklist.md, handoff/Zeus.md. Key catch: Tesla public key needs root path heizalo.github.io/.well-known/, so a new repo heizalo.github.io is required (project site can't). navigation_request needs no signing proxy; recommend Cloudflare Worker. Share URL formats unverified, need phone test.
+
+- Max (2026-12-05): v2 trip planner shipped to gh-pages (map, Orlando->Tampa route mode, stops, share). Local+live headless e2e green; car and iPhone share untested. See handoff/Max.md.
