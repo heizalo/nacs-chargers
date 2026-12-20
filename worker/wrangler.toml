@@ -1,0 +1,7 @@
+name = "tesla-send"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "b82bea07cd104c9e9441234670102377"

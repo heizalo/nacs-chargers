@@ -48,5 +48,5 @@ try {
   console.log('share fallback:', JSON.stringify(await ev("document.getElementById('fallback').innerText")), await ev("document.querySelectorAll('#fallback a').length + ' links'"));
   await shot('evidence/app_car.png', 1200, 900, false);
   await shot('evidence/app_phone.png', 390, 844, true);
-  console.log('phone overflow-x:', await ev("document.documentElement.scrollWidth > innerWidth"), '| min button height:', await ev("Math.min(...[...document.querySelectorAll('.row button')].map(b=>b.getBoundingClientRect().height))"));
+  console.log('phone overflow-x:', await ev("document.documentElement.scrollWidth > innerWidth"), '| min button height:', await ev("Math.min(...[...document.querySelectorAll('.row button')].filter(b=>b.offsetHeight).map(b=>b.getBoundingClientRect().height))"));
 } finally { ws.close(); chrome.kill(); }

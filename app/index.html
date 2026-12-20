@@ -17,6 +17,8 @@ button{font-size:28px;padding:18px 28px;background:#2d6cdf;color:#fff;border:0;b
 #map{height:300px;border-radius:14px;margin:12px 0}
 .row.hl{outline:4px solid #f59e0b}
 .bar{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+body:not(.car) .send{display:none}.send{display:inline-flex;align-items:center;gap:10px}button.car{background:#7c3aed}.sendst{font-size:20px;color:#86efac}.sendst.err{color:#ff6b6b}
+footer{margin:24px 0 8px;font-size:18px;color:#888}footer a{color:#7dd3fc}
 button.sec{background:#374151}button.add{background:#15803d}
 #trip,#fallback{display:none;background:#052e16;border:2px solid #22c55e;border-radius:14px;padding:16px;margin:16px 0}
 #fallback{background:#1e1b4b;border-color:#818cf8}
@@ -30,6 +32,7 @@ button.sec{background:#374151}button.add{background:#15803d}
 <form id="rf"><input id="from" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" placeholder="Destination, e.g. Tampa, FL" autocomplete="off"><button>Plan route</button></form>
 <div id="trip"></div><div id="fallback"></div>
 <div id="list"></div>
+<footer><a href="#" id="pinlink">Car PIN</a></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body></html>

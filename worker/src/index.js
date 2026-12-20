@@ -1,0 +1,72 @@
+const ORIGIN = 'https://heizalo.github.io';
+const AUTH = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
+const API = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
+
+const cors = o => ({
+  'Access-Control-Allow-Origin': o === ORIGIN ? ORIGIN : 'null',
+  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-pin',
+  'Access-Control-Max-Age': '86400',
+  'Vary': 'Origin',
+});
+const json = (o, status, origin) => new Response(JSON.stringify(o), {
+  status, headers: {'Content-Type': 'application/json', ...cors(origin)},
+});
+function safeEq(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+async function refresh(env, t) {
+  const r = await fetch(AUTH, {
+    method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({grant_type: 'refresh_token', client_id: env.TESLA_CLIENT_ID, refresh_token: t.refresh_token}),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error('refresh failed ' + r.status + ': ' + JSON.stringify(j).slice(0, 300));
+  const n = {access_token: j.access_token, refresh_token: j.refresh_token || t.refresh_token, expires_at: Date.now() + (j.expires_in || 28800) * 1000};
+  await env.TOKENS.put('tokens', JSON.stringify(n)); // persist BEFORE use (refresh token is single-use)
+  return n;
+}
+
+async function nav(env, tok, text) {
+  const r = await fetch(`${API}/api/1/vehicles/${env.TESLA_VIN}/command/navigation_request`, {
+    method: 'POST',
+    headers: {'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'},
+    body: JSON.stringify({type: 'share_ext_content_raw', locale: 'en-US', timestamp_ms: Date.now(), value: {'android.intent.extra.TEXT': text}}),
+  });
+  const body = await r.json().catch(() => ({}));
+  return {status: r.status, body};
+}
+
+async function send(env, text) {
+  let t = JSON.parse((await env.TOKENS.get('tokens')) || 'null');
+  if (!t || !t.refresh_token) throw new Error('no tokens in KV');
+  if (!t.access_token || Date.now() > t.expires_at - 60000) t = await refresh(env, t);
+  let res = await nav(env, t.access_token, text);
+  if (res.status === 401) { t = await refresh(env, t); res = await nav(env, t.access_token, text); }
+  return res;
+}
+
+export default {
+  async fetch(req, env) {
+    const origin = req.headers.get('Origin') || '';
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin)});
+    if (url.pathname === '/health') return json({ok: true}, 200, origin);
+    if (url.pathname === '/send' && req.method === 'POST') {
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      const b = await req.json().catch(() => ({}));
+      const text = typeof b.text === 'string' ? b.text.trim() : '';
+      if (!text || text.length > 300) return json({ok: false, error: 'text required, max 300 chars'}, 400, origin);
+      try {
+        const r = await send(env, text);
+        const resp = r.body && r.body.response;
+        if (r.status === 200 && resp && resp.result) return json({ok: true, queued: !!resp.queued}, 200, origin);
+        return json({ok: false, status: r.status, error: r.body}, 502, origin);
+      } catch (e) { return json({ok: false, status: 500, error: String(e.message || e)}, 500, origin); }
+    }
+    return json({ok: false, error: 'not found'}, 404, origin);
+  },
+};

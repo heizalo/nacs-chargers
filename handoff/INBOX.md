@@ -8,3 +8,4 @@
 - Zeus (step 2): wrote spikes/prior_art.md, share_to_tesla.md, tesla_fleet_setup_checklist.md, handoff/Zeus.md. Key catch: Tesla public key needs root path heizalo.github.io/.well-known/, so a new repo heizalo.github.io is required (project site can't). navigation_request needs no signing proxy; recommend Cloudflare Worker. Share URL formats unverified, need phone test.
 
 - Max (2026-12-05): v2 trip planner shipped to gh-pages (map, Orlando->Tampa route mode, stops, share). Local+live headless e2e green; car and iPhone share untested. See handoff/Max.md.
+- Worker (2026-12-20): tesla-send Worker live at https://tesla-send.heizalo.workers.dev; page has 'Send to car' buttons (need PIN via footer 'Car PIN'; PIN in ~/.secrets/tesla/pin.txt). Curl tests green incl. token refresh persistence. Sol must test on phone + car. tokens.json/bootstrap.py nav now stale. See STATUS.md.

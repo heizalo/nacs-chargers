@@ -113,6 +113,29 @@ function nacs(s) {
   const kw = Math.max(...u.map(c => c.power_kw || 0));
   return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
 }
+const TESLA_SEND_URL = 'https://tesla-send.heizalo.workers.dev/send';
+function hasPin() { try { return !!localStorage.getItem('tesla_pin'); } catch (e) { return false; } }
+function syncPin() { if (typeof document !== 'undefined') document.body.classList.toggle('car', hasPin()); }
+function setPin() {
+  const cur = hasPin() ? ' (a PIN is set; leave empty and OK to clear)' : '';
+  const v = prompt('Car PIN' + cur, ''); if (v === null) return;
+  if (v.trim()) localStorage.setItem('tesla_pin', v.trim()); else localStorage.removeItem('tesla_pin');
+  syncPin();
+}
+function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car
+  const w = document.createElement('span'); w.className = 'send';
+  const st = document.createElement('span'); st.className = 'sendst';
+  const b = btn('Send to car', async () => {
+    st.textContent = 'Sending…'; st.className = 'sendst';
+    try {
+      const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text})});
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) st.textContent = 'Sent to car';
+      else { st.className = 'sendst err'; st.textContent = r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status + (j.error ? ': ' + (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)).slice(0, 80) : ''); }
+    } catch (e) { st.className = 'sendst err'; st.textContent = 'Error: ' + e.message; }
+  });
+  b.className = 'car'; w.append(b, st); return w;
+}
 function btn(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; }
 
 function render(stations) {
@@ -132,7 +155,7 @@ function render(stations) {
     const nav = btn('Navigate', () => { a.style.display = 'block'; // show address first in case the link does nothing
       location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; });
     const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec';
-    const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh);
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh, sendBtn(`${s.station_name}, ${addr}`));
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
     d.append(bar, a); list.append(d);
   });
@@ -160,7 +183,7 @@ function updateTrip() {
   if (!trip || !stops.size) { t.style.display = 'none'; if (trip) drawMap(cur, trip.line); return; }
   t.style.display = 'block';
   const st = orderedStops(), h = document.createElement('div'); h.className = 'name'; h.textContent = `Trip: ${st.length} stop${st.length > 1 ? 's' : ''}`; t.append(h);
-  st.forEach((s, i) => { const e = document.createElement('div'); e.textContent = `${i + 1}. ${s.station_name} (mile ${s.along.toFixed(0)}) — ${addrOf(s)}`; t.append(e); });
+  st.forEach((s, i) => { const e = document.createElement('div'); e.textContent = `${i + 1}. ${s.station_name} (mile ${s.along.toFixed(0)}) — ${addrOf(s)}`; e.append(' ', sendBtn(`${s.station_name}, ${addrOf(s)}`)); t.append(e); });
   const g = gDir(ll(trip.start), st, ll(trip.dest));
   const lk = (txt, href) => { const e = document.createElement('a'); e.href = href; e.target = '_blank'; e.textContent = txt; t.append(e); };
   lk('Google Maps directions (all stops)', g);
@@ -199,7 +222,7 @@ async function run(loc) {
 }
 
 if (typeof document !== 'undefined') {
-  initMap();
+  initMap(); syncPin(); $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
   $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
   const msg = $('msg');
