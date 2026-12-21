@@ -73,3 +73,11 @@
 - Tests: plan_test PLAN2 OK; cdp_test mocks /prices status + /status (stations i%7==3 unverified): TRUST OK, ADV OK, PRECOND OK. Evidence: evidence/plan2_phone.png, plan2_car.png.
 - FOLLOW-UPS: backup stops, weather/wind/elevation, per-charger real max kW from Worker, trip-leg depart edits keyed per leg.
 
+
+## 2026-12-21 Worker charging/consumption logger (Worker)
+- Cron `*/10 * * * *` -> `scheduled()` -> `logTick` (worker/src/sessions.js). Adaptive in KV `log:state` {mode,next_poll_ts,last,open,day,day_n}: charging 10 min, awake 30, asleep 120. Reads via the same `car(env,false)` as /car (120 s cache: fresh cache = no Tesla call). Never wakes; asleep/offline -> no vehicle_data read, mode asleep. Errors -> KV `log:last_error` {ts,msg}.
+- `vehicle_data` endpoints now also `vehicle_state;climate_state` (same single call); only whitelisted fields are kept (VIN is in vehicle_state, never stored/returned).
+- KV: `log:sample:<ts>` (TTL 400 d; value + metadata = sample, so listing is one call), `log:session:<start_ts>` (summary in metadata, full samples [[ts,soc,kw]] in value), `log:consumption` {segs<=100, median, n}.
+- Endpoints (x-pin): `GET /sessions` -> {ok,sessions:[{start_ts,end_ts,start_soc,end_soc,kwh_added,minutes,max_kw,lat,lon}]} last 50 newest first (`?full=1` adds samples); `GET /samples?days=7` (1-60) -> {ok,samples:[...]}; `GET /log_status` -> {mode,next_poll_ts,last_sample_ts,samples_today (UTC day),sessions_count,last_error}. `/car` now also returns `wh_per_mi_learned` (median, null until a segment) and `wh_per_mi_n` — page may replace the 280 default when n>=10.
+- Read cost estimate (data reads at 500/$1; state check not counted): worst case if awake all month ~48/day = 1,440/mo ≈ $2.9; typical (asleep most of the time, 12 state checks/day, a few awake/charging hours) ~ $0.5-1.5/mo. Charging hour = 6 reads. Free-plan KV writes (1000/day) are enough (~3-5 writes per sample).
+- Tests: `node worker/sessions_test.mjs` -> sessions_test OK.

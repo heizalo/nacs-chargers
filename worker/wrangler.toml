@@ -13,3 +13,7 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 60
   period = 60
+
+# charging/consumption logger: adaptive polling decided in code (10/30/120 min), never wakes the car
+[triggers]
+crons = ["*/10 * * * *"]

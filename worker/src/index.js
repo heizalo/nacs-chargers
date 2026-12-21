@@ -1,4 +1,5 @@
 import {handleWaypoints} from './waypoints.js';
+import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -74,7 +75,7 @@ async function car(env, wake) {
   const cache = JSON.parse((await env.TOKENS.get('car_cache')) || 'null');
   const now = Date.now();
   if (cache && cache.data && now - cache.ts < CAR_TTL * 1000) return {...cache.data, ok: true, stale: false, cached: true, cache_age_s: Math.round((now - cache.ts) / 1000)};
-  const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data');
+  const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data%3Bvehicle_state%3Bclimate_state');
   let state = 'unknown', res = null;
   const st = await vapi(env, '');
   if (st.status === 200 && st.body.response) state = st.body.response.state || 'unknown';
@@ -93,7 +94,9 @@ async function car(env, wake) {
     const gps_ts = d.gps_as_of ? d.gps_as_of * 1000 : (num(d.timestamp) || (num(d.latitude) != null ? now : null));
     const data = {state: 'online', battery_level: c.battery_level, battery_range: c.battery_range, est_battery_range: c.est_battery_range,
       charging_state: c.charging_state, charge_limit_soc: c.charge_limit_soc, charger_power: c.charger_power, time_to_full_charge: c.time_to_full_charge,
-      lat: num(d.latitude), lon: num(d.longitude), heading: num(d.heading), gps_ts, speed: d.speed, ts: now};
+      lat: num(d.latitude), lon: num(d.longitude), heading: num(d.heading), gps_ts, speed: d.speed, ts: now,
+      charger_voltage: c.charger_voltage, charger_actual_current: c.charger_actual_current, charge_energy_added: c.charge_energy_added,
+      charge_miles_added_rated: c.charge_miles_added_rated, odometer: num(vs.odometer), outside_temp: num(cl.outside_temp)}; // whitelist: vehicle_state also holds the VIN
     await env.TOKENS.put('car_cache', JSON.stringify({data, ts: now}));
     return {ok: true, ...data, stale: false};
   }
@@ -138,8 +141,16 @@ export default {
     }
     if (url.pathname === '/car' && req.method === 'GET') {
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
-      try { return json(await car(env, url.searchParams.get('wake') === '1'), 200, origin); }
+      try { return json({...await car(env, url.searchParams.get('wake') === '1'), ...await learned(env)}, 200, origin); }
       catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (['/sessions', '/samples', '/log_status'].includes(url.pathname) && req.method === 'GET') {
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        if (url.pathname === '/sessions') return json({ok: true, sessions: await sessionsList(env, url.searchParams.get('full') === '1')}, 200, origin);
+        if (url.pathname === '/samples') return json({ok: true, samples: await samplesList(env, Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 60))}, 200, origin);
+        return json({ok: true, ...await logStatus(env)}, 200, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/price' || url.pathname === '/prices' || url.pathname === '/status') {
       // Public pricing data: no PIN. Per-IP limit ~60 req/min (per-isolate memory; protects free tier).
@@ -164,4 +175,5 @@ export default {
     }
     return json({ok: false, error: 'not found'}, 404, origin);
   },
+  async scheduled(event, env, ctx) { ctx.waitUntil(logTick(env, () => car(env, false))); },
 };
