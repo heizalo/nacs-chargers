@@ -44,3 +44,21 @@ assert all(0 <= x[2] <= 3.5 and 0 <= x[1] <= r['total'] + 0.1 for x in o), 'bad 
 assert r['wkt'] <= 100 and 'waypoints=3,4|5,6' in r['url'] and 'origin=1,2' in r['url'] and 'destination=7,8' in r['url']
 print(f"route fixture: {r['raw']} raw -> {len(o)} non-Tesla, ordered by mile {o[0][1]}..{o[-1][1]} of {r['total']:.0f}, max off {max(x[2] for x in o)} mi, WKT pts {r['wkt']}, waypoint URL ok")
 print('ROUTE OK')
+
+# CCS toggle: fixture check through the real filterStations(list, true) in app.js.
+js = ("const a=require('./app/app.js'),j=require('./spikes/afdc_all.json').fuel_stations;"
+      "const off=a.filterStations(j),on=a.filterStations(j,true);"
+      "const bad=j.filter(s=>!/^Tesla/.test(s.ev_network)&&!a.plugs(s,'TESLA')&&!a.plugs(s,'J1772COMBO'));"
+      "console.log(JSON.stringify({off:off.length,on:on.length,tesla:on.filter(s=>/^Tesla/.test(s.ev_network)).length,"
+      "ccsOnly:on.filter(s=>!a.plugs(s,'TESLA')&&a.plugs(s,'J1772COMBO')).length,bad:bad.length,"
+      "badIn:on.filter(s=>bad.includes(s)).length,offSubset:off.every(s=>on.includes(s))}))")
+c = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+assert c['off'] == 42 and c['on'] >= c['off'] and c['tesla'] == 0 and c['badIn'] == 0 and c['offSubset'], c
+# synthetic: CCS-only kept, NACS kept, Tesla network dropped, CHAdeMO-only dropped
+js = ("const a=require('./app/app.js');const mk=(n,k)=>({ev_network:n,distance:1,ev_connector_types:[k],ev_charging_units:[{connectors:{[k]:{port_count:2,power_kw:150}}}]});"
+      "const l=[mk('EA','J1772COMBO'),mk('IONNA','TESLA'),mk('Tesla','TESLA'),mk('Tesla Destination','J1772COMBO'),mk('X','CHADEMO')];"
+      "console.log(JSON.stringify([a.filterStations(l,true).map(s=>s.ev_network),a.filterStations(l).map(s=>s.ev_network)]))")
+on, off = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+assert sorted(on) == ['EA', 'IONNA'] and sorted(off) == ['EA', 'IONNA', 'X'], (on, off)
+print(f"ccs fixture: {c['off']} NACS-only -> {c['on']} with CCS ({c['ccsOnly']} CCS-only, {c['bad']} no-NACS/CCS dropped), 0 Tesla; synthetic ok")
+print('CCS OK')

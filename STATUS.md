@@ -10,3 +10,6 @@
 - Verified with curl: health 200, no pin 401, empty text 400, send 200 {ok:true,queued:true} x2, forced-expiry refresh path 200 and new refresh token persisted in KV, CORS ok for github.io only.
 - WARNING: ~/.secrets/tesla/tokens.json and tesla/bootstrap.py `nav` are now STALE. The Worker owns the rotating single-use refresh token in KV; running bootstrap.py nav/refresh would break the Worker's chain (re-auth needed via authurl/exchange + `python3 worker/seed_kv.py`).
 - SOL STILL TO TEST: enter PIN via footer 'Car PIN' on phone and in the car browser, tap 'Send to car', confirm the destination appears on the car screen. (Test sends so far were Lake Eola Park; queued:true/false returned by Tesla.)
+
+## 2026-12-20 CCS toggle (Worker)
+- Page has 'Also show CCS chargers' checkbox (default OFF, localStorage `show_ccs`). ON: drops `ev_connector_type=TESLA` in nearby + route requests, keeps sites with NACS (connectors.TESLA) or CCS (connectors.J1772COMBO, port_count>0) with NACS/CCS badges + per-plug ports/kW; CHAdeMO-only dropped; Tesla/Tesla Destination networks always dropped. Flipping re-queries immediately. OFF = unchanged. Tests: smoke OK/ROUTE OK/CCS OK; e2e nearby 30 off -> 38 on, 0 Tesla, 38 CCS badges. Screenshot evidence/app_ccs.png. Untested: car/iPhone, route mode with toggle live (code path shared).

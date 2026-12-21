@@ -12,6 +12,7 @@ ws.onmessage = m => { const j = JSON.parse(m.data); if (pending.has(j.id)) { pen
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.value;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fs0 = await import('node:fs');
 try {
   await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: new URL(url).origin });
   await send('Emulation.setGeolocationOverride', { latitude: 28.54, longitude: -81.38, accuracy: 10 });
@@ -28,6 +29,18 @@ try {
   await send('Page.navigate', { url: url + '?nogeo' }); await sleep(2000);
   await ev("document.getElementById('q').value='32801'; document.getElementById('f').requestSubmit()"); await sleep(8000);
   console.log('zip msg:', await ev("document.getElementById('msg').textContent"), '| rows:', await ev("document.querySelectorAll('.row').length"));
+  // CCS toggle: nearby rows with it on must be >= NACS-only, 0 Tesla, at least one CCS badge. Then reset it.
+  await send('Page.navigate', { url }); await sleep(7000);
+  const nOff = await ev("document.querySelectorAll('.row').length");
+  await ev("document.getElementById('ccs').click()"); await sleep(8000);
+  const nOn = await ev("document.querySelectorAll('.row').length"), tOn = await ev("[...document.querySelectorAll('.row .net')].filter(e=>/tesla/i.test(e.textContent)).length");
+  const ccsB = await ev("document.querySelectorAll('.badge.ccs').length"), nacsB = await ev("document.querySelectorAll('.badge.nacs').length");
+  console.log(`CCS toggle: rows off=${nOff} on=${nOn} | tesla rows=${tOn} | CCS badges=${ccsB} NACS badges=${nacsB} | stored=${await ev("localStorage.getItem('show_ccs')")} | ${nOn >= nOff && tOn === 0 && ccsB > 0 ? 'CCS OK' : 'CCS FAIL'}`);
+  console.log('ccs first row:\n' + await ev("document.querySelector('.row')?.innerText"));
+  await ev("window.scrollTo(0,0)"); await sleep(500);
+  fs0.writeFileSync('evidence/app_ccs.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await ev("document.getElementById('ccs').click()"); await sleep(6000);
+  console.log('toggle off again rows:', await ev("document.querySelectorAll('.row').length"), '| badges:', await ev("document.querySelectorAll('.badge').length"), '| stored:', await ev("localStorage.getItem('show_ccs')"));
   // Route mode: Orlando -> Tampa, then Add stop, Share fallback, screenshots at phone and car sizes.
   const fs = await import('node:fs');
   const shot = async (f, w, h, mobile) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
