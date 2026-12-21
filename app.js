@@ -112,6 +112,8 @@ const CAR_MODE = typeof location !== 'undefined' && (new URLSearchParams(locatio
   (() => { let v = null; try { v = localStorage.getItem('car_mode'); } catch (e) {} return v === '1' || (v !== '0' && /Tesla/i.test(navigator.userAgent)); })());
 if (typeof document !== 'undefined' && CAR_MODE) document.body.classList.add('car');
 let posSrc = null;
+let reqSeq = 0; // monotonically increasing id for nearby/route queries; responses whose id != reqSeq are stale and ignored
+let last = null, lastT = 0, lastSrc = null, pendT = 0, carActive = false; // position pipeline state (see onFix)
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
 let map, layer, tiles, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
@@ -183,18 +185,22 @@ function setPin() {
   if (v.trim()) localStorage.setItem('tesla_pin', v.trim()); else localStorage.removeItem('tesla_pin');
   syncPin(); if (CAR_MODE) { location.reload(); return; } renderCar(); if (hasPin()) fetchCar(false); renderPlan();
 }
+async function postSend(b, st, text, label) { // one in-flight POST per button; resolves true on success
+  if (b.disabled) return false;
+  b.disabled = true; b.textContent = 'Sending…'; st.className = 'sendst'; st.textContent = 'Sending…';
+  try {
+    const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text})});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { st.textContent = 'Sent to car'; return true; }
+    st.className = 'sendst err'; st.textContent = r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status + (j.error ? ': ' + (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)).slice(0, 80) : '');
+  } catch (e) { st.className = 'sendst err'; st.textContent = 'Error: ' + e.message; }
+  finally { b.disabled = false; b.textContent = label; }
+  return false;
+}
 function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car. text=null -> caller sets onclick
   const w = document.createElement('span'); w.className = 'send';
   const st = document.createElement('span'); st.className = 'sendst';
-  const b = btn('Send to car', text == null ? null : async () => {
-    st.textContent = 'Sending…'; st.className = 'sendst';
-    try {
-      const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text})});
-      const j = await r.json().catch(() => ({}));
-      if (r.ok && j.ok) st.textContent = 'Sent to car';
-      else { st.className = 'sendst err'; st.textContent = r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status + (j.error ? ': ' + (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)).slice(0, 80) : ''); }
-    } catch (e) { st.className = 'sendst err'; st.textContent = 'Error: ' + e.message; }
-  });
+  const b = btn('Send to car', text == null ? null : () => postSend(b, st, text, 'Send to car'));
   b.className = 'car'; w.append(b, st); return w;
 }
 function btn(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; }
@@ -263,7 +269,8 @@ const CAR_URL = 'https://tesla-send.heizalo.workers.dev/car';
 const SET_DEF = {car_whmi: 280, car_kwh: 75, car_reserve: 10};
 let carT = 0, carData = null, carMsg = '', carBusy = false, sentN = 0;
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const setting = k => { const v = parseFloat(lsGet(k)); return v > 0 ? v : SET_DEF[k]; };
+const SET_RANGE = {car_batt: [0, 100], car_whmi: [1, 2000], car_kwh: [1, 300], car_reserve: [0, 99]}, setHint = {}; // valid ranges (inclusive); reserve 0 is allowed
+const setting = k => { const v = parseFloat(lsGet(k)); return v >= SET_RANGE[k][0] && v <= SET_RANGE[k][1] && !(k !== 'car_reserve' && v <= 0) ? v : SET_DEF[k]; };
 function manualBatt() { const v = parseFloat(lsGet('car_batt')); return v >= 0 && v <= 100 ? v : null; }
 function startSoc() { // car data if fresh (<15 min), else manual override, else last known car value
   const d = carData, has = d && d.battery_level != null;
@@ -273,14 +280,16 @@ function startSoc() { // car data if fresh (<15 min), else manual override, else
   return null;
 }
 const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
-async function fetchCar(wake) {
+async function fetchCar(wake) { // 4 s timeout (35 s for wake, which polls the car); carBusy is always cleared
   if (!hasPin() || carBusy) return; carBusy = true; carT = Date.now(); carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), wake ? 35000 : 4000);
   try {
-    const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}});
+    const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}, signal: ac.signal});
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) { carData = j; carMsg = ''; } else carMsg = r.status === 401 ? 'Wrong PIN' : 'No data (error ' + r.status + ')';
-  } catch (e) { carMsg = 'No data (' + e.message + ')'; }
-  carBusy = false; renderCar(); renderPlan();
+  } catch (e) { carMsg = 'No data (' + (e.name === 'AbortError' ? 'timed out' : e.message) + ')'; }
+  finally { clearTimeout(to); carBusy = false; }
+  renderCar(); renderPlan();
 }
 function renderCar() {
   const c = $('carcard'); if (!c) return; c.textContent = '';
@@ -298,7 +307,7 @@ function renderCar() {
   if (carMsg) st = carMsg;
   else if (!d) st = 'No data';
   else if (d.stale) st = (d.state === 'asleep' ? 'Car asleep' : 'Car offline') + (d.battery_level != null ? ' — last known' + (d.ts ? ' ' + ago(d.ts) : '') : ' — no data');
-  else st = 'Updated ' + ago(d.ts);
+  else st = d.ts ? 'Updated ' + ago(d.ts) : 'Updated: unknown';
   el(c, 'meta cst', st);
   const bar2 = el(c, 'bar');
   const rf = btn('Refresh', () => fetchCar(false)); rf.className = 'sec'; rf.id = 'carrefresh';
@@ -308,9 +317,12 @@ function renderCar() {
   det.ontoggle = () => { try { localStorage.setItem('car_open', det.open ? '1' : '0'); } catch (e) {} };
   const sm = document.createElement('summary'); sm.textContent = 'Battery settings'; det.append(sm);
   [['car_batt', 'Battery now %', 'manual, used when no fresh car data', m ?? ''], ['car_whmi', 'Wh/mi', '', setting('car_whmi')], ['car_kwh', 'Usable kWh', '', setting('car_kwh')], ['car_reserve', 'Reserve %', '', setting('car_reserve')]].forEach(([k, lab, ph, val]) => {
-    const l = document.createElement('label'); l.append(lab + ' '); const i = document.createElement('input'); i.type = 'number'; i.id = k; i.inputMode = 'decimal'; i.value = val; if (ph) i.placeholder = ph; i.min = 0;
-    i.onchange = () => { try { if (i.value === '') localStorage.removeItem(k); else localStorage.setItem(k, i.value); } catch (e) {} renderCar(); renderPlan(); };
-    l.append(i); det.append(l); });
+    const l = document.createElement('label'); l.append(lab + ' '); const i = document.createElement('input'); i.type = 'number'; i.id = k; i.inputMode = 'decimal'; i.value = val; if (ph) i.placeholder = ph; i.min = 0; i.setAttribute('aria-label', lab);
+    i.onchange = () => { const v = parseFloat(i.value), [lo, hi] = SET_RANGE[k]; delete setHint[k];
+      if (i.value !== '' && !(v >= lo && v <= hi && (k === 'car_reserve' || k === 'car_batt' || v > 0))) setHint[k] = `${lab}: enter ${lo}–${hi}; keeping previous value.`; // rejected: last valid stays stored
+      else try { if (i.value === '') localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {}
+      renderCar(); renderPlan(); };
+    l.append(i); det.append(l); if (setHint[k]) { const h = document.createElement('div'); h.className = 'meta err hint'; h.id = 'hint_' + k; h.textContent = setHint[k]; det.append(h); } });
   c.append(det);
 }
 function planChargers() { // chargers from the along-route list, with mile / kW / NACS flag
@@ -344,49 +356,46 @@ function renderPlan() {
     const planned = plan.stops, nextStop = sentN < planned.length ? planned[sentN] : null;
     const w = sendBtn(null); const b = w.querySelector('button'), st = w.querySelector('.sendst');
     b.textContent = nextStop ? 'Send next stop to car' : 'Send destination to car'; b.id = 'plansend';
+    const label = b.textContent;
     b.onclick = async () => {
       const text = nextStop ? `${nextStop.name}, ${addrOf(nextStop.s)}` : (($('dest') && $('dest').value.trim()) || '');
       if (!text) { st.className = 'sendst err'; st.textContent = 'No destination text'; return; }
-      st.className = 'sendst'; st.textContent = 'Sending…';
-      try {
-        const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': lsGet('tesla_pin') || ''}, body: JSON.stringify({text})});
-        const j = await r.json().catch(() => ({}));
-        if (r.ok && j.ok) { if (nextStop) sentN++; renderPlan(); const s2 = $('plan').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; }
-        else { st.className = 'sendst err'; st.textContent = r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status; }
-      } catch (e) { st.className = 'sendst err'; st.textContent = 'Error: ' + e.message; }
+      if (await postSend(b, st, text, label)) { if (nextStop) sentN++; renderPlan(); const s2 = $('plan').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; }
     };
     w.style.display = 'flex'; p.append(w);
   }
 }
 
 async function runRoute(fromText, destText) {
-  if (window.showSeg) showSeg(true);
+  const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
     mode = 'route'; stops.clear();
-    const d = await geocode(destText);
-    let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); o = await geocode(fromText); }
+    const d = await geocode(destText); if (my !== reqSeq) return;
+    let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); if (my !== reqSeq) return; o = await geocode(fromText); if (my !== reqSeq) return; }
     if (!o) throw new Error('No start: allow location or type a start');
     const start = [o.longitude, o.latitude], dest = [d.longitude, d.latitude];
-    const r = await osrm([start, dest]);
-    const st = await routeStations(r.line);
+    const r = await osrm([start, dest]); if (my !== reqSeq) return;
+    const st = await routeStations(r.line); if (my !== reqSeq) return;
     trip = {start, dest, line: r.line, miles: r.miles}; sentN = 0;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
     render(st); drawMap(st, r.line); updateTrip(); renderPlan();
-  } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
+  } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
 }
 
-const posNote = () => CAR_MODE && posSrc ? ' · Position: ' + posSrc : '';
+const posNote = () => CAR_MODE && posSrc && posSrc !== 'search' ? ' · Position: ' + posSrc : '';
 async function run(loc) {
+  const my = ++reqSeq; if (loc.location) clearTimeout(pendT);
   if (window.showSeg) showSeg(false);
   const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none'; renderPlan();
   msg.className = ''; msg.textContent = 'Searching…';
   try {
-    const l = loc.location ? await geocode(loc.location) : loc; if (loc.location) me = l;
-    const st = await search(l);
+    const l = loc.location ? await geocode(loc.location) : loc; if (my !== reqSeq) return;
+    if (loc.location) { me = l; last = l; lastT = Date.now(); lastSrc = posSrc = 'search'; }
+    const st = await search(l); if (my !== reqSeq) return;
     msg.textContent = st.length ? `${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 50 mi` + posNote() : 'None found within 50 mi.' + posNote();
     render(st);
-  } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
+  } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 if (typeof document !== 'undefined') {
@@ -407,28 +416,33 @@ if (typeof document !== 'undefined') {
   const msg = $('msg');
   // One position pipeline: every fix (car or browser) moves the You dot and re-sorts distances; the first runs the search,
   // and nearby re-queries AFDC once the car has moved > 2 mi and > 60 s since the last query.
-  let last = null, lastT = 0;
-  const onFix = l => {
-    me = {latitude: l.latitude, longitude: l.longitude};
-    if (!last) { last = me; lastT = Date.now(); run(me); return; }
-    if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(map); } }
-    const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]);
-    if (mode === 'nearby' && moved > 2 && Date.now() - lastT > 60000) { last = me; lastT = Date.now(); run(me); }
-    else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
+  // A new position from a different source (car/browser/search), or > 2 mi from the last query center, clears the rows and shows
+  // 'Updating…'; the AFDC re-query runs at once for a source change, else once the 60 s rate guard allows.
+  const onFix = (l, src) => {
+    if (src === 'browser' && carActive) return; // car position wins while it is fresh
+    if (src === 'car') carActive = true;
+    me = {latitude: l.latitude, longitude: l.longitude}; posSrc = src;
+    if (map && meMarker) meMarker.setLatLng([me.latitude, me.longitude]);
+    if (!last) { last = me; lastT = Date.now(); lastSrc = src; run(me); return; }
+    const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]), changed = src !== lastSrc;
+    if (mode === 'nearby' && (changed || moved > 2)) {
+      render([]); msg.className = ''; msg.textContent = 'Updating…'; clearTimeout(pendT);
+      pendT = setTimeout(() => { last = me; lastT = Date.now(); lastSrc = src; run(me); }, changed ? 0 : Math.max(0, 60000 - (Date.now() - lastT)));
+    } else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
   };
   const browserGeo = () => {
     if (!navigator.geolocation) { msg.textContent = 'No geolocation. Enter ZIP or city, state.'; return; }
-    posSrc = 'browser';
-    navigator.geolocation.watchPosition(p => onFix(p.coords), e => { if (!last) msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
+    navigator.geolocation.watchPosition(p => onFix(p.coords, 'browser'), e => { if (!last) msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
       {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
   };
   // Car position: numeric lat/lon from the Worker with gps_ts < 10 min old.
   const carFix = () => { const d = carData; return d && typeof d.lat === 'number' && typeof d.lon === 'number' && typeof d.gps_ts === 'number' && Date.now() - d.gps_ts < 600000 ? {latitude: d.lat, longitude: d.lon} : null; };
   if (CAR_MODE && hasPin()) {
     msg.textContent = 'Reading car position…';
-    fetchCar(false).then(() => { const f = carFix(); if (f) { posSrc = 'car'; onFix(f); } else browserGeo(); });
+    browserGeo(); // in parallel: the list must not depend on /car (4 s timeout); a fresh car fix then takes over
+    fetchCar(false).then(() => { const f = carFix(); if (f) onFix(f, 'car'); });
     // Auto-refresh every 5 min, only while the page is visible (never while hidden); catch up when it becomes visible again.
-    const tick = () => { if (document.visibilityState === 'visible' && Date.now() - carT >= 300000 - 1000) fetchCar(false).then(() => { const f = posSrc === 'car' && carFix(); if (f) onFix(f); }); };
+    const tick = () => { if (document.visibilityState === 'visible' && Date.now() - carT >= 300000 - 1000) fetchCar(false).then(() => { if (posSrc !== 'car') return; const f = carFix(); if (f) onFix(f, 'car'); else carActive = false; }); };
     setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
   } else { fetchCar(false); browserGeo(); }
 }
