@@ -28,7 +28,8 @@ const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
  const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
  const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
-  if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const off=localStorage.getItem('__stm')==='offline',un=localStorage.getItem('__stm')==='untrusted';
+  if(s.includes('tesla-send')&&s.includes('/selftest')){window.__streq=(window.__streq||0)+1;return Promise.resolve(new Response(JSON.stringify({ok:localStorage.getItem('__stest')!=='fail',checks:[]}),{status:200,headers:{'Content-Type':'application/json'}}));}
+  if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const sm=localStorage.getItem('__stm')||'',off=sm==='offline'||(sm.startsWith('offline:')&&s.includes('id='+sm.slice(8)+'&')),un=sm==='untrusted';
    return Promise.resolve(new Response(JSON.stringify({status:{state:off?'offline':un?'unknown':'online',trusted:!un,ports_total:4,ports_available:off?0:un?null:3,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock re-check'}}),{status:200,headers:{'Content-Type':'application/json'}}));}
   if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm');
    if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
@@ -184,7 +185,7 @@ try {
     if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__rg;
       if(m==='hang')return new Promise((_,rej)=>{const sg=o&&o.signal;if(sg)sg.addEventListener('abort',()=>rej(new DOMException('aborted','AbortError')))});
       if(m==='low')return Promise.resolve(J({ok:true,state:'online',battery_level:30,battery_range:85,lat:28.5421,lon:-81.3790,gps_ts:Date.now(),stale:false,ts:Date.now()}));}
-    if(s.includes('tesla-send')&&s.includes('/send')){window.__rgSends++;return new Promise(r=>setTimeout(()=>r(J({ok:true,queued:false})),1500));}
+    if(s.includes('tesla-send')&&s.includes('/send')){window.__rgSends++;(window.__rgBodies=window.__rgBodies||[]).push(JSON.parse(o.body).text);return new Promise(r=>setTimeout(()=>r(J({ok:true,queued:false})),1500));}
     if(s.includes('router.project-osrm')&&localStorage.__rgdelay==='1'&&osrmN++===0)return new Promise((res,rej)=>setTimeout(()=>f.apply(window,[u,o]).then(res,rej),8000));
     return f.apply(this,arguments)}})()` });
   await ev("localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('__rgdelay'); localStorage.__rg='hang'");
@@ -407,6 +408,7 @@ try {
   console.log(Object.values(tlFlags).every(Boolean) ? 'TL OK' : 'TL FAIL ' + Object.entries(tlFlags).filter(([, v]) => !v).map(([k]) => k).join(','));
 
   // ---- SWAP: row overflow lists up to 3 alternatives; choosing one replaces that stop and re-plans the rest ----
+  await ev("window.confirm=()=>true"); // stop 1 was sent in TL: swapping it now asks first
   const id0 = await ev("planNow[0].id"); await ev("document.querySelector('#plan .tl-row.pstop .tl-alt').click()"); await sleep(600);
   const opts = await ev("[...document.querySelectorAll('#plan .tl-opt')].map(o=>o.dataset.id+'|'+o.innerText.replace(/\\n/g,' / '))"), nOpt = opts.length;
   if (nOpt) await ev("document.querySelector('#plan .tl-opt').click()"); await sleep(1200);
@@ -414,6 +416,80 @@ try {
   const swapFlags = { opts: nOpt >= 1 && nOpt <= 3 && opts.every(o => /detour|on route/.test(o) && /free/.test(o) && /\$|price unknown/.test(o)), replaced: nOpt >= 1 && String(id1) === opts[0].split('|')[0] && id1 !== id0, consistent: rowsOk, closed: (await ev("document.querySelectorAll('#plan .tl-opt').length")) === 0 };
   console.log('SWAP:', JSON.stringify(opts), id0, '->', id1, JSON.stringify(swapFlags));
   console.log(Object.values(swapFlags).every(Boolean) ? 'SWAP OK' : 'SWAP FAIL ' + Object.entries(swapFlags).filter(([, v]) => !v).map(([k]) => k).join(','));
+
+  // ---- ROUND-3 fixes + READY + LEARN + OFFLINE (all mocked; /car and /send never leave the page) ----
+  await ev("['plan_v1','__stm','__stest','trip_v1'].forEach(k=>localStorage.removeItem(k)); localStorage.car_batt='30'"); // the TRIP test leaves a saved 2-leg trip: start from a single route
+  const r3 = {};
+  { // 1 precondition banner Send posts exactly once with that stop; 2 no double send across a re-render
+    await goRoute(url); await ev("window.__rgBodies=[]; window.__rgSends=0");
+    await ev("(()=>{const s=planNow[0].s;carData={lat:s.latitude+0.1,lon:s.longitude,gps_ts:Date.now(),ok:true};precondShown.clear();renderPlan()})()"); await sleep(500);
+    await ev("document.getElementById('precondsend').click()"); await sleep(300);
+    await ev("renderPlan(); document.querySelector('#plan .tl-send[data-sid]').click(); renderPlan(); document.querySelector('#plan .tl-send[data-sid]').click()"); await sleep(2300);
+    const nm = await ev("planNow[0].name"), bodies = await ev("window.__rgBodies");
+    r3.precondSend = bodies.length === 1 && bodies[0].startsWith(nm); r3.noDouble = (await ev("window.__rgSends")) === 1;
+    r3.focus = await ev("(document.activeElement.id||'').startsWith('tl_')"); r3.live = /Sent to car/.test(await ev("document.getElementById('live').textContent"));
+    r3.labels = await ev("new Set([...document.querySelectorAll('#plan .rck')].map(b=>b.getAttribute('aria-label'))).size === document.querySelectorAll('#plan .rck').length && /^Re-check stop 1$/.test(document.querySelector('#plan .rck').getAttribute('aria-label'))");
+    await ev("carData=null");
+  }
+  { // 3 stepper floor keeps later stops + destination; 8 swapping a sent stop confirms
+    await goRoute(url); const b4 = await ev("({n:planNow.length,dest:!!document.querySelector('#plan .tl-dest'),tot:(document.getElementById('plantotals')||{}).innerText})");
+    await ev("document.querySelector('#plan .tl-chip').click()"); await sleep(300);
+    for (let i = 0; i < 40; i++) await ev("(()=>{const b=document.querySelector('#plan .tl-step button');if(b&&!b.disabled)b.click()})()"), await sleep(60);
+    const af = await ev("({n:planNow.length,dest:!!document.querySelector('#plan .tl-dest'),tot:document.getElementById('plantotals')&&document.getElementById('plantotals').innerText,hint:/Minimum for the next stop/.test(document.getElementById('plan').innerText),gap:!!document.querySelector('#plan .gap')})");
+    console.log('STEPPER:', JSON.stringify(b4), JSON.stringify(af), await ev("Object.keys(localStorage).join(',')+'|'+document.getElementById('plan').innerText.replace(/\\n/g,' / ').slice(0,700)"));
+    r3.stepper = af.n === b4.n && af.dest && !af.gap && !!af.tot && af.hint;
+    await goRoute(url); await ev("window.__confirms=[]; window.confirm=m=>{window.__confirms.push(m);return false}; localStorage.__x=1");
+    await ev("document.querySelector('#plan .tl-send[data-sid]').click()"); await sleep(2000);
+    const idS = await ev("planNow[0].id"); await ev("document.querySelector('#plan .tl-row.pstop .tl-alt').click()"); await sleep(400);
+    if (await ev("!!document.querySelector('#plan .tl-opt')")) await ev("document.querySelector('#plan .tl-opt').click()"); await sleep(600);
+    r3.swapConfirm = (await ev("window.__confirms.length")) === 1 && /already sent\. Replace it\?/.test(await ev("window.__confirms[0]")) && (await ev("planNow[0].id")) === idS;
+  }
+  { // 4 reload restores the saved plan (pill, sent marks) | 5 offline then online re-check clears the banner | 6 Advanced inline hint
+    await goRoute(url); await ev("document.querySelector('#plan .tl-send[data-sid]').click()"); await sleep(2000);
+    const key = await ev("Object.keys(JSON.parse(localStorage.plan_v1).sent)[0]"), saved = await ev("JSON.parse(localStorage.plan_v1).items.filter(x=>x.kind==='stop').length");
+    await send('Page.navigate', { url }); await sleep(4000);
+    const rs = await ev("({pill:/Plan restored · re-verify/.test(document.getElementById('plan').innerText),n:document.querySelectorAll('#plan .tl-row.pstop').length,sent:document.querySelectorAll('#plan .tl-sent').length,dest:!!document.querySelector('#plan .tl-dest')})");
+    console.log('RESTORE:', key, saved, JSON.stringify(rs));
+    r3.restore = !!key && rs.pill && rs.n === saved && rs.sent >= 1 && rs.dest;
+    await goRoute(url); await ev("localStorage.__stm='offline'; document.querySelector('#plan .rck').click()"); await sleep(1800);
+    const banUp = await ev("!!document.getElementById('offban')"); await ev("localStorage.removeItem('__stm'); document.querySelector('#plan .rck').click()"); await sleep(1800);
+    const rcLk = await ev("rcUntil.clear(); renderPlan(); 1"); await ev("document.querySelector('#plan .rck').click()"); await sleep(1500);
+    r3.stickyOffline = banUp && !(await ev("!!document.getElementById('offban')")); console.log('STICKY:', banUp);
+    await ev("document.getElementById('planadv').open=true; renderPlan()"); await sleep(300);
+    await ev("(()=>{const i=document.querySelector('#planadv input');i.value='999';i.dispatchEvent(new Event('change'))})()"); await sleep(400);
+    r3.advHint = await ev("/enter .*0.*50|enter .*0.*1000/.test((document.querySelector('#planadv .hint')||{textContent:''}).textContent) && document.querySelector('#planadv input').getAttribute('aria-invalid')==='true'");
+    await ev("localStorage.removeItem('plan_adv_v1')");
+  }
+  console.log('ROUND3 flags:', JSON.stringify(r3)); console.log(Object.values(r3).every(Boolean) ? 'ROUND3 OK' : 'ROUND3 FAIL ' + Object.entries(r3).filter(([, v]) => !v).map(([k]) => k).join(','));
+  { // READY: pre-trip line = selftest + status of every planned stop (one stop offline -> n-1 of n + its name); Orlando -> Miami needs several stops
+    await ev("localStorage.removeItem('plan_v1'); localStorage.car_batt='25'");
+    await send('Page.navigate', { url }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(20000);
+    const n = await ev("planNow.length"), id1 = await ev("planNow[Math.min(1,planNow.length-1)].id"), nm1 = await ev("displayName(planNow[Math.min(1,planNow.length-1)].name, String(planNow[Math.min(1,planNow.length-1)].s.ev_network||'').replace(/ network$/i,''))");
+    const good = await ev("document.getElementById('ready')&&document.getElementById('ready').innerText");
+    await ev("localStorage.__stm='offline:" + "'+planNow[Math.min(1,planNow.length-1)].id; preSig=''; renderPlan()"); await sleep(3000);
+    const bad = await ev("(document.getElementById('ready')||{innerText:''}).innerText"), dot = await ev("document.querySelector('#ready .rdot').className");
+    await ev("(()=>{const cs=document.getElementById('carset');if(cs)cs.open=false;document.documentElement.style.scrollBehavior='auto';document.getElementById('plan').scrollIntoView({block:'start'})})()"); await sleep(800);
+    fs0.writeFileSync('evidence/ready_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+    await ev("document.querySelector('#ready .rdl').click()"); await sleep(500);
+    const fk = await ev("document.activeElement.id");
+    console.log('READY:', n, JSON.stringify(good), '->', JSON.stringify(bad), dot, fk);
+    await ev("localStorage.__stest='fail'; localStorage.removeItem('__stm'); preSig=''; renderPlan()"); await sleep(2500);
+    const carBad = await ev("(document.getElementById('ready')||{innerText:''}).innerText + '|' + (document.querySelector('#ready a')||{}).href");
+    await ev("localStorage.removeItem('__stest')");
+    const okR = n >= 2 && new RegExp(`^Ready.*car link OK.*${n} of ${n} stops verified`, 's').test(good || '') && new RegExp(`Stop 2.*not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad);
+    console.log(okR ? 'READY OK' : 'READY FAIL ' + JSON.stringify({n, good, bad, dot, fk, carBad}));
+  }
+  { // LEARN: /car learned value drives the planner only when n >= 10 and no manual Wh/mi
+    const t = await ev("(()=>{const p=k=>{carData={wh_per_mi_learned:262,wh_per_mi_n:k};return effWhMi()};const a=p(38),b=p(9);localStorage.setItem('car_whmi','300');localStorage.setItem('wh_manual','1');const c=p(38);localStorage.removeItem('car_whmi');localStorage.removeItem('wh_manual');carData=null;return [a.v+a.src,b.src,c.v+c.src]})()");
+    console.log('LEARN (page):', JSON.stringify(t), t.join() === '262learned,default,300manual' ? 'LEARN PAGE OK' : 'LEARN PAGE FAIL');
+  }
+  { // OFFLINE (local, no service worker on http): restored plan + navigator.onLine=false -> banner. The real offline reload is checked against the live https page.
+    await goRoute(url); await send('Page.navigate', { url }); await sleep(4000);
+    await ev("Object.defineProperty(navigator,'onLine',{get:()=>false,configurable:true}); window.dispatchEvent(new Event('offline'))"); await sleep(600);
+    const off = await ev("({ban:/Offline — showing saved plan/.test(document.getElementById('plan').innerText),n:document.querySelectorAll('#plan .tl-row.pstop').length,pill:/Plan restored/.test(document.getElementById('plan').innerText),swHttp:!navigator.serviceWorker.controller})");
+    console.log('OFFLINE local:', JSON.stringify(off), off.ban && off.n >= 1 && off.pill ? 'OFFLINE PLAN OK' : 'OFFLINE PLAN FAIL');
+  }
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
-  await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','__pm','__fixdate','sort_mode']) localStorage.removeItem(k)");
+  await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest']) localStorage.removeItem(k)");
 } finally { ws.close(); chrome.kill(); }

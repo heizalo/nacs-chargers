@@ -80,3 +80,10 @@ js = "const a=require('./app/app.js');console.log(JSON.stringify(%s.map(c=>a.dis
 got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
 assert got == [c[2] for c in cases], got
 print('NAME OK')
+
+# Learned Wh/mi selection (pure fn): manual beats learned; learned only with n >= 10 and the toggle on; minDepart floor keeps the plan feasible.
+js = ("const a=require('./app/app.js');const f=a.pickWhMi;console.log(JSON.stringify([f({manual:300,learned:262,n:38}),f({manual:null,learned:262,n:38}),f({manual:null,learned:262,n:9}),f({manual:null,learned:262,n:38,useLearned:false}),f({manual:null,learned:null,n:null}),f({manual:null,learned:5000,n:40})]))")
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+want = [{'v': 300, 'src': 'manual'}, {'v': 262, 'src': 'learned'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}]
+assert got == want, got
+print('LEARN OK')
