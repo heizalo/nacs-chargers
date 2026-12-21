@@ -67,3 +67,5 @@ print('CCS OK')
 out = subprocess.check_output(['node', 'app/plan_test.mjs'], cwd=root, stderr=subprocess.DEVNULL).decode()
 assert 'PLAN OK' in out, out
 print('PLAN OK')
+assert 'COST OK' in out, out
+print('COST OK')

@@ -52,8 +52,26 @@ button.add{background:var(--fill);color:var(--acc)}
 #trip div:not(.name):not(.bar){font-size:15px;margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #trip a,#fallback a{display:block;color:var(--acc);text-decoration:none;font-size:17px;min-height:44px;line-height:44px}
 #fallback .addr{white-space:normal}
-#carcard,#plan{display:none;background:var(--card);border-radius:16px;padding:14px 20px 16px;margin:0 0 12px;box-shadow:var(--shadow)}
-#plan{margin:12px 0}
+#carcard,#plan,#tripsum{display:none;background:var(--card);border-radius:16px;padding:14px 20px 16px;margin:0 0 12px;box-shadow:var(--shadow)}
+#plan,#tripsum{margin:12px 0}
+#rf #legs{flex:1 1 100%;display:flex;flex-direction:column;gap:8px}#rf #legs:empty{display:none}#rf #legs input{flex:none;width:100%}
+#rf #addleg,#rf #cleartrip{flex:1 1 40%}
+#opts{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px}
+#sortseg{margin:0;align-items:center;padding:2px;flex:0 0 auto}#sortseg .sl{font-size:13px;color:var(--sec);padding:0 8px 0 10px}#sortseg button{flex:0 0 auto;min-height:40px;padding:0 14px;font-size:14px}
+.prc{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;font-size:17px}
+.prc .pv{font-weight:700;letter-spacing:-.02em}.prc.unk .pv{font-weight:400;font-size:15px;color:var(--sec)}
+.prc .sub{font-size:15px;color:var(--fg)}
+.prc .tag,.prc .age{font-size:13px;font-weight:500;color:var(--sec)}.prc .tag.live{color:var(--ok)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px}
+.prc .free{font-size:14px;font-weight:600}.free.ok{color:var(--ok)}.free.bad{color:var(--err)}
+.skel{display:inline-block;width:56px;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--fill),rgba(255,255,255,.22),var(--fill));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.pmeta{font-size:13px;color:var(--sec);margin-top:2px}.pmeta:empty{display:none}.pmeta summary{cursor:pointer;color:var(--acc);min-height:32px;line-height:32px}.pmeta .sched div{padding:2px 0}
+.tleg{padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.tleg.sel .pname{color:var(--acc)}
+.ovl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sec);min-height:36px;margin-top:2px}.ovl input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--acc)}
+#tripsum input[type=number]{flex:0 0 72px;min-height:36px;text-align:right}
+.ttot{font-weight:600;margin-top:10px;font-size:16px}.ptotal{font-weight:600;color:var(--fg)}.pleg{font-weight:600;margin-top:12px;color:var(--acc)}
+#tripsum .send{display:flex;margin-top:10px;order:0}#tripsum .bar{margin-top:10px}
 .ctop{display:flex;justify-content:space-between;align-items:baseline}.cpct{font-size:34px;font-weight:600;letter-spacing:-.03em}
 .cbar{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:4px 0 8px}.cfill{height:100%;background:var(--ok);border-radius:4px}.cfill.low{background:#ff3b30}
 .cst{color:var(--fg)}
@@ -75,11 +93,11 @@ h1{font-size:22px;margin:0 0 10px}h1 span{font-size:14px;margin-top:2px}
 .seg{margin-bottom:6px}input[type=text],input:not([type]){min-height:44px}#msg{margin:6px 4px 8px;min-height:20px}
 #map{position:fixed;top:0;right:0;left:440px;height:100vh;margin:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line)}
 .row{padding:12px 16px 14px;margin:8px 0}.name{font-size:18px;margin:1px 0 2px}.badges{margin-top:6px}.addr{margin-top:6px}.bar{margin-top:10px;flex-wrap:nowrap}.send{order:0;flex:1 1 auto}button.car{min-height:44px;font-size:15px}.bar button{padding:0 14px}
-h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8px 16px 10px;margin:6px 0}.row>*{flex:1 1 100%}.row>.net{order:1;flex:1 1 auto}.row>.dist{order:2;flex:0 1 auto}.row>.name{order:3}.row>.badges{order:4}.row>.addr{order:5}.row>.meta{order:6}.row>.bar{order:7}.meta{margin-top:2px}.badges{margin-top:4px}.addr{margin-top:4px}.bar{margin-top:6px}.seg button{min-height:44px}form{margin-bottom:4px}#ccsl{min-height:32px}#msg{margin:2px 4px 6px}
+h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8px 16px 10px;margin:6px 0}.row>*{flex:1 1 100%}.row>.net{order:1;flex:1 1 auto}.row>.dist{order:2;flex:0 1 auto}.row>.prc{order:2;flex:0 0 auto;margin:0 0 0 auto;font-size:16px}.row>.pmeta{order:6}.row>.name{order:3}.row>.badges{order:4}.row>.addr{order:5}.row>.meta{order:6}.row>.bar{order:7}.meta{margin-top:2px}.badges{margin-top:4px}.addr{margin-top:4px}.bar{margin-top:6px}.seg button{min-height:44px}form{margin-bottom:4px}#ccsl{min-height:32px}#msg{margin:2px 4px 6px}
 #carcard{order:-1;padding:6px 14px;margin-bottom:8px;display:flex!important;flex-wrap:wrap;align-items:center;gap:0 10px}#carcard[style*="none"]{display:none!important}
 #carcard .ctop{order:1;flex:0 0 auto}#carcard .ctop .net{display:none}#carcard .cbar{order:2;flex:1 1 60px;margin:0}#carcard>.bar{order:3;flex:0 0 auto;margin:0}#carcard>.bar button{min-height:40px;padding:0 14px}
 #carcard>.meta{order:4;flex:0 1 auto;margin:0}#carcard details{order:5;margin:0 0 0 auto;flex:0 0 auto}#carcard details[open]{flex:1 1 100%}#carcard summary{min-height:32px;line-height:32px;font-size:13px}
-.cpct{font-size:24px}#plan{order:-1;margin:0 0 8px;padding:10px 16px 12px}#list{order:1}#fallback{order:2}
+.cpct{font-size:24px}#plan,#tripsum{order:-1;margin:0 0 8px;padding:10px 16px 12px}#list{order:1}#fallback{order:2}
 #trip{order:3;position:sticky;bottom:12px;max-height:45vh;overflow-y:auto;z-index:5;box-shadow:0 -2px 16px rgba(0,0,0,.18)}
 footer{order:4;margin-top:auto;padding-bottom:12px}
 #plan[style*="block"]~#trip{order:-1;position:static;max-height:none;margin:0 0 8px}
@@ -94,7 +112,7 @@ body.car button{min-height:56px!important;font-size:20px!important;padding:0 24p
 body.car input[type=text],body.car input:not([type]),body.car input[type=number]{min-height:56px!important;font-size:20px}
 body.car h1{display:none}
 body.car #msg{font-size:18px;min-height:26px}
-body.car .net{font-size:16px}body.car .name{font-size:24px}body.car .dist{font-size:20px}body.car .addr{font-size:18px}body.car .meta{font-size:16px}
+body.car .prc{font-size:22px}body.car .prc .tag,body.car .prc .age{font-size:16px}body.car .prc .free{font-size:18px}body.car .prc .sub,body.car .pmeta{font-size:16px}body.car #tripsum .ttot{font-size:20px}body.car .ovl{font-size:18px}body.car #sortseg .sl{font-size:16px}body.car #sortseg button{font-size:18px!important}body.car .net{font-size:16px}body.car .name{font-size:24px}body.car .dist{font-size:20px}body.car .addr{font-size:18px}body.car .meta{font-size:16px}
 body.car .badge{font-size:16px;padding:4px 12px}
 body.car .cpct{font-size:40px}body.car .cbar{height:12px}
 body.car .pname{font-size:22px}body.car .pstop,body.car #trip div:not(.name):not(.bar),body.car .sendst,body.car #carcard details,body.car #ccsl{font-size:18px}
@@ -117,20 +135,22 @@ body.car .bar{margin-top:10px;gap:12px}
 body.car .send{flex:2 1 0}body.car .row button.nav{flex:1 1 0}
 body.car #carcard{padding:10px 20px}
 body.car #carcard>.bar button,body.car #carcard>.bar button{padding:0 20px}
-body.car #plan{padding:12px 20px 16px}
+body.car #plan,body.car #tripsum{padding:12px 20px 16px}
 body.car #trip{padding:12px 20px}
 }
 </style></head><body class="wide2"><main>
 <button id="pinbtn">Enter Car PIN</button>
 <h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
 <div id="carcard"></div>
+<div id="tripsum"></div>
 <div id="plan"></div>
 <div class="seg" id="seg"><button id="segn" class="on">Nearby</button><button id="segr">Route</button></div>
 <div id="map"></div>
 <div id="msg" aria-live="polite">Locating…</div>
 <form id="f"><input id="q" aria-label="ZIP or city, state" placeholder="ZIP or city, state" autocomplete="off" enterkeyhint="search"><button>Search</button></form>
-<form id="rf" class="hide"><input id="from" aria-label="Start location" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" aria-label="Destination" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><button>Plan route</button></form>
-<label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
+<form id="rf" class="hide"><input id="from" aria-label="Start location" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" aria-label="Destination" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><div id="legs"></div><button type="button" id="addleg" class="sec">+ Add leg</button><button>Plan route</button><button type="button" id="cleartrip" class="sec" hidden>Clear trip</button></form>
+<div id="opts"><label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
+<div class="seg" id="sortseg" role="group" aria-label="Sort"><span class="sl">Sort:</span><button id="sortd" class="on">Distance</button><button id="sortp">Price</button></div></div>
 <div id="trip"></div><div id="fallback"></div>
 <div id="list"></div>
 <footer><a href="#" id="pinlink">Car PIN</a><a href="#" id="carlink">Car mode</a></footer>

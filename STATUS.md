@@ -49,3 +49,10 @@
 ## 2026-12-20 Blink live pricing (Worker)
 - Worker `/price` + `/prices` now have a Blink adapter (worker/src/price.js): 24 h index of 6.8k sites in KV, geo match <=150 m, flexi_pricing per DC (else first) port, 1 h result cache, 7 d negative cache for no-flexible-plan sites (fall to typical 0.64, `cached:true`). New response field `parking_hr` (number|null); `tiers[]` = `{days:[0=Sun..6], start:'HH:MM', end:'HH:MM'|'24:00', price_kwh, price_min, parking_hr, parking_steps?:[{after_h,parking_hr}]}`; `price_kwh`/`parking_hr` top level = rate in effect now (site-local time by state).
 - Verified live: Orlando Altis Grand 0.25 live; Savannah 0 kWh + parking 0.85/hr (then 2.00 after 5 h) + $0.49 session; Brunswick typical 0.64 cached; batch of 6 in order; ChargePoint/IONNA/EA unchanged. EVgo/Shell/bp/Francis/7Charge table notes now 'app-only; typical national average'. Page does not consume parking_hr/tiers yet.
+
+## Prices, price sort, plan cost, multi-leg trips (2026-12-20)
+- Cards: POST /prices (one batch per result set, chunks of 60) -> bold $/kWh, source tag (live dot / posted / typical ~ / typical (app-only) / AFDC), age, stalls free, idle/session fee, per-minute, time-of-use rate in effect now (+schedule on tap), parking $/hr (price_kwh 0 + parking_hr). Failure = 'Price unknown', no toast.
+- Sort: Distance|Price (localStorage sort_mode), unknown last.
+- Plan: per-stop arrive time, +kWh, cost (costForStop, exported, tested in plan_test.mjs -> COST OK), trip total.
+- Multi-leg: Route mode '+ Add leg'; Trip summary card; per-leg overnight toggle (charge to trip_ov %, default 80); localStorage trip_v1; Clear trip; legs >400 mi queried in <=300-mi segments.
+- Tests: cdp_test.mjs mocks /prices (PRICE OK, TRIP OK) + one real /prices call (PRICES REAL OK). Untested: real multi-state trip (Orlando->MD->Augusta), live scraped tiers, send-across-legs against the real Worker.

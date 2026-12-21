@@ -18,3 +18,5 @@
 - 2026-12-20 Worker: Worker GET /price + POST /prices (per-site $/kWh: ChargePoint live, IONNA, Mercedes, EA table, typical fallback, AFDC text) deployed; page integration is next (one POST /prices per result set). FL NEVI feed: none open, see spikes/charger_pricing.md. — Worker
 - 2026-12-20 Worker: QA fixes shipped (car-mode /car timeout + parallel geolocation, send in-flight guards, request sequencing, stale-row handling, plan settings validation, trip/plan layout, favicon/aria). All verified with mocked Worker; skipped low issues 9-13. See dogfood-output/report.md 'Fixed'. — Worker
 - 2026-12-20 Worker: Blink live pricing adapter deployed (tiers + parking_hr + session_fee; flexible-plan sites only, rest typical 0.64). Page can read `tiers`/`parking_hr` from /prices; EVgo/Shell/bp/Francis/7Charge notes say 'app-only; typical national average'. See STATUS.md. — Worker
+
+- 2026-12-20: prices on cards, price sort, plan cost (costForStop), multi-leg trips + parking_hr contract shipped; smoke/plan/e2e all green incl. PRICE OK, TRIP OK. — Worker

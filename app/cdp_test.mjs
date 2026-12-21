@@ -13,14 +13,38 @@ const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); w
 const ev = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.value;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fs0 = await import('node:fs');
+// POST /prices mock (innermost fetch wrapper). localStorage.__pm: unset = pass through, 'mock' | 'slow' (3 s) | 'fail' (500).
+// Deterministic by position i in the request: i%5 -> 0 live ChargePoint 0.49 + stalls (1/1 free if i%10==0 else 0/2), 1 posted 0.39,
+// 2 tiered 0.30 08:00-22:00 / 0.25 22:00-08:00, 3 EA per-minute 0.37/min (price_kwh null), 4 unknown. localStorage.__fixdate='H:MM' pins Date.now to 21 Dec 2026 at that time.
+const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
+ const fd=localStorage.getItem('__fixdate');
+ if(fd){const p=fd.split(':'),real=Date.now.bind(Date),off=new Date(2026,11,21,+p[0],+p[1]).getTime()-real();Date.now=()=>real()+off;}
+ const mi=i=>{const t=i%5,b={ok:true,price_kwh:null,currency:'USD',idle_fee:null,session_fee:null,tiers:null,members_price_kwh:null,source:'unknown',source_url:null,fetched_at:new Date(Date.now()-2*60000).toISOString(),live:null,notes:'',cached:false};
+  if(t===0)return Object.assign(b,{price_kwh:0.49,source:'live',idle_fee:'$0.40/min after 10 min',session_fee:0.5,live:i%10===0?{ports_available:1,ports_total:1}:{ports_available:0,ports_total:2}});
+  if(t===1)return Object.assign(b,{price_kwh:0.39,source:'posted'});
+  if(t===2)return Object.assign(b,{source:'posted',tiers:[{days:[0,1,2,3,4,5,6],start:'08:00',end:'22:00',price_kwh:0.30},{days:[0,1,2,3,4,5,6],start:'22:00',end:'08:00',price_kwh:0.25}]});
+  if(t===3)return Object.assign(b,{source:'posted',tiers:[{days:[0,1,2,3,4,5,6],start:'00:00',end:'24:00',price_min:0.37,label:'1-90 kW'}]});
+  return b;};
+ window.fetch=function(u,o){const s=String(u);
+  if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm');
+   if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
+   if(m==='mock'||m==='slow'){const r=new Response(JSON.stringify(body.map((_,i)=>mi(i))),{status:200,headers:{'Content-Type':'application/json'}});return m==='slow'?new Promise(res=>setTimeout(()=>res(r),3000)):Promise.resolve(r);}}
+  return f.apply(this,arguments)}})()`;
 try {
   await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: new URL(url).origin });
   await send('Emulation.setGeolocationOverride', { latitude: 28.54, longitude: -81.38, accuracy: 10 });
+  await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: PRICE_MOCK });   // pass-through + records /prices bodies until __pm is set
   await send('Page.navigate', { url }); await sleep(8000);
   console.log('msg:', await ev("document.getElementById('msg').textContent"));
   const rows = await ev("document.querySelectorAll('.row').length"); console.log('rows:', rows);
   console.log('tesla rows:', await ev("[...document.querySelectorAll('.row .net')].filter(e=>/tesla/i.test(e.textContent)).length"));
   console.log('first row:\n' + await ev("document.querySelector('.row')?.innerText"));
+  { const bodies = JSON.parse(await ev("JSON.stringify(window.__pbodies||[])")); let ok = false, info = 'no /prices request recorded';  // ONE real call: first nearby result set body, sent from node with the live Origin (localhost is not CORS-allowed)
+    if (bodies.length) { const r = await fetch('https://tesla-send.heizalo.workers.dev/prices', { method: 'POST', headers: { 'content-type': 'application/json', Origin: 'https://heizalo.github.io' }, body: JSON.stringify(bodies[0]) });
+      const j = await r.json().catch(() => null); ok = r.status === 200 && Array.isArray(j) && j.length === bodies[0].length;
+      const by = {}; (j || []).forEach(x => by[x.source] = (by[x.source] || 0) + 1);
+      info = `HTTP ${r.status}, ${bodies[0].length} stations -> ${Array.isArray(j) ? j.length : '?'} results, sources ${JSON.stringify(by)}, live ${(j || []).filter(x => x.live).length}`; }
+    console.log('real /prices:', info, '|', ok ? 'PRICES REAL OK' : 'PRICES REAL FAIL'); }
   console.log('missing addr/hours/price:', await ev("[...document.querySelectorAll('.row')].filter(r=>!/Hours:/.test(r.innerText)||!/, FL /.test(r.querySelector('.addr').textContent)).length"));
   // Navigate: intercept location change
   await ev("window.__nav=null; const b=document.querySelector('.row button'); b.onclick=((o)=>()=>{try{o()}catch(e){}})(b.onclick); Object.defineProperty(window,'__x',{value:1}); b.click();"); await sleep(3000);
@@ -197,4 +221,90 @@ try {
   const setOk = r0 === '0|true' && /enter 0–100/.test(hint) && /\|null$/.test(hint) && hint2 === 'true|null';
   console.log('REGRESS flags: hang=' + rgHang, 'send=' + rgSend, 'route=' + rgRoute, 'layout=' + rgLayout, 'settings=' + setOk, 'noNaN=' + nanOk, '|', rgHang && rgSend && rgRoute && rgLayout && setOk && nanOk ? 'REGRESS OK' : 'REGRESS FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__rg'); localStorage.removeItem('__rgdelay'); localStorage.removeItem('car_reserve'); localStorage.removeItem('car_open')");
+
+  // ---- PRICE: mocked /prices (deterministic) + fixed clock (Mon 21 Dec 2026 12:00). /car and /send stay mocked by the scripts above. ----
+  const rowsInfo = () => ev(`[...document.querySelectorAll('.row')].map(r=>({price:r.querySelector('.prc').innerText.replace(/\\n/g,' '),pm:r.querySelector('.pmeta').textContent,ok:r.querySelectorAll('.free.ok').length,bad:r.querySelectorAll('.free.bad').length,ld:r.querySelectorAll('.prc .skel').length}))`);
+  await ev("for (const k of ['tesla_pin','show_ccs','sort_mode','car_batt','trip_v1']) localStorage.removeItem(k); localStorage.__pm='slow'; localStorage.__fixdate='12:00'");
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send('Page.navigate', { url });
+  let skel = 0; for (let i = 0; i < 60 && !skel; i++) { await sleep(250); skel = await ev("document.querySelectorAll('.row .prc.ld .skel').length"); }
+  console.log('skeleton while /prices pending:', skel);
+  await sleep(6000);
+  let R = await rowsInfo();
+  const live1 = R.find(r => /\$0\.49\/kWh/.test(r.price) && r.ok === 1), live0 = R.find(r => /\$0\.49\/kWh/.test(r.price) && r.bad === 1);
+  const posted = R.find(r => /\$0\.39\/kWh/.test(r.price)), tier = R.find(r => /\$0\.30\/kWh/.test(r.price)), permin = R.find(r => /\$0\.37\/min/.test(r.price)), unk = R.find(r => /Price unknown/.test(r.price));
+  console.log('price rows:', R.length, '| live:', live1?.price, '|', live0?.price, '| posted:', posted?.price, '| tier:', tier?.price, '| permin:', permin?.price, permin?.pm, '| unknown:', unk?.price);
+  const priceFlags = {
+    skeleton: skel > 0, rows: R.length > 4,
+    live: !!live1 && /live/.test(live1.price) && /2 min ago/.test(live1.price) && /1\/1 free/.test(live1.price) && /\$0\.40\/min after 10 min/.test(live1.pm) && /\$0\.50 session fee/.test(live1.pm),
+    red: !!live0 && /0\/2 free/.test(live0.price), posted: !!posted && /posted/.test(posted.price) && /2 min ago/.test(posted.price),
+    tier: !!tier && /peak until 10 pm/.test(tier.price) && /Rates by time of day/.test(tier.pm) && /10 pm–8 am: \$0\.25\/kWh/.test(tier.pm),
+    permin: !!permin && /per-minute state/.test(permin.pm), unknown: !!unk && !R.some(r => r.ld),
+  };
+  const extra = await ev(`(()=>{const mk=(info)=>{const d=document.createElement('div');d.innerHTML='<div class="prc"></div><div class="pmeta"></div>';priceCache.set('zz',info);priceStatus.set('zz','done');paintRow(d,{id:'zz'});return d.querySelector('.prc').textContent+' | '+d.querySelector('.pmeta').textContent};
+    const base={ok:true,currency:'USD',idle_fee:null,session_fee:null,fetched_at:new Date().toISOString(),live:null};
+    return [mk({...base,source:'posted',price_kwh:0,parking_hr:0.85,tiers:null}),mk({...base,source:'typical',price_kwh:0.56,notes:'app-only; typical national average'})]})()`);
+  console.log('parking/typical rows:', JSON.stringify(extra));
+  priceFlags.parking = /\$0\.85\/hr parking/.test(extra[0]) && !/0\.00\/kWh/.test(extra[0]); priceFlags.typicalAppOnly = /typical \(app-only\)/.test(extra[1]);
+  await ev("window.scrollTo(0,0)"); await sleep(500);
+  fs0.writeFileSync('evidence/price_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await ev("localStorage.__fixdate='23:30'"); await send('Page.navigate', { url }); await sleep(9500);
+  R = await rowsInfo(); const tier2 = R.find(r => /Rates by time of day/.test(r.pm));
+  console.log('tier @23:30:', tier2?.price); priceFlags.tier2330 = !!tier2 && /\$0\.25\/kWh/.test(tier2.price) && /off-peak until 8 am/.test(tier2.price);
+  await ev("localStorage.__fixdate='12:00'");
+  await send('Page.navigate', { url }); await sleep(9500);
+  await ev("document.getElementById('sortp').click()"); await sleep(800);
+  R = await rowsInfo(); const key = r => { const m = r.price.match(/\$(\d\.\d\d)\/(kWh|min)/); return m ? (m[2] === 'min' ? 1000 : 0) + +m[1] : Infinity; };
+  const keys = R.map(key), sortedOk = keys.every((k, i) => !i || k >= keys[i - 1]), lastUnk = /Price unknown/.test(R[R.length - 1].price) && /\$0\.30/.test(R[0].price);
+  console.log('sort by price:', R.slice(0, 3).map(r => r.price.split(' ')[0]).join(' '), '...', R.slice(-2).map(r => r.price.split(' ')[0]).join(' '), '| stored:', await ev("localStorage.sort_mode"));
+  priceFlags.sort = sortedOk && lastUnk && (await ev("localStorage.sort_mode")) === 'price';
+  await send('Page.navigate', { url }); await sleep(9500);
+  priceFlags.sortPersist = (await ev("document.getElementById('sortp').classList.contains('on')")) && key((await rowsInfo())[0]) === 0.30;
+  await ev("document.getElementById('sortd').click()"); await sleep(500);
+  priceFlags.sortBack = (await ev("localStorage.sort_mode")) === 'distance';
+  await ev("localStorage.__pm='fail'"); await send('Page.navigate', { url }); await sleep(9500);
+  R = await rowsInfo(); priceFlags.fail = R.length > 4 && R.every(r => /Price unknown/.test(r.price)) && !/rror/.test(await ev("document.getElementById('msg').textContent"));
+  await ev("localStorage.__pm='mock'");
+  console.log('PRICE flags:', JSON.stringify(priceFlags));
+  console.log(Object.values(priceFlags).every(Boolean) ? 'PRICE OK' : 'PRICE FAIL ' + Object.entries(priceFlags).filter(([, v]) => !v).map(([k]) => k).join(','));
+
+  // ---- plan cost (single route) + 2-leg trip Orlando -> Tampa -> Orlando ----
+  await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.car_open='0'");
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url }); await sleep(7000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit()");
+  await sleep(17000);
+  const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
+  console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
+  const costFlags = { stops: nst >= 1, arrive: /arrive ~\d{1,2}:\d\d (am|pm)/.test(pc), perStop: /\+\d+ kWh · (~\$\d+\.\d\d (at \$0\.\d\d\/kWh|\(\d+ min × \$0\.\d\d\/min\))|cost unknown)/.test(pc), total: /Est\. charging cost ~\$\d+ \(\d+ stops?, \d+ kWh\)/.test(pc), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  console.log('plan cost flags:', JSON.stringify(costFlags));
+  await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
+  let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
+  await sleep(5000);
+  await ev("document.querySelector('#tripsum .ovn').click()"); await sleep(800);   // overnight in Tampa: leg 2 starts at 80%
+  const ts = await ev("document.getElementById('tripsum').innerText"), pl2 = await ev("document.getElementById('plan').innerText");
+  console.log('trip summary:', JSON.stringify(ts)); console.log('trip plan:', JSON.stringify(pl2.slice(0, 600)));
+  const tm = parseInt((ts.match(/Total: (\d+) mi/) || [])[1]);
+  const tripFlags = { twoLegs: tripUp, miles: tm >= 140 && tm <= 210, names: /1\. Orlando → Tampa/.test(ts) && /2\. Tampa → Orlando/.test(ts), cost: /Est\. charging cost ~\$\d+ \(\d+ stops?, \d+ kWh\)/.test(ts) && /\d+ charge stops?/.test(ts) && /\d+h \d\dm drive/.test(ts),
+    planLegs: /Leg 1: Orlando → Tampa/.test(pl2) && /Leg 2: Tampa → Orlando/.test(pl2), saved: (await ev("localStorage.getItem('trip_v1')")) !== null, rows: (await ev("document.querySelectorAll('.row').length")) > 0 };
+  await ev("window.__sent=[]"); const sn0 = await ev("window.__rgSends"); const lab0 = await ev("document.getElementById('tripsend').textContent");
+  await ev("document.getElementById('tripsend').click()"); await sleep(3000);
+  const sent1 = Array(await ev("window.__rgSends") - sn0).fill(1),   // outermost REGRESS mock swallows /send and counts it (never reaches the network)
+     lab1 = await ev("document.getElementById('tripsend').textContent");
+  console.log('trip send:', lab0, '->', JSON.stringify(sent1), '| now:', lab1);
+  tripFlags.send = sent1.length === 1 && /Send (next stop|destination) to car/.test(lab0);
+  tripFlags.overnight = (await ev("JSON.parse(localStorage.trip_v1).ov[0]")) === true && /Tampa → Orlando\n\d+ mi · [^\n]*(no stops|\d+ stops?)/.test(ts) && !/no feasible plan/.test(ts) && !/NaN/.test(await ev("document.getElementById('tripsum').innerText"));
+  await send('Page.navigate', { url }); await sleep(3500);
+  tripFlags.restored = (await ev("document.getElementById('dest').value + '|' + document.querySelector('#legs input')?.value")) === 'Tampa, FL|Orlando, FL';
+  await ev("document.getElementById('cleartrip').click()"); await sleep(500);
+  tripFlags.cleared = (await ev("localStorage.getItem('trip_v1')")) === null && (await ev("document.querySelectorAll('#legs input').length")) === 0;
+  await send('Page.navigate', { url: url + '?car=1' }); await sleep(6000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()");
+  let up2 = false; for (let i = 0; i < 70 && !up2; i++) { await sleep(1000); up2 = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); } await sleep(5000); await ev("document.querySelector('#tripsum .ovn').click()"); await sleep(800);
+  await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.scrollingElement.scrollTop=0; document.querySelector('main').scrollTop=0"); await sleep(1200);
+  fs0.writeFileSync('evidence/trip_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  tripFlags.carMode = up2 && (await ev("document.body.classList.contains('car')"));
+  console.log('TRIP flags:', JSON.stringify(tripFlags), '| plan-cost flags ok:', Object.values(costFlags).every(Boolean));
+  console.log(Object.values(tripFlags).every(Boolean) && Object.values(costFlags).every(Boolean) ? 'TRIP OK' : 'TRIP FAIL ' + [...Object.entries(tripFlags), ...Object.entries(costFlags).map(([k, v]) => ['cost.' + k, v])].filter(([, v]) => !v).map(([k]) => k).join(','));
+  await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','__pm','__fixdate','sort_mode']) localStorage.removeItem(k)");
 } finally { ws.close(); chrome.kill(); }

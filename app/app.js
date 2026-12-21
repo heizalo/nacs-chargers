@@ -87,24 +87,109 @@ function planCharging(routeMiles, chargers, startSoc, o = {}) {
   const {whPerMi = 280, kwh = 75, reserve = 10, maxCharge = 90} = o;
   const cons = m => m * whPerMi / 1000 / kwh * 100, list = [...chargers].sort((a, b) => a.mile - b.mile);
   const mins = (from, to, kw) => (to - from) / 100 * kwh / (0.65 * Math.min(kw > 0 ? kw : 150, 250)) * 60;
+  const fin = s => { s.minutes = mins(s.arrive, s.chargeTo, s.kw); s.kwhAdded = (s.chargeTo - s.arrive) / 100 * kwh; }; // kWh added at the stop
   const stops = []; let pos = 0, soc = startSoc;
   for (let i = 0; i < 12; i++) {
     if (soc - cons(routeMiles - pos) >= reserve) {
       const last = stops[stops.length - 1];
-      if (last) { last.chargeTo = Math.min(maxCharge, Math.max(last.arrive, reserve + cons(routeMiles - last.mile))); last.minutes = mins(last.arrive, last.chargeTo, last.kw); }
+      if (last) { last.chargeTo = Math.min(maxCharge, Math.max(last.arrive, reserve + cons(routeMiles - last.mile))); fin(last); }
       return {feasible: true, needed: stops.length > 0, stops, arriveSoc: (last ? last.chargeTo : soc) - cons(routeMiles - pos)};
     }
     const ok = list.filter(c => c.mile > pos + 0.05 && c.mile < routeMiles && soc - cons(c.mile - pos) >= reserve);
     const pick = ok.filter(c => c.nacs).pop() || ok.pop();
     if (!pick) return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc};
     const prev = stops[stops.length - 1], arrive = soc - cons(pick.mile - pos);
-    if (prev) { prev.chargeTo = Math.min(maxCharge, Math.max(prev.arrive, reserve + cons(pick.mile - prev.mile))); prev.minutes = mins(prev.arrive, prev.chargeTo, prev.kw); }
-    stops.push({...pick, arrive, chargeTo: maxCharge, minutes: 0});
+    if (prev) { prev.chargeTo = Math.min(maxCharge, Math.max(prev.arrive, reserve + cons(pick.mile - prev.mile))); fin(prev); }
+    stops.push({...pick, arrive, chargeTo: maxCharge, minutes: 0, kwhAdded: 0});
     pos = pick.mile; soc = maxCharge;
   }
   return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc};
 }
-if (typeof module !== 'undefined') module.exports = {socAfter, planCharging, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+// ---- pricing math (pure; tested by plan_test.mjs). Tiers with time windows: [{days, start:'HH:MM', end:'HH:MM', price_kwh, label?}]. ----
+const DAYN = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+function dayMatch(days, dow) { // null/'all'/'weekdays'/'weekends'/'mon-fri'/'sat,sun'/[0..6]/['mon',...]
+  if (days == null || days === '') return true;
+  const one = x => typeof x === 'number' ? x : DAYN.indexOf(String(x).trim().slice(0, 3).toLowerCase());
+  if (Array.isArray(days)) return days.length === 0 || days.some(x => one(x) === dow);
+  const s = String(days).toLowerCase().trim();
+  if (/^(all|any|daily|every ?day|\*)$/.test(s)) return true;
+  if (s === 'weekdays') return dow >= 1 && dow <= 5;
+  if (s === 'weekends') return dow === 0 || dow === 6;
+  return s.split(/[,\s]+/).filter(Boolean).some(p => {
+    const r = p.match(/^([a-z]{3})[a-z]*-([a-z]{3})[a-z]*$/);
+    if (r) { const a = DAYN.indexOf(r[1]), b = DAYN.indexOf(r[2]); return a <= b ? dow >= a && dow <= b : dow >= a || dow <= b; }
+    return one(p) === dow;
+  });
+}
+const toMin = s => { const m = String(s).match(/^(\d{1,2}):?(\d{2})?/); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
+function tierAt(tiers, date) { // window in effect at `date` (an overnight window start>end crosses midnight) -> {tier, endMin} | null
+  const d = new Date(date), mins = d.getHours() * 60 + d.getMinutes(), dow = d.getDay(), prev = (dow + 6) % 7;
+  for (const t of tiers) {
+    const a = toMin(t.start), b = toMin(t.end); if (a == null || b == null || !hasRate(t)) continue;
+    if (a === b) { if (dayMatch(t.days, dow)) return {tier: t, endMin: b}; }
+    else if (a < b) { if (mins >= a && mins < b && dayMatch(t.days, dow)) return {tier: t, endMin: b}; }
+    else if ((mins >= a && dayMatch(t.days, dow)) || (mins < b && dayMatch(t.days, prev))) return {tier: t, endMin: b};
+  }
+  return null;
+}
+function fmtClock(min) { const h = Math.floor(min / 60) % 24, m = min % 60; return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; }
+const fmtTime = d => new Date(d).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}).replace(/\s/g, ' ').toLowerCase();
+const fmtDur = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
+const hasRate = t => typeof t.price_kwh === 'number' || typeof t.price_min === 'number' || typeof t.parking_hr === 'number';
+const windowed = info => ((info && Array.isArray(info.tiers)) ? info.tiers : []).filter(t => t.start != null && t.end != null && hasRate(t));
+const num = x => typeof x === 'number' && isFinite(x);
+// Parking $ for `hours`: base $/hr, with optional steps [{after_h, parking_hr}] (rate after that many hours).
+function parkCost(hours, base, steps) {
+  const st = (Array.isArray(steps) ? steps : []).filter(x => num(x.after_h) && num(x.parking_hr)).sort((p, q) => p.after_h - q.after_h);
+  let cost = 0, from = 0, rate = num(base) ? base : 0;
+  for (const x of st) { if (hours <= x.after_h) break; cost += (x.after_h - from) * rate; from = x.after_h; rate = x.parking_hr; }
+  return cost + Math.max(0, hours - from) * rate;
+}
+// Rate in effect at `date`: {kind:'kwh'|'min'|'park'|'unknown', rate, park, steps, until?, label?}. Window tier in effect > top-level price_kwh/parking_hr > legacy per-minute tiers.
+// kind 'park' = price_kwh 0 with parking_hr > 0 (Blink Georgia: billed per hour only).
+function rateNow(info, date) {
+  if (!info) return {kind: 'unknown', rate: null};
+  const win = windowed(info), h = win.length ? tierAt(win, date) : null, t = h ? h.tier : null;
+  const win_kwh = win.map(x => x.price_kwh).filter(num);
+  const src = t || {price_kwh: info.price_kwh, parking_hr: info.parking_hr, parking_steps: info.parking_steps};
+  const park = num(src.parking_hr) ? src.parking_hr : (t && num(info.parking_hr) && t.parking_hr == null ? 0 : (num(info.parking_hr) ? info.parking_hr : 0));
+  const steps = src.parking_steps || (t ? null : info.parking_steps) || null;
+  const extra = t ? {until: fmtClock(h.endMin % 1440), windowed: true} : {};
+  if (t && num(t.price_kwh) && win_kwh.length > 1) { const hi = Math.max(...win_kwh), lo = Math.min(...win_kwh), r = t.price_kwh; extra.label = t.label || (hi > lo ? (r === hi ? 'peak' : r === lo ? 'off-peak' : '') : ''); }
+  else if (t && t.label) extra.label = t.label;
+  if (num(src.price_kwh) && !(src.price_kwh === 0 && park > 0)) return {kind: 'kwh', rate: src.price_kwh, park, steps, ...extra};
+  if (num(src.price_kwh) && park > 0) return {kind: 'park', rate: 0, park, steps, ...extra};
+  if (t && num(t.price_min)) return {kind: 'min', rate: t.price_min, hi: t.price_min, tiers: [{price: t.price_min, label: t.label}], park, steps, ...extra};
+  const all = Array.isArray(info.tiers) ? info.tiers : [];
+  const mt = all.filter(x => x.start == null && (num(x.price_min) || (num(x.price) && (x.unit === 'min' || x.price_kwh == null)))).map(x => ({price: num(x.price_min) ? x.price_min : x.price, label: x.label}));
+  if (mt.length) return {kind: 'min', rate: Math.min(...mt.map(x => x.price)), hi: Math.max(...mt.map(x => x.price)), tiers: mt, park, steps};
+  if (park > 0) return {kind: 'park', rate: 0, park, steps};
+  return {kind: 'unknown', rate: null};
+}
+function minRate(tiers, effKw) { // EA-style levels '1-90 kW' / '151-350 kW': tier covering the average charge power, else the highest
+  for (const t of tiers) { const m = String(t.label || '').match(/(\d+)\s*(?:-|–|to)\s*(\d+)/);
+    if (m && effKw >= +m[1] && effKw <= +m[2]) return t.price; }
+  return Math.max(...tiers.map(t => t.price));
+}
+// Estimated cost of adding `kwh` kWh arriving at `arrival`. o: {minutes, kw}. Per-minute pricing and parking use the time estimate.
+function costForStop(kwh, info, arrival, o = {}) {
+  const r = rateNow(info, arrival == null ? Date.now() : arrival);
+  if (r.kind === 'unknown') return {cost: null, rate: null, kind: 'unknown'};
+  const eff = 0.65 * Math.min(o.kw > 0 ? o.kw : 150, 250), mins = o.minutes != null ? o.minutes : kwh / eff * 60;
+  const pk = r.park > 0 ? parkCost(mins / 60, r.park, r.steps) : 0;
+  if (r.kind === 'kwh') return {cost: kwh * r.rate + pk, rate: r.rate, kind: 'kwh', until: r.until, label: r.label, park: r.park, parkCost: pk, minutes: mins};
+  if (r.kind === 'park') return {cost: pk, rate: 0, kind: 'park', until: r.until, label: r.label, park: r.park, parkCost: pk, minutes: mins};
+  return {cost: mins * minRate(r.tiers, eff) + pk, rate: minRate(r.tiers, eff), kind: 'min', minutes: mins, park: r.park, parkCost: pk};
+}
+// Sort key for 'Sort: price': $/kWh in effect now; per-minute-only after all per-kWh prices; unknown last.
+function priceKey(info, date) { const r = rateNow(info, date); return r.kind === 'kwh' ? r.rate : r.kind === 'park' ? 500 + r.park : r.kind === 'min' ? 1000 + r.rate : Infinity; }
+// Stamp stops with arriveAt (Date) from a leg's OSRM duration (proportional to miles) + earlier charge minutes; returns leg end ms.
+function scheduleStops(plan, miles, secs, departMs) {
+  let wait = 0;
+  plan.stops.forEach(s => { s.arriveAt = new Date(departMs + (miles ? secs * 1000 * s.mile / miles : 0) + wait * 60000); wait += s.minutes || 0; });
+  return departMs + secs * 1000 + wait * 60000;
+}
+if (typeof module !== 'undefined') module.exports = {parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -145,10 +230,11 @@ function select(id, scroll) {
   const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.getBounds().contains(m.getLatLng()))) map.panTo(m.getLatLng());
 }
 const highlight = id => select(id, true);
-function drawMap(stations, line) {
+function drawMap(stations, line, extra) {
   if (!map) return;
   layer.clearLayers(); markers.clear(); const pts = [];
   if (me) { if (!meMarker) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
+  (extra || []).forEach(l => { L.polyline(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}).addTo(layer); l.forEach(p => pts.push([p[1], p[0]])); });
   if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 5, opacity: .85}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
     const m = L.circleMarker([s.latitude, s.longitude], {radius: CAR_MODE ? 14 : 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
@@ -207,7 +293,8 @@ function btn(label, fn) { const b = document.createElement('button'); b.textCont
 
 function render(stations) {
   cur = stations; const list = $('list'); list.textContent = '';
-  stations.forEach(s => {
+  const view = sortMode === 'price' ? stations.map((s, i) => [s, i, priceKey(priceCache.get(s.id), Date.now())]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]) : stations; // unknown price (Infinity) last
+  view.forEach(s => {
     s.id = s.id ?? s.station_name;
     const addr = addrOf(s);
     const d = document.createElement('div'); d.className = 'row' + (s.id === selId ? ' hl' : ''); d.id = 'st' + s.id;
@@ -217,40 +304,49 @@ function render(stations) {
     line('name', s.station_name);
     const pt = showCcs ? plugText(s) : nacs(s);
     line('dist', s.along != null ? `mile ${s.along.toFixed(1)} · ${s.off.toFixed(1)} mi off route${showCcs ? '' : ' · ' + pt}` : `${s.distance.toFixed(1)} mi${showCcs ? '' : ' · ' + pt}`);
+    const pr = document.createElement('div'); pr.className = 'prc'; d.append(pr);
     if (showCcs) { const bd = document.createElement('div'); bd.className = 'badges';
       [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { const p = plugs(s, k); if (p) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = (l === 'NACS' ? '✓ ' : '') + l + (p.n ? ` ×${p.n}` : '') + (p.kw ? ` · ${p.kw} kW` : ''); bd.append(e); } }); d.append(bd); }
     const a = line('addr', addr);
-    line('meta', 'Hours: ' + (s.access_days_time || 'unknown') + ' · ' + (s.ev_pricing || 'Price unknown'));
+    line('meta', 'Hours: ' + (s.access_days_time || 'unknown'));
+    const pm = document.createElement('div'); pm.className = 'pmeta'; d.append(pm);
     const nav = btn('Navigate', () => { a.classList.add('big'); // show address first in case the link does nothing
       location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; }); nav.className = 'nav';
     const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec';
     const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh, sendBtn(`${s.station_name}, ${addr}`));
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
-    d.append(bar); list.append(d);
+    d.append(bar); list.append(d); paintRow(d, s);
   });
   if (mode === 'nearby') drawMap(stations, null);
+  if (stations.length) loadPrices(stations);
 }
 
 async function osrm(coords) { // coords: [[lon,lat],...] -> {line, miles}
   const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + coords.map(c => c[0].toFixed(5) + ',' + c[1].toFixed(5)).join(';') + '?overview=full&geometries=geojson');
   if (!r.ok) throw new Error('Routing HTTP ' + r.status);
   const j = await r.json(); if (!j.routes?.length) throw new Error('No driving route found');
-  return {line: j.routes[0].geometry.coordinates, miles: j.routes[0].distance / 1609.34};
+  return {line: j.routes[0].geometry.coordinates, miles: j.routes[0].distance / 1609.34, secs: j.routes[0].duration};
 }
-async function routeStations(line) {
-  const p = new URLSearchParams({api_key: KEY, route: toWkt(simplify(line, 100)), distance: 3, fuel_type: 'ELEC',
-    ev_charging_level: 'dc_fast', ev_connector_type: 'TESLA', status: 'E', limit: 200});
-  if (showCcs) p.delete('ev_connector_type');
-  const r = await fetch(BASE + 'nearby-route.json?' + p); const t = await r.text();
-  if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + t.slice(0, 300));
-  return orderAlong(JSON.parse(t).fuel_stations, line, 3.5, showCcs);
+async function routeStations(line) { // routes > 400 mi are queried in <= 300-mile segments (100 pts each) and merged; shorter routes = one request
+  const cum = cumMiles(line), total = cum[cum.length - 1], n = total > 400 ? Math.ceil(total / 300) : 1, seen = new Map();
+  for (let k = 0; k < n; k++) {
+    const seg = n === 1 ? line : line.filter((_, i) => cum[i] >= total * k / n && cum[i] <= total * (k + 1) / n + 0.5);
+    if (seg.length < 2) continue;
+    const p = new URLSearchParams({api_key: KEY, route: toWkt(simplify(seg, 100)), distance: 3, fuel_type: 'ELEC',
+      ev_charging_level: 'dc_fast', ev_connector_type: 'TESLA', status: 'E', limit: 200});
+    if (showCcs) p.delete('ev_connector_type');
+    const r = await fetch(BASE + 'nearby-route.json?' + p); const t = await r.text();
+    if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + t.slice(0, 300));
+    JSON.parse(t).fuel_stations.forEach(st => seen.set(st.id, st));
+  }
+  return orderAlong([...seen.values()], line, 3.5, showCcs);
 }
 const ll = p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`;
 function orderedStops() { return [...stops.values()].sort((a, b) => a.along - b.along); }
 
 function updateTrip() {
   const t = $('trip'); t.textContent = '';
-  if (!trip || !stops.size) { t.style.display = 'none'; if (trip) drawMap(cur, trip.line); return; }
+  if (!trip || !stops.size) { t.style.display = 'none'; if (trip) drawMap(cur, trip.line, otherLines()); return; }
   t.style.display = 'block';
   const st = orderedStops(), h = document.createElement('div'); h.className = 'name'; h.textContent = `Trip: ${st.length} stop${st.length > 1 ? 's' : ''}`; t.append(h);
   st.forEach((s, i) => { const e = document.createElement('div'); e.textContent = `${i + 1}. ${s.station_name} (mile ${s.along.toFixed(0)}) — ${addrOf(s)}`; e.append(' ', sendBtn(`${s.station_name}, ${addrOf(s)}`)); t.append(e); });
@@ -261,7 +357,82 @@ function updateTrip() {
   const bar = document.createElement('div'); bar.className = 'bar';
   bar.append(btn('Share trip', () => share('Charging stops', 'Charging stops:\n' + st.map((s, i) => `${i + 1}. ${s.station_name}, ${addrOf(s)}`).join('\n'), g, null)));
   t.append(bar);
-  osrm([trip.start, ...st.map(s => [s.longitude, s.latitude]), trip.dest]).then(r => drawMap(cur, r.line)).catch(() => {});
+  osrm([trip.start, ...st.map(s => [s.longitude, s.latitude]), trip.dest]).then(r => drawMap(cur, r.line, otherLines())).catch(() => {});
+}
+
+// ---- prices on cards (POST /prices, one request per result set, chunks of 60) ----
+const PRICES_URL = 'https://tesla-send.heizalo.workers.dev/prices';
+const priceCache = new Map(), priceStatus = new Map(), priceAt = new Map(); // by station id; status loading|done|fail
+let sortMode = 'distance'; try { if (localStorage.getItem('sort_mode') === 'price') sortMode = 'price'; } catch (e) {}
+let tripLegs = null, selLeg = 0, tripRes = null, tripSent = 0, tripOv = []; // multi-leg trip (null = single route / nearby)
+const N0 = x => Math.round(x);
+const priceQuery = s => ({network: s.ev_network || '', id: (s.ev_network_ids && s.ev_network_ids.station && s.ev_network_ids.station[0]) || s.id,
+  lat: s.latitude, lon: s.longitude, state: s.state || '', name: s.station_name || '', afdc: s.ev_pricing || ''});
+async function loadPrices(list) { // never throws, never shows an error: failed rows keep 'Price unknown'
+  const now = Date.now();
+  const need = list.filter(s => { const st = priceStatus.get(s.id), age = now - (priceAt.get(s.id) || 0);
+    return !(st === 'loading' || (st === 'done' && age < 300000) || (st === 'fail' && age < 60000)); });
+  need.forEach(s => priceStatus.set(s.id, 'loading'));
+  for (let i = 0; i < need.length; i += 60) {
+    const chunk = need.slice(i, i + 60), ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000);
+    try {
+      const r = await fetch(PRICES_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(chunk.map(priceQuery)), signal: ac.signal});
+      const j = r.ok ? await r.json() : null;
+      chunk.forEach((s, k) => { const x = Array.isArray(j) ? j[k] : null; priceAt.set(s.id, Date.now());
+        if (x && x.ok !== false) { priceCache.set(s.id, x); priceStatus.set(s.id, 'done'); } else priceStatus.set(s.id, 'fail'); });
+    } catch (e) { chunk.forEach(s => { priceStatus.set(s.id, 'fail'); priceAt.set(s.id, Date.now()); }); }
+    finally { clearTimeout(to); }
+    paintPrices();
+  }
+}
+const SRC_TAG = {live: 'live', posted: 'posted', typical: 'typical ~', afdc: 'AFDC'};
+const srcTag = info => info.source === 'typical' && /app-only/i.test(info.notes || '') ? 'typical (app-only)' : SRC_TAG[info.source];
+const dayLabel = d => Array.isArray(d) && d.length === 7 ? '' : d == null || d === '' || /^(all|any|daily)$/i.test(String(d)) ? '' : (Array.isArray(d) ? d.map(x => typeof x === 'number' ? DAYN[x] : x).join(',') : String(d)) + ' ';
+function paintRow(row, s) {
+  const p = row.querySelector('.prc'), m = row.querySelector('.pmeta'); if (!p || !m) return;
+  p.textContent = ''; m.textContent = ''; p.className = 'prc';
+  const sp = (par, cls, txt) => { const e = document.createElement('span'); if (cls) e.className = cls; e.textContent = txt; par.append(e); return e; };
+  const st = priceStatus.get(s.id), info = priceCache.get(s.id);
+  if (!info) {
+    if (st === 'fail') { p.classList.add('unk'); sp(p, 'pv', 'Price unknown'); if (s.ev_pricing) sp(m, 'pm', 'AFDC: ' + String(s.ev_pricing).slice(0, 120)); }
+    else { p.classList.add('ld'); sp(p, 'skel', ''); p.title = 'Loading price'; }
+    return;
+  }
+  const r = rateNow(info, Date.now());
+  if (r.kind === 'unknown') { p.classList.add('unk'); sp(p, 'pv', 'Price unknown'); }
+  else {
+    sp(p, 'pv', r.kind === 'min' ? `$${r.rate.toFixed(2)}${r.hi > r.rate ? '–' + r.hi.toFixed(2) : ''}/min` : r.kind === 'park' ? `$${r.park.toFixed(2)}/hr parking` : `$${r.rate.toFixed(2)}/kWh`);
+    if (r.windowed) sp(p, 'sub', `· ${r.label ? r.label + ' ' : ''}until ${r.until}`);
+    const tag = srcTag(info);
+    if (tag) { const t = sp(p, 'tag ' + info.source, ''); if (info.source === 'live') t.append(Object.assign(document.createElement('i'), {className: 'dot'})); t.append(tag); if (info.notes) t.title = info.notes; }
+    const ts = Date.parse(info.fetched_at); if ((info.source === 'live' || info.source === 'posted') && ts) sp(p, 'age', ago(ts));
+  }
+  if (info.live && info.live.ports_total > 0) { const a = info.live.ports_available; sp(p, 'free ' + (a > 0 ? 'ok' : 'bad'), `${a}/${info.live.ports_total} free`); }
+  const sec = [];
+  if (info.idle_fee) sec.push('Idle fee ' + info.idle_fee);
+  if (info.session_fee != null && info.session_fee !== '' && info.session_fee !== 0) sec.push(typeof info.session_fee === 'number' ? `$${info.session_fee.toFixed(2)} session fee` : 'Session fee ' + info.session_fee);
+  if (r.kind === 'min') sec.push('per-minute state');
+  if (r.kind === 'kwh' && r.park > 0) sec.push(`Parking $${r.park.toFixed(2)}/hr`);
+  if (r.kind === 'park') sec.push('Billed by the hour, not per kWh');
+  if (sec.length) sp(m, 'pm', sec.join(' · '));
+  const win = windowed(info), mt = r.kind === 'min' && !win.length ? r.tiers : [];
+  if (win.length || mt.length > 1) {
+    const dt = document.createElement('details'); dt.className = 'sched'; const sm = document.createElement('summary'); sm.textContent = win.length ? 'Rates by time of day' : 'Per-minute rates'; dt.append(sm);
+    win.forEach(t => { const e = document.createElement('div'); const pr = [num(t.price_kwh) && !(t.price_kwh === 0 && t.parking_hr > 0) ? `$${t.price_kwh.toFixed(2)}/kWh` : '', num(t.price_min) ? `$${t.price_min.toFixed(2)}/min` : '', t.parking_hr > 0 ? `$${t.parking_hr.toFixed(2)}/hr parking` : ''].filter(Boolean).join(' + ');
+      e.textContent = `${dayLabel(t.days)}${fmtClock(toMin(t.start))}–${fmtClock(toMin(t.end) % 1440)}: ${pr}${t.label ? ' (' + t.label + ')' : ''}`; dt.append(e); });
+    if (!win.length) mt.forEach(t => { const e = document.createElement('div'); e.textContent = `${t.label || 'Rate'}: $${t.price.toFixed(2)}/min`; dt.append(e); });
+    m.append(dt);
+  }
+}
+function paintPrices() {
+  if (typeof document === 'undefined') return;
+  if (sortMode === 'price') render(cur); else cur.forEach(s => { const row = $('st' + s.id); if (row) paintRow(row, s); });
+  if (mode === 'route') renderPlan();
+}
+function setSort(m) {
+  sortMode = m; try { localStorage.setItem('sort_mode', m); } catch (e) {}
+  $('sortd').classList.toggle('on', m === 'distance'); $('sortp').classList.toggle('on', m === 'price');
+  if (cur.length) render(cur);
 }
 
 // ---- Tesla battery card + charging plan (UI) ----
@@ -325,32 +496,76 @@ function renderCar() {
     l.append(i); det.append(l); if (setHint[k]) { const h = document.createElement('div'); h.className = 'meta err hint'; h.id = 'hint_' + k; h.textContent = setHint[k]; det.append(h); } });
   c.append(det);
 }
-function planChargers() { // chargers from the along-route list, with mile / kW / NACS flag
-  return cur.filter(s => s.along != null).map(s => { const n = plugs(s, 'TESLA'), c = plugs(s, 'J1772COMBO');
+function planChargers(list = cur) { // chargers from an along-route list, with mile / kW / NACS flag
+  return list.filter(s => s.along != null).map(s => { const n = plugs(s, 'TESLA'), c = plugs(s, 'J1772COMBO');
     return {id: s.id, name: s.station_name, mile: s.along, kw: (n && n.kw) || (c && c.kw) || 0, nacs: !!n, s}; });
+}
+const planOpts = () => ({whPerMi: setting('car_whmi'), kwh: setting('car_kwh'), reserve: setting('car_reserve')});
+// One leg: plan + arrival times + cost per stop. L: {miles, secs, stations}. All estimates.
+function evalLeg(L, soc, departMs, o) {
+  const plan = planCharging(L.miles, planChargers(L.stations), soc, o), endMs = scheduleStops(plan, L.miles, L.secs || 0, departMs);
+  const ev = {plan, endMs, cost: 0, kwh: 0, unknown: 0, pending: 0, stops: plan.stops.length};
+  plan.stops.forEach(c => {
+    const info = priceCache.get(c.id), k = c.kwhAdded || 0;
+    c.cost = costForStop(k, info, c.arriveAt, {minutes: c.minutes, kw: c.kw});
+    c.pending = !info && priceStatus.get(c.id) !== 'fail';
+    ev.kwh += k; if (c.cost.cost == null) { ev.unknown++; if (c.pending) ev.pending++; } else ev.cost += c.cost.cost;
+  });
+  return ev;
+}
+function costText(c) {
+  if (c.pending) return 'pricing…';
+  const k = c.cost; if (!k || k.kind === 'unknown') return 'cost unknown';
+  const pk = k.parkCost > 0 ? ` + $${k.parkCost.toFixed(2)} parking` : '';
+  if (k.kind === 'park') return `~$${k.cost.toFixed(2)} (${N0(k.minutes)} min parking at $${k.park.toFixed(2)}/hr)`;
+  if (k.kind === 'min') return `~$${k.cost.toFixed(2)} (${N0(k.minutes)} min × $${k.rate.toFixed(2)}/min${pk})`;
+  return `~$${k.cost.toFixed(2)} at $${k.rate.toFixed(2)}/kWh${pk}${k.until ? ` (${k.label ? k.label + ' ' : ''}until ${k.until})` : ''}`;
+}
+function costSummary(t) { // t: {stops, kwh, cost, unknown, pending}
+  const n = `${t.stops} stop${t.stops === 1 ? '' : 's'}, ${N0(t.kwh)} kWh`;
+  if (t.pending) return `Est. charging cost: pricing… (${n})`;
+  if (t.unknown >= t.stops) return `Est. charging cost unknown (${n})`;
+  return `Est. charging cost ~$${N0(t.cost)} (${n})` + (t.unknown ? ` + ${t.unknown} stop${t.unknown === 1 ? '' : 's'} unpriced` : '');
+}
+function stopBlock(c, i, addBtn) {
+  const d = document.createElement('div'); d.className = 'pstop';
+  const mk = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); return e; };
+  mk('pname', `${i + 1}. ${c.name}`);
+  mk('dist', `mile ${c.mile.toFixed(0)} · ${c.nacs ? 'NACS' : 'CCS'}${c.kw ? ' · ' + c.kw + ' kW' : ''}`);
+  mk('dist', c.minutes ? `arrive ~${N0(c.arrive)}% → charge to ~${N0(c.chargeTo)}% (~${N0(c.minutes)} min)` : `arrive ~${N0(c.arrive)}%`);
+  if (c.arriveAt) mk('dist pcost', `arrive ~${fmtTime(c.arriveAt)}${c.minutes ? ` · +${N0(c.kwhAdded)} kWh · ${costText(c)}` : ''}`);
+  if (addBtn) { const b = btn(stops.has(c.id) ? 'Remove stop' : 'Add stop', () => { stops.has(c.id) ? stops.delete(c.id) : stops.set(c.id, c.s); render(cur); updateTrip(); renderPlan(); }); b.className = 'sec add'; d.append(b); }
+  return d;
 }
 function renderPlan() {
   const p = $('plan'); if (!p) return; p.textContent = '';
+  renderTripSum();
   if (mode !== 'route' || !trip || !trip.miles) { p.style.display = 'none'; return; } p.style.display = 'block';
   const el = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; p.append(e); return e; };
   el('name', 'Charging plan');
   const ss = startSoc();
   if (!ss) { el('meta', hasPin() ? 'Enter “Battery now %” in Battery settings (or refresh the car) to get a plan.' : 'Set the Car PIN (footer) to enter your battery % and get a charging plan.'); return; }
-  const o = {whPerMi: setting('car_whmi'), kwh: setting('car_kwh'), reserve: setting('car_reserve')}, N = x => Math.round(x);
-  const plan = planCharging(trip.miles, planChargers(), ss.soc, o);
-  el('meta', `Start ~${N(ss.soc)}% (${ss.src}) · ${o.whPerMi} Wh/mi · ${o.kwh} kWh · ${o.reserve}% reserve · ${N(trip.miles)} mi. All numbers are estimates (no elevation, weather or speed).`);
+  const o = planOpts();
   const line = (txt, cls) => el('pstop ' + (cls || ''), txt);
-  if (plan.feasible && !plan.needed) line(`No charging needed — arrive ~${N(plan.arriveSoc)}%`, 'good');
-  else {
-    plan.stops.forEach((c, i) => {
-      const d = document.createElement('div'); d.className = 'pstop';
-      const h = document.createElement('div'); h.className = 'pname'; h.textContent = `${i + 1}. ${c.name}`; d.append(h);
-      const t = document.createElement('div'); t.className = 'dist'; t.textContent = `mile ${c.mile.toFixed(0)} · ${c.nacs ? 'NACS' : 'CCS'}${c.kw ? ' · ' + c.kw + ' kW' : ''}`; d.append(t);
-      const u = document.createElement('div'); u.className = 'dist'; u.textContent = c.minutes ? `arrive ~${N(c.arrive)}% → charge to ~${N(c.chargeTo)}% (~${N(c.minutes)} min)` : `arrive ~${N(c.arrive)}%`; d.append(u);
-      const b = btn(stops.has(c.id) ? 'Remove stop' : 'Add stop', () => { stops.has(c.id) ? stops.delete(c.id) : stops.set(c.id, c.s); render(cur); updateTrip(); renderPlan(); }); b.className = 'sec add'; d.append(b); p.append(d);
+  el('meta', `Start ~${N0(ss.soc)}% (${ss.src}) · ${o.whPerMi} Wh/mi · ${o.kwh} kWh · ${o.reserve}% reserve · ${N0(trip.miles)} mi. All numbers are estimates (no elevation, weather or speed).`);
+  if (tripLegs) { // multi-leg: every leg's stops, grouped; the summary card above has the totals
+    if (!tripRes) return;
+    tripRes.legs.forEach((r, i) => {
+      const h = el('pleg', `Leg ${i + 1}: ${shortName(r.L.fromText)} → ${shortName(r.L.toText)}`);
+      if (r.blocked) return line('Not planned: an earlier leg has no feasible plan.', 'bad');
+      const pl = r.ev.plan;
+      if (pl.feasible && !pl.needed) line(`No charging needed — arrive ~${N0(pl.arriveSoc)}%`, 'good');
+      else { pl.stops.forEach((c, k) => p.append(stopBlock(c, k, false))); if (pl.feasible) line(`Arrive ${shortName(r.L.toText)} ~${N0(pl.arriveSoc)}% · ~${fmtTime(r.endMs)}`, 'good'); else line(`No feasible plan: no ${showCcs ? '' : 'NACS '}charger within reach after mile ${pl.gapFrom.toFixed(0)} (~${N0(pl.soc)}% there).${showCcs ? '' : ' Try “Also show CCS chargers”.'}`, 'bad'); }
     });
-    if (plan.feasible) line(`Arrive destination ~${N(plan.arriveSoc)}%`, 'good');
-    else line(`No feasible plan: no ${showCcs ? '' : 'NACS '}charger within reach after mile ${plan.gapFrom.toFixed(0)} (~${N(plan.soc)}% there) — the gap to the next charger or destination is too long for ${o.reserve}% reserve.${showCcs ? '' : ' Try “Also show CCS chargers”.'}`, 'bad');
+    return;
+  }
+  const ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur}, ss.soc, Date.now(), o), plan = ev.plan;
+  if (plan.feasible && !plan.needed) line(`No charging needed — arrive ~${N0(plan.arriveSoc)}%`, 'good');
+  else {
+    plan.stops.forEach((c, i) => p.append(stopBlock(c, i, true)));
+    if (plan.feasible) line(`Arrive destination ~${N0(plan.arriveSoc)}%`, 'good');
+    else line(`No feasible plan: no ${showCcs ? '' : 'NACS '}charger within reach after mile ${plan.gapFrom.toFixed(0)} (~${N0(plan.soc)}% there) — the gap to the next charger or destination is too long for ${o.reserve}% reserve.${showCcs ? '' : ' Try “Also show CCS chargers”.'}`, 'bad');
+    if (ev.stops) line(costSummary(ev), 'ptotal');
   }
   if (hasPin() && (plan.feasible || plan.stops.length)) {
     const planned = plan.stops, nextStop = sentN < planned.length ? planned[sentN] : null;
@@ -366,18 +581,133 @@ function renderPlan() {
   }
 }
 
+// ---- multi-leg trips: ordered destinations; SoC carried leg to leg (overnight legs charge to trip_ov %) ----
+const shortName = t => String(t || '').split(',')[0].trim() || String(t || '');
+const ovPct = () => { const v = parseFloat(lsGet('trip_ov')); return v >= 1 && v <= 100 ? v : 80; };
+function computeTrip() {
+  const ss = startSoc(); if (!tripLegs || !ss) return null;
+  const o = planOpts(), ovp = ovPct(), tot = {miles: 0, secs: 0, stops: 0, kwh: 0, cost: 0, unknown: 0, pending: 0, feasible: true};
+  let soc = ss.soc, t = Date.now(), blocked = false; const legs = [];
+  tripLegs.forEach((L, i) => {
+    tot.miles += L.miles; tot.secs += L.secs || 0;
+    const r = {L, soc, depart: t};
+    if (blocked) r.blocked = true;
+    else {
+      const ev = r.ev = evalLeg(L, soc, t, o); r.endMs = ev.endMs;
+      tot.stops += ev.stops; tot.kwh += ev.kwh; tot.cost += ev.cost; tot.unknown += ev.unknown; tot.pending += ev.pending;
+      if (!ev.plan.feasible) { blocked = true; tot.feasible = false; }
+      else {
+        r.arriveSoc = ev.plan.arriveSoc; soc = tripOv[i] ? Math.max(r.arriveSoc, ovp) : r.arriveSoc; t = ev.endMs;
+        if (tripOv[i] && i < tripLegs.length - 1) { const d = new Date(t); if (d.getHours() >= 8) d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); t = d.getTime(); } // next leg departs 8 am
+      }
+    }
+    legs.push(r);
+  });
+  return {ss, legs, tot};
+}
+function tripSeq() { // what 'Send next stop to car' walks through: each leg's planned chargers, then the leg destination
+  const seq = [];
+  ((tripRes && tripRes.legs) || tripLegs.map(L => ({L}))).forEach(r => {
+    if (r.ev) r.ev.plan.stops.forEach(c => seq.push({text: `${c.name}, ${addrOf(c.s)}`, label: c.name}));
+    seq.push({text: r.L.toText, label: r.L.toText, dest: true});
+  });
+  return seq;
+}
+function saveTrip() { try { if (tripLegs) localStorage.setItem('trip_v1', JSON.stringify({from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(L => L.toText), ov: tripOv, sent: tripSent})); } catch (e) {} }
+function renderTripSum() {
+  const t = $('tripsum'); if (!t) return; t.textContent = '';
+  if (!tripLegs) { t.style.display = 'none'; return; } t.style.display = 'block';
+  tripRes = computeTrip();
+  const el = (cls, txt, par = t) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; par.append(e); return e; };
+  el('name', 'Trip summary');
+  if (!tripRes) el('meta', hasPin() ? 'Enter “Battery now %” in Battery settings (or refresh the car) to plan charging for every leg.' : 'Set the Car PIN (footer) to enter your battery % and plan charging for every leg.');
+  tripLegs.forEach((L, i) => {
+    const r = tripRes && tripRes.legs[i], d = document.createElement('div'); d.className = 'tleg' + (i === selLeg ? ' sel' : ''); d.id = 'leg' + i;
+    d.onclick = e => { if (!e.target.closest('input,label,button') && i !== selLeg) selectLeg(i); };
+    el('pname', `${i + 1}. ${shortName(L.fromText)} → ${shortName(L.toText)}`, d);
+    let sub = `${N0(L.miles)} mi · ${fmtDur(L.secs || 0)} drive`;
+    if (r && r.ev) { const ev = r.ev; sub += ` · ${ev.stops} stop${ev.stops === 1 ? '' : 's'}${ev.stops ? ' · ' + N0(ev.kwh) + ' kWh · ' + (ev.pending ? 'pricing…' : ev.unknown >= ev.stops ? 'cost unknown' : '~$' + N0(ev.cost) + (ev.unknown ? '+' : '')) : ''}`; if (r.endMs) sub += ` · arrive ~${fmtTime(r.endMs)}`; if (!ev.plan.feasible) sub += ' · no feasible plan'; }
+    else if (r && r.blocked) sub += ' · not planned';
+    el('dist', sub, d);
+    if (i < tripLegs.length - 1) { const lb = document.createElement('label'); lb.className = 'ovl'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'ovn'; cb.checked = !!tripOv[i]; cb.setAttribute('aria-label', 'Overnight at ' + shortName(L.toText));
+      cb.onchange = () => { tripOv[i] = cb.checked; saveTrip(); renderPlan(); }; lb.append(cb, ` Overnight in ${shortName(L.toText)} (charge to ${ovPct()}%)`); d.append(lb); }
+    t.append(d);
+  });
+  if (tripRes) {
+    const T = tripRes.tot;
+    el('ttot', `Total: ${N0(T.miles)} mi · ${fmtDur(T.secs)} drive · ${T.stops} charge stop${T.stops === 1 ? '' : 's'} · ${N0(T.kwh)} kWh · ${T.pending ? 'pricing…' : T.stops && T.unknown >= T.stops ? 'cost unknown' : '~$' + N0(T.cost) + (T.unknown ? '+' : '')}`);
+    if (T.stops) el('pstop ptotal', costSummary(T));
+    if (!T.feasible) el('pstop bad', 'Some leg has no feasible plan — see the Charging plan card.');
+  } else el('ttot', `Total: ${N0(tripLegs.reduce((a, L) => a + L.miles, 0))} mi · ${fmtDur(tripLegs.reduce((a, L) => a + (L.secs || 0), 0))} drive`);
+  const ol = document.createElement('label'); ol.className = 'ovl'; ol.append('Overnight charge to ');
+  const oi = document.createElement('input'); oi.type = 'number'; oi.id = 'ovpct'; oi.min = 1; oi.max = 100; oi.value = ovPct(); oi.setAttribute('aria-label', 'Overnight charge percent');
+  oi.onchange = () => { const v = parseFloat(oi.value); try { if (v >= 1 && v <= 100) localStorage.setItem('trip_ov', String(v)); } catch (e) {} renderPlan(); };
+  ol.append(oi, ' %'); t.append(ol);
+  if (hasPin()) {
+    const seq = tripSeq(), nx = seq[tripSent];
+    const w = sendBtn(null), b = w.querySelector('button'), st = w.querySelector('.sendst'); w.style.display = 'flex'; b.id = 'tripsend';
+    const label = b.textContent = nx ? (nx.dest ? 'Send destination to car' : 'Send next stop to car') : 'Trip complete';
+    if (!nx) b.disabled = true; else el('meta', `Next: ${nx.label}`);
+    b.onclick = async () => { if (!nx) return; if (await postSend(b, st, nx.text, label)) { tripSent++; saveTrip(); renderTripSum(); const s2 = $('tripsum').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; } };
+    t.append(w);
+  }
+}
+function selectLeg(i) {
+  selLeg = i; const L = tripLegs[i]; trip = {start: L.start, dest: L.dest, line: L.line, miles: L.miles, secs: L.secs}; stops.clear(); sentN = 0;
+  render(L.stations); drawMap(L.stations, L.line, tripLegs.filter((_, k) => k !== i).map(x => x.line)); updateTrip(); renderPlan();
+}
+const otherLines = () => tripLegs ? tripLegs.filter((_, k) => k !== selLeg).map(x => x.line) : [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function legInputs() { return [...document.querySelectorAll('#legs input')]; }
+function addLegInput(v) { const i = document.createElement('input'); i.className = 'legin'; i.value = v || ''; i.placeholder = 'Next destination, e.g. Augusta, GA'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'Leg ' + (legInputs().length + 2) + ' destination'); $('legs').append(i); syncClear(); return i; }
+function syncClear() { const b = $('cleartrip'); if (b) b.hidden = !(tripLegs || legInputs().length || lsGet('trip_v1')); }
+function clearTrip() {
+  try { localStorage.removeItem('trip_v1'); } catch (e) {}
+  const wasTrip = !!tripLegs; tripLegs = null; tripRes = null; tripOv = []; tripSent = 0; $('legs').textContent = ''; syncClear();
+  if (wasTrip) { reqSeq++; trip = null; stops.clear(); $('trip').style.display = 'none'; render([]); drawMap([], null); $('msg').className = ''; $('msg').textContent = 'Trip cleared.'; $('dest').value = ''; }
+  renderPlan();
+}
+async function runTrip(fromText, dests) {
+  const my = ++reqSeq; if (window.showSeg) showSeg(true);
+  const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning trip…';
+  try {
+    mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; trip = null; renderPlan();
+    const gc = new Map(); let lastGeo = 0, lastRoute = 0;
+    const geo = async q => { const k = q.toLowerCase(); if (gc.has(k)) return gc.get(k); const w = lastGeo + 1100 - Date.now(); if (w > 0) await sleep(w); lastGeo = Date.now(); const g = await geocode(q); gc.set(k, g); return g; }; // Nominatim ~1 req/s
+    let o = me; if (fromText) { msg.textContent = `Finding ${fromText}…`; o = await geo(fromText); if (my !== reqSeq) return; }
+    if (!o) throw new Error('No start: allow location or type a start');
+    const pts = [{ll: [o.longitude, o.latitude], text: fromText || 'My location'}];
+    for (const q of dests) { msg.textContent = `Finding ${q}…`; const g = await geo(q); if (my !== reqSeq) return; pts.push({ll: [g.longitude, g.latitude], text: q}); }
+    const legs = [];
+    for (let i = 0; i < dests.length; i++) {
+      msg.textContent = `Routing leg ${i + 1} of ${dests.length}…`;
+      const w = lastRoute + 1100 - Date.now(); if (w > 0) await sleep(w); lastRoute = Date.now(); // OSRM demo server ~1 req/s
+      const r = await osrm([pts[i].ll, pts[i + 1].ll]); if (my !== reqSeq) return;
+      const st = await routeStations(r.line); if (my !== reqSeq) return;
+      legs.push({fromText: pts[i].text, toText: pts[i + 1].text, start: pts[i].ll, dest: pts[i + 1].ll, line: r.line, miles: r.miles, secs: r.secs, stations: st});
+    }
+    let sv = null; try { sv = JSON.parse(lsGet('trip_v1')); } catch (e) {}
+    const same = sv && JSON.stringify(sv.dests) === JSON.stringify(dests) && (sv.from || '') === (fromText || '');
+    tripOv = same && Array.isArray(sv.ov) ? sv.ov.slice(0, dests.length) : []; tripSent = same && sv.sent > 0 ? sv.sent : 0;
+    tripLegs = legs; saveTrip(); syncClear();
+    msg.textContent = `${legs.length}-leg trip · ${N0(legs.reduce((a, L) => a + L.miles, 0))} mi · ${legs.reduce((a, L) => a + L.stations.length, 0)} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers along the way`;
+    selectLeg(0);
+    for (const L of legs) { await loadPrices(L.stations); if (my !== reqSeq) return; }
+  } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; tripLegs = null; render([]); renderPlan(); }
+}
+
 async function runRoute(fromText, destText) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
-    mode = 'route'; stops.clear();
+    mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
     const d = await geocode(destText); if (my !== reqSeq) return;
     let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); if (my !== reqSeq) return; o = await geocode(fromText); if (my !== reqSeq) return; }
     if (!o) throw new Error('No start: allow location or type a start');
     const start = [o.longitude, o.latitude], dest = [d.longitude, d.latitude];
     const r = await osrm([start, dest]); if (my !== reqSeq) return;
     const st = await routeStations(r.line); if (my !== reqSeq) return;
-    trip = {start, dest, line: r.line, miles: r.miles}; sentN = 0;
+    trip = {start, dest, line: r.line, miles: r.miles, secs: r.secs}; sentN = 0;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
     render(st); drawMap(st, r.line); updateTrip(); renderPlan();
   } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
@@ -387,7 +717,7 @@ const posNote = () => CAR_MODE && posSrc && posSrc !== 'search' ? ' · Position:
 async function run(loc) {
   const my = ++reqSeq; if (loc.location) clearTimeout(pendT);
   if (window.showSeg) showSeg(false);
-  const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none'; renderPlan();
+  const msg = $('msg'); mode = 'nearby'; trip = null; tripLegs = null; tripRes = null; $('trip').style.display = 'none'; renderPlan();
   msg.className = ''; msg.textContent = 'Searching…';
   try {
     const l = loc.location ? await geocode(loc.location) : loc; if (my !== reqSeq) return;
@@ -405,10 +735,16 @@ if (typeof document !== 'undefined') {
   window.showSeg = seg;
   $('ccs').checked = showCcs;
   $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {}
-    if (mode === 'route' && trip) { const f = $('from').value.trim(), d = $('dest').value.trim(); if (d) runRoute(f, d); }
+    if (mode === 'route' && trip) { const f = $('from').value.trim(), d = $('dest').value.trim(), more = legInputs().map(i => i.value.trim()).filter(Boolean); if (d) (more.length ? runTrip(f, [d, ...more]) : runRoute(f, d)); }
     else if (me) run(me); else { const q = $('q').value.trim(); if (q) run({location: q}); } }; $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
-  $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
+  $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (!d) return;
+    const more = legInputs().map(i => i.value.trim()).filter(Boolean);
+    if (more.length) runTrip($('from').value.trim(), [d, ...more]); else runRoute($('from').value.trim(), d); }; // one leg = the unchanged single-route path
+  $('addleg').onclick = () => addLegInput('').focus(); $('cleartrip').onclick = clearTrip;
+  $('sortd').onclick = () => setSort('distance'); $('sortp').onclick = () => setSort('price'); setSort(sortMode);
+  try { const sv = JSON.parse(lsGet('trip_v1')); if (sv && sv.dests && sv.dests.length > 1) { $('from').value = sv.from || ''; $('dest').value = sv.dests[0]; sv.dests.slice(1).forEach(addLegInput); } } catch (e) {} // saved trip: inputs restored, press Plan route
+  syncClear();
   $('pinbtn').onclick = setPin;
   const cl = $('carlink'); cl.textContent = 'Car mode: ' + (CAR_MODE ? 'on' : 'off');
   cl.onclick = e => { e.preventDefault(); try { localStorage.setItem('car_mode', CAR_MODE ? '0' : '1'); } catch (x) {}
