@@ -370,13 +370,13 @@ try {
   await ev("(()=>{const i=document.getElementById('adv_maxDetour');i.value='0.5';i.dispatchEvent(new Event('change'))})()"); await sleep(600);
   await ev("document.getElementById('planadv').open=true"); 
   const adv = await ev(`(()=>{const q=pickStops({miles:200,soc:80},${cands},{...planOpts(),whPerMi:300,kwh:75});return {stops:q.stops.map(s=>s.id).join(','),feasible:q.feasible,ls:JSON.parse(localStorage.plan_adv_v1||'{}'),inp:document.getElementById('adv_maxDetour').value,
-    h:Math.min(...[...document.querySelectorAll('#planadv input,#planadv button,#planadv label')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().height)),segs:document.querySelectorAll('#adv_priority button').length}})()`);
+    h:Math.min(...[...document.querySelectorAll('#planadv input,#planadv button,#planadv label')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().height)),tv:+document.getElementById('adv_timeValue').value,pri:document.querySelectorAll('#adv_priority').length}})()`);
   console.log('ADV default:', dflt, '| 0.5:', JSON.stringify(adv));
   await ev("document.getElementById('adv_reset').click()"); await sleep(500);
   const reset = await ev("(localStorage.plan_adv_v1||'null')+'|'+planOpts().maxDetour");
   console.log('ADV reset:', reset);
-  console.log(`ADV flags: dflt=${dflt.startsWith('near')} removed=${adv.stops === '' && adv.feasible === false} stored=${adv.ls.maxDetour === 0.5} reset=${/^null\|3$/.test(reset)} carH=${adv.h} segs=${adv.segs} |`,
-    dflt.startsWith('near') && adv.stops === '' && adv.feasible === false && adv.ls.maxDetour === 0.5 && /^null\|3$/.test(reset) && adv.h >= 56 && adv.segs === 3 ? 'ADV OK' : 'ADV FAIL');
+  console.log(`ADV flags: dflt=${dflt.startsWith('near')} removed=${adv.stops === '' && adv.feasible === false} stored=${adv.ls.maxDetour === 0.5} reset=${/^null\|3$/.test(reset)} carH=${adv.h} tv=${adv.tv} pri=${adv.pri} |`,
+    dflt.startsWith('near') && adv.stops === '' && adv.feasible === false && adv.ls.maxDetour === 0.5 && /^null\|3$/.test(reset) && adv.h >= 56 && adv.tv === 15 && adv.pri === 0 ? 'ADV OK' : 'ADV FAIL');
   // evidence screenshots: 2-stop route (phone), car mode
   await ev("localStorage.car_batt='45'; localStorage.removeItem('plan_adv_v1')");
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -467,7 +467,7 @@ try {
     await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(20000);
     const n = await ev("planNow.length"), id1 = await ev("planNow[Math.min(1,planNow.length-1)].id"), nm1 = await ev("displayName(planNow[Math.min(1,planNow.length-1)].name, String(planNow[Math.min(1,planNow.length-1)].s.ev_network||'').replace(/ network$/i,''))");
     const good = await ev("document.getElementById('ready')&&document.getElementById('ready').innerText");
-    await ev("localStorage.__stm='offline:" + "'+planNow[Math.min(1,planNow.length-1)].id; preSig=''; renderPlan()"); await sleep(3000);
+    await ev("localStorage.__stm='offline:" + "'+priceQuery(planNow[Math.min(1,planNow.length-1)].s).id; preSig=''; renderPlan()"); await sleep(3000);
     const bad = await ev("(document.getElementById('ready')||{innerText:''}).innerText"), dot = await ev("document.querySelector('#ready .rdot').className");
     let pill2 = await ev("(()=>{const r=document.querySelectorAll('#plan .tl-row.pstop')[1];return r?r.querySelector('.spill:not(.nobk)').textContent:''})()");
     await ev("(()=>{const cs=document.getElementById('carset');if(cs)cs.open=false;document.documentElement.style.scrollBehavior='auto';document.getElementById('plan').scrollIntoView({block:'start'})})()"); await sleep(800);
@@ -557,7 +557,7 @@ try {
     console.log('PACE e2e:', JSON.stringify({ B: [B[0], B[3], B[4]], A: [f, mph, A[3], title, sofar], eta: eta - exp}));
     console.log(paceOk ? 'PACE E2E OK' : 'PACE E2E FAIL');
     // RATE: price every stop but the last (when there are >= 2), then chips show '$x/kWh · $y' and the summary line = sum($)/sum(kWh) of the priced stops
-    await ev(`localStorage.removeItem('__terr');planNow.forEach((c,i)=>{if(planNow.length<2||i<planNow.length-1){priceCache.set(c.id,{price_kwh:0.37+0.04*i,source:'posted'});priceStatus.set(c.id,'done')}else{priceCache.delete(c.id);priceStatus.set(c.id,'fail')}});renderPlan();`); await sleep(500);
+    await ev(`localStorage.removeItem('__terr');carData=null;localStorage.car_batt='30';renderPlan();const pl0=planNow.slice();cur.forEach(c=>{priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.80,source:'posted'});priceStatus.set(c.id,'done')});pl0.forEach((c,i)=>{if(pl0.length<2||i<planNow.length-1){priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.37+0.04*i,source:'posted'});priceStatus.set(c.id,'done')}else{priceCache.delete(c.id);priceStatus.set(c.id,'fail')}});renderPlan();`); await sleep(500); // every other candidate is priced so the optimizer keeps the planned stops (an unpriced stop would otherwise be swapped for a priced one)
     const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .tl-c2')].map(e=>e.innerText),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
     const nU = R[4] - R[3], want = `Average $${R[2].toFixed(2)}/kWh across ${R[3]} priced stop${R[3] === 1 ? '' : 's'}` + (nU ? ` · ${nU} stop${nU === 1 ? '' : 's'} unpriced` : '');
     const rateOk = R[3] >= 1 && R[0].slice(0, R[3]).every(t => /\$\d\.\d\d\/kWh · \$\d+\.\d\d$/.test(t)) && R[1] === want && R[5];
@@ -565,6 +565,25 @@ try {
     const Rp = await ev("(()=>{const l=[...document.querySelectorAll('#plan .tl-c2')];return [l.map(e=>e.innerText),l.every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
     console.log('RATE e2e:', JSON.stringify({ R, want, phone: Rp }));
     console.log(rateOk && Rp[1] && Rp[0].length === R[0].length ? 'RATE OK' : 'RATE FAIL');
+  }
+  { // OPT E2E (car mode): Fastest | Balanced | Cheapest control, trade-off line, sent flags survive a mode switch (same Orlando -> Tampa plan as RATE; /send never called)
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+    await ev("localStorage.removeItem('plan_adv_v1'); cur.forEach((c,i)=>{priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:i%2?0.31:0.62,source:'posted'});priceStatus.set(c.id,'done')}); renderPlan();"); await sleep(800);
+    const snapO = () => ev("(()=>{const T=document.getElementById('plantotals'),X=document.getElementById('tradeoff');return {mode:[...document.querySelectorAll('#planmode button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.id).join(),tot:T?T.innerText:'',trade:X?X.innerText:'',ids:planNow.map(c=>c.id).join(),sentDest:!!document.querySelector('#plan .tl-dest .tl-sent'),sentStop:!!document.querySelector('#plan .pstop .tl-sent')}})()");
+    const hs = await ev("[...document.querySelectorAll('#planmode button')].map(b=>[b.textContent,Math.round(b.getBoundingClientRect().height),Math.round(b.getBoundingClientRect().width)])");
+    const O1 = await snapO();
+    await ev("(()=>{const dk=planItems.find(x=>x.kind==='dest').key,sk=planItems.find(x=>x.kind==='stop');markSent(dk);if(sk)markSent(sk.key);renderPlan();})()"); await sleep(400);
+    const O2 = await snapO(); await ev("document.getElementById('pm_cheapest').click()"); await sleep(600);
+    const O3 = await snapO(); await ev("document.getElementById('pm_fastest').click()"); await sleep(600);
+    const O4 = await snapO(); await ev("document.getElementById('pm_balanced').click()"); await sleep(600);
+    const O5 = await snapO(), store = await ev("JSON.parse(localStorage.plan_adv_v1||'{}').mode");
+    const sentKept = await ev("planItems.filter(x=>x.kind==='stop').every(x=>sentAt.has(x.key)===(x.sent===true)) && sentAt.size>=1");
+    console.log('OPT e2e:', JSON.stringify({ hs, O1, O3, O4, O5, store, sentKept }));
+    const optOk = hs.length === 3 && hs.every(([, h]) => h >= 56) && O1.mode === 'pm_balanced' && /^Cheapest .*(saves|costs|same plan)/.test(O1.trade) && O3.mode === 'pm_cheapest' && /^Fastest .*(saves|costs|same plan)/.test(O3.trade)
+      && O4.mode === 'pm_fastest' && /^Cheapest /.test(O4.trade) && O5.mode === 'pm_balanced' && O5.trade === O1.trade && O5.tot === O1.tot && store === 'balanced' && O2.sentDest && O3.sentDest && O4.sentDest && O5.sentDest && sentKept
+      && (O3.tot !== O4.tot || /same plan/.test(O3.trade)) && /Total/.test(O3.tot) && /Total/.test(O4.tot);
+    console.log(optOk ? 'OPT E2E OK' : 'OPT E2E FAIL');
+    await ev("for (const k of ['plan_adv_v1']) localStorage.removeItem(k)");
   }
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
   await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest','__terr']) localStorage.removeItem(k)");

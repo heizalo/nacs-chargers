@@ -6,13 +6,15 @@ await new Promise(r => setTimeout(r, 2500));
 const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page');
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
 let id = 0; const live = {}, pending = new Map(), hosts = {}, errs = [], mocked = [];
+const CF = (process.env.TMPDIR || '/tmp') + '/dry_cache.json'; const cache = new Map(fs.existsSync(CF) ? JSON.parse(fs.readFileSync(CF, 'utf8')) : []); let hits = 0; // disk cache: re-running the script after a script bug costs zero extra Worker requests
 ws.onmessage = m => { const j = JSON.parse(m.data); if (j.id && pending.has(j.id)) { pending.get(j.id)(j.result ?? j.error); pending.delete(j.id); }
   else if (j.method === 'Network.requestWillBeSent') { const h = new URL(j.params.request.url).host; hosts[h] = (hosts[h] || 0) + 1; }
   else if (j.method === 'Fetch.requestPaused') { // localhost is not CORS-allowed by the Worker: proxy /prices /status /terrain from node with the live Origin, answer with ACAO:*
     const q = j.params.request, H = [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: '*' }];
     (async () => { if (q.method === 'OPTIONS') return send('Fetch.fulfillRequest', { requestId: j.params.requestId, responseCode: 204, responseHeaders: H });
-      const r = await fetch(q.url, { method: q.method, headers: { ...q.headers, Origin: 'https://heizalo.github.io' }, body: q.postData }); live[new URL(q.url).pathname] = (live[new URL(q.url).pathname] || 0) + 1;
-      send('Fetch.fulfillRequest', { requestId: j.params.requestId, responseCode: r.status, responseHeaders: [...H, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(await r.arrayBuffer()).toString('base64') }); })(); }
+      const key = q.method + ' ' + q.url + ' ' + (q.postData || ''); // ONE live planning pass: identical Worker requests (all three modes, phone re-run) are answered from this cache
+      if (!cache.has(key)) { const r = await fetch(q.url, { method: q.method, headers: { ...q.headers, Origin: 'https://heizalo.github.io' }, body: q.postData }); live[new URL(q.url).pathname] = (live[new URL(q.url).pathname] || 0) + 1; cache.set(key, { status: r.status, body: Buffer.from(await r.arrayBuffer()).toString('base64') }); fs.writeFileSync(CF, JSON.stringify([...cache])); } else hits++;
+      const c = cache.get(key); send('Fetch.fulfillRequest', { requestId: j.params.requestId, responseCode: c.status, responseHeaders: [...H, { name: 'Content-Type', value: 'application/json' }], body: c.body }); })(); }
   else if (j.method === 'Runtime.exceptionThrown') errs.push(j.params.exceptionDetails.text + ' ' + (j.params.exceptionDetails.exception?.description || ''));
   else if (j.method === 'Runtime.consoleAPICalled' && j.params.type === 'error') errs.push(j.params.args.map(a => a.value ?? a.description).join(' ')); };
 const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
@@ -51,8 +53,12 @@ await run('car', 1200, 800, url + '?car=1', false, async (secs, ready) => {
   const sc = y => ev(`(()=>{const l=document.querySelector('.wide2 #list, #list');const el=document.getElementById('plan');let p=el.parentElement;while(p&&p.scrollHeight<=p.clientHeight+2)p=p.parentElement;(p||document.scrollingElement).scrollTop=${y};return (p||document.scrollingElement).scrollTop})()`);
   await ev("document.getElementById('plan').scrollIntoView({block:'start'})"); await sleep(600); await snap('dryrun_atl_dc_car_1.png');
   data.sc2 = await sc(await ev("(()=>{let p=document.getElementById('plan').parentElement;while(p&&p.scrollHeight<=p.clientHeight+2)p=p.parentElement;return (p||document.scrollingElement).scrollTop+700})()")); await sleep(600); await snap('dryrun_atl_dc_car_2.png'); await snap('dryrun_atl_dc_car.png');
+  // Modes: Fastest / Cheapest / Balanced from one plan (switching re-plans from the cached pool); Balanced view last, with the trade-off line
+  data.modes = {}; await ev("document.documentElement.style.scrollBehavior='auto'");
+  for (const m of ['fastest', 'cheapest', 'balanced']) { const t1 = Date.now(); await ev(`document.getElementById('pm_${m}').click()`); await sleep(2500); data.modes[m] = await ev(`(()=>{try{return {tot:(document.getElementById('plantotals')||{}).innerText,trade:(document.getElementById('tradeoff')||{}).innerText||'',stops:planNow.length,names:planNow.map(c=>c.name).join(' > '),rates:planNow.map(c=>c.cost&&c.cost.rate!=null?c.cost.rate.toFixed(2):'?').join(' / '),detour:planNow.reduce((a,c)=>a+(c.detour_mi||0),0).toFixed(1),est:planNow.some(c=>!c.cost||c.cost.cost==null)}}catch(e){return {err:String(e)}}})()`); data.modes[m] = data.modes[m] || {err:'undefined'}; data.modes[m].ms = Date.now() - t1; await sleep(1200); }
+  await ev("document.getElementById('plan').scrollIntoView({block:'start'})"); await sleep(600); await snap('dryrun_atl_dc_modes_car.png');
 });
 await run('phone', 390, 844, url, true, async () => { await ev("document.getElementById('plan').scrollIntoView({block:'start'})"); await sleep(600); await snap('dryrun_atl_dc_phone.png'); data.phoneMock = await ev('window.__mock'); await ev("document.querySelector('#plan .tl-bk').click()"); await sleep(500); await snap('dryrun_backup_open_phone.png'); });
-data.hosts = hosts; data.live = live; data.errs = errs;
+data.hosts = hosts; data.live = live; data.cacheHits = hits; data.errs = errs;
 fs.writeFileSync('/tmp/dry.json', JSON.stringify(data, null, 1)); console.log(JSON.stringify(data, null, 1));
 chrome.kill(); process.exit(0);

@@ -1,7 +1,7 @@
 // Pure charging-plan math checks. node app/plan_test.mjs  (prints PLAN OK)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
+const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, dayMatch, parkCost, optimizePlans, evalPlan, tradeoffText, BEAM, MODE_TV, TIME_VALUE } = createRequire(import.meta.url)('./app.js');
 const near = (a, b, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} !~ ${b}`);
 const o = { whPerMi: 300, kwh: 75, reserve: 10 };            // 300 Wh/mi * 100 mi = 30 kWh = 40% of 75
 near(socAfter(100, 90, 300, 75), 50);
@@ -215,3 +215,38 @@ console.log('ADAPT OK');
   // default call (factor 1, no pace) is unchanged
   const c = mk(); near(scheduleStops(c, 100, 5400, t0) - t0, 5400e3 + 20 * M, 1); }
 console.log('PACE OK');
+// ---- OPT: Fastest / Balanced / Cheapest optimizer ----
+{
+  const mkC = (id, mile, off, price, kw) => ({ id, name: id, mile, off, kw, price, nacs: true, trusted: true, ports: 4, s: { ev_network: 'N' + id } });
+  const prof = { miles: 200, soc: 80 }, S2 = { whPerMi: 300, kwh: 75, floor: 20, ceiling: 80, destFloor: 20, minKw: 100 };
+  const X = { miles: 200, secs: 3 * 3600, departMs: Date.UTC(2026, 0, 6, 15), speed: 1, whPerMi: 300, priceOf: c => c.price == null ? null : { price_kwh: c.price }, pendingOf: () => false, typicalOf: () => null };
+  const cs = [mkC('road', 120, 0, 0.63, 250), mkC('cheap', 120, 2, 0.39, 100)];
+  const run = (chargers, tv, o = {}) => optimizePlans(prof, chargers, { ...S2, timeValue: tv, ...o }, X);
+  const ids = ev => ev.plan.stops.map(s => s.id).join(',');
+  let r = run(cs, 5);
+  assert.equal(ids(r.cheapest), 'cheap'); assert.equal(ids(r.fastest), 'road');
+  assert.equal(ids(r.balanced), 'cheap', 'Balanced at $5/h takes the cheap off-route site');
+  r = run(cs, 60); assert.equal(ids(r.balanced), 'road', 'Balanced at $60/h takes the on-route site');
+  assert.ok(r.cheapest.tripCost < r.fastest.tripCost && r.cheapest.tripMin > r.fastest.tripMin, JSON.stringify([r.cheapest.tripCost, r.fastest.tripCost, r.cheapest.tripMin, r.fastest.tripMin]));
+  assert.ok(r.cheapest.detourMi === 4 && r.fastest.detourMi === 0);
+  // unpriced stop -> typical for the network else national 0.48, flagged estimated
+  const X2 = { ...X, priceOf: () => null }, un = optimizePlans(prof, [mkC('u', 120, 0, null, 150)], { ...S2 }, X2).balanced;
+  assert.ok(un.est && Math.abs(un.tripCost - un.kwh * 0.48) < 1e-6, un.tripCost); const ty = optimizePlans(prof, [mkC('u', 120, 0, null, 150)], { ...S2 }, { ...X2, typicalOf: () => 0.30 }).balanced; assert.ok(Math.abs(ty.tripCost - ty.kwh * 0.30) < 1e-6);
+  // trade-off line
+  assert.equal(tradeoffText('balanced', { fastest: { cost: 20, min: 100 }, balanced: { cost: 18, min: 110 }, cheapest: { cost: 7, min: 119 } }), 'Cheapest saves $11 and adds 9 min');
+  assert.equal(tradeoffText('cheapest', { fastest: { cost: 18, min: 100 }, balanced: { cost: 7, min: 110 }, cheapest: { cost: 7, min: 109 } }), 'Fastest saves 9 min and costs $11 more');
+  assert.equal(tradeoffText('fastest', { fastest: { cost: 5, min: 100 }, cheapest: { cost: 5, min: 100 } }), 'Cheapest picks the same plan');
+  // caps + feasibility + trust + detour/kW filters on a long, busy corridor
+  const many = []; for (let m = 40; m < 1000; m += 25) { many.push(mkC('a' + m, m, (m / 25) % 3, 0.35 + (m % 7) / 20, 150 + (m % 4) * 50)); many.push({ ...mkC('u' + m, m + 3, 0, 0.1, 350), trusted: false }); many.push(mkC('far' + m, m + 5, 4, 0.1, 350), mkC('slow' + m, m + 6, 0, 0.1, 50)); }
+  const big = optimizePlans({ miles: 700, soc: 90 }, many, { ...S2, timeValue: 15 }, { ...X, miles: 700, secs: 11 * 3600 }); let worst = 0;
+  ['fastest', 'balanced', 'cheapest'].forEach(m => { const e = big[m]; assert.ok(e.plan.feasible && e.plan.stops.length <= BEAM.depth, m + ' stops ' + e.plan.stops.length); worst = Math.max(worst, e.plan.stops.length);
+    e.plan.stops.forEach(c => { assert.ok(c.trusted === true && !c.id.startsWith('u') && !c.id.startsWith('far') && !c.id.startsWith('slow'), c.id); assert.ok(c.off <= 3 && c.kw >= 100); assert.ok(c.arrive >= 20 - 1e-6, 'floor ' + c.arrive); assert.ok(c.chargeTo <= 80 + 1e-6, 'ceiling'); }); });
+  assert.ok(big.stats.maxCands <= BEAM.k && big.stats.runs <= 1 + BEAM.depth * 3 * BEAM.width * BEAM.k, JSON.stringify(big.stats));
+  assert.ok(big.cheapest.tripCost <= big.fastest.tripCost + 1e-9 && big.fastest.tripMin <= big.cheapest.tripMin + 1e-9, 'modes ordered');
+  const huge = optimizePlans({ miles: 1000, soc: 90 }, many, { ...S2, timeValue: 15 }, { ...X, miles: 1000, secs: 15 * 3600 }); assert.ok(huge.stats.plans === 1 && huge.fastest === huge.cheapest && huge.fastest.plan.stops.length > BEAM.depth, 'long trips keep the greedy plan');
+  { const e = optimizePlans({ miles: 60, soc: 90 }, cs, { ...S2, timeValue: 15 }, { ...X, miles: 60, secs: 3600 }); ['fastest', 'balanced', 'cheapest'].forEach(m => assert.equal(e[m].plan.stops.length, 0, m + ' adds no needless stop')); }
+  // infeasible corridor stays infeasible (no plan invented)
+  assert.ok(!run([mkC('x', 190, 0, 0.4, 150)], 15).balanced.plan.feasible);
+  assert.equal(MODE_TV.fastest, 60); assert.equal(MODE_TV.cheapest, 3); assert.equal(TIME_VALUE, 15);
+  console.log(`OPT: stops ${worst} max, runs ${big.stats.runs}, pool ${big.stats.plans}, cands/slot ${big.stats.maxCands}`); console.log('OPT OK');
+}

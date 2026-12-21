@@ -22,3 +22,17 @@ Car mode 1200x800, battery 90% set in Settings, other settings default (speed fa
 - **Worker paths (live):** /terrain ×2, /prices ×2, /status ×12, /selftest ×3 (/selftest is the light variant, no Tesla call)
 
 Screenshots: dryrun_atl_dc_car.png (= _2, scrolled) / dryrun_atl_dc_car_1.png (top) / dryrun_atl_dc_car_2.png (rest) / dryrun_atl_dc_phone.png / dryrun_backup_open_phone.png
+
+## Modes (Fastest / Balanced / Cheapest optimizer)
+
+One live planning pass (ATL → DC, car mode 1200×800); the three modes were switched in-page from the same fetched stations/prices/status/terrain (Worker responses cached by URL+body, 17 cache hits). Live Worker requests in this pass: 11 (/prices 1, /status 7, /terrain 2, /selftest 1).
+
+| Mode | Total time | Trip $ | Stops | Detour mi | Rates ($/kWh) | Trade-off line |
+|---|---|---|---|---|---|---|
+| Fastest | 12 h 06 min | $57 | 5 | 3.0 | 0.39 / 0.39 / 0.63 / 0.39 / 0.39 | Cheapest picks the same plan · estimated prices |
+| Balanced ($15/h) | 12 h 06 min | $57 | 5 | 3.0 | 0.39 / 0.39 / 0.63 / 0.39 / 0.39 | Cheapest picks the same plan · estimated prices |
+| Cheapest | 12 h 06 min | $57 | 5 | 3.0 | 0.39 / 0.39 / 0.63 / 0.39 / 0.39 | Fastest picks the same plan · estimated prices |
+
+All three modes converge on the same 5-stop plan: 650 mi at the 20–80 % window needs the full 5-stop depth cap, so the beam has no room to trade stops, and the only pricier stop (Erwin Mill, $0.63) has no cheaper in-corridor alternative within max detour / min kW. The trade-off line therefore reads "same plan". The optimizer behaviour with a real choice is covered by `plan_test.mjs` (OPT OK) and the Orlando → Tampa e2e (OPT E2E).
+
+Screenshot: `evidence/dryrun_atl_dc_modes_car.png` (Balanced view with the trade-off line).

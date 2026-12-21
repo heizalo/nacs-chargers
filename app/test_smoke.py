@@ -71,7 +71,7 @@ assert 'COST OK' in out, out
 print('COST OK')
 assert 'PLAN2 OK' in out, out
 print('PLAN2 OK')
-for k in ('PLAN3 OK', 'PLAN4 OK', 'BACKUP OK', 'ADAPT OK', 'PACE OK'):
+for k in ('PLAN3 OK', 'PLAN4 OK', 'BACKUP OK', 'ADAPT OK', 'PACE OK', 'OPT OK'):
     assert k in out, out
     print(k)
 
