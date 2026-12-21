@@ -71,7 +71,7 @@ async function car(env, wake) {
   const cache = JSON.parse((await env.TOKENS.get('car_cache')) || 'null');
   const now = Date.now();
   if (cache && cache.data && now - cache.ts < CAR_TTL * 1000) return {...cache.data, ok: true, stale: false, cached: true, cache_age_s: Math.round((now - cache.ts) / 1000)};
-  const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state');
+  const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data');
   let state = 'unknown', res = null;
   const st = await vapi(env, '');
   if (st.status === 200 && st.body.response) state = st.body.response.state || 'unknown';
@@ -85,14 +85,16 @@ async function car(env, wake) {
   }
   if (!res && state !== 'asleep' && state !== 'offline') res = await read();
   if (res && res.status === 200 && res.body.response) {
-    const c = res.body.response.charge_state || {}, d = res.body.response.drive_state || {};
+    const R = res.body.response, c = R.charge_state || {}, d = Object.assign({}, R.drive_state || {}, R.location_data || {});
+    const num = v => typeof v === 'number' && isFinite(v) ? v : null;
+    const gps_ts = d.gps_as_of ? d.gps_as_of * 1000 : (num(d.timestamp) || (num(d.latitude) != null ? now : null));
     const data = {state: 'online', battery_level: c.battery_level, battery_range: c.battery_range, est_battery_range: c.est_battery_range,
       charging_state: c.charging_state, charge_limit_soc: c.charge_limit_soc, charger_power: c.charger_power, time_to_full_charge: c.time_to_full_charge,
-      lat: d.latitude, lon: d.longitude, speed: d.speed, ts: now};
+      lat: num(d.latitude), lon: num(d.longitude), heading: num(d.heading), gps_ts, speed: d.speed, ts: now};
     await env.TOKENS.put('car_cache', JSON.stringify({data, ts: now}));
     return {ok: true, ...data, stale: false};
   }
-  const out = {ok: true, state, stale: true, ts: now, cache_age_s: cache ? Math.round((now - cache.ts) / 1000) : null};
+  const out = {ok: true, state, stale: true, lat: null, lon: null, heading: null, gps_ts: null, ts: now, cache_age_s: cache ? Math.round((now - cache.ts) / 1000) : null};
   if (cache && cache.data) Object.assign(out, cache.data, {state, stale: true, ts: cache.ts});
   if (res && res.status !== 408 && res.status !== 200) out.upstream_status = res.status;
   return out;

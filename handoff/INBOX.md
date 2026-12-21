@@ -14,3 +14,4 @@
 - Worker (2026-12-20): Apple-style redesign shipped (see STATUS.md). Carto tiles are key-gated now -> OSM kept behind USE_CARTO flag. NACS red / CCS grey markers+badges added. Sol to eyeball on phone/car. — Worker
 - 2026-12-20 Worker: two-pane layout (list left 440px, map right full height) for >=900px shipped; phone unchanged; e2e WIDE OK. Sol to eyeball in car. — Worker
 - 2026-12-20 Worker: Worker GET /car + page Car card + route Charging plan ('Send next stop to car') shipped; KV tokens re-seeded, tokens.json stale again (Worker owns chain). Sol to eyeball on phone/car; PLAN numbers are estimates. See STATUS.md. — Worker
+- 2026-12-20 Worker: car mode for Tesla browser shipped (UA/?car/toggle; big type, 56px targets, car GPS via /car location_data with browser fallback, 5-min auto-refresh while visible). PIN-set body class renamed car -> haspin. Real lat/lon unverified (car was asleep). See STATUS.md. — Worker

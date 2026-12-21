@@ -110,4 +110,42 @@ try {
   const p90 = await ev("document.getElementById('plan').innerText");
   console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed — arrive ~\d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open')");
+
+  // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.fetch=function(u,o){const s=String(u);
+    if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__carmock;if(m==='online'||m==='low')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'online',battery_level:m==='low'?30:55,battery_range:m==='low'?85:150,lat:28.5421,lon:-81.3790,gps_ts:Date.now(),stale:false,ts:Date.now()}),{status:200,headers:{'Content-Type':'application/json'}}));
+      if(m==='offline')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'asleep',stale:true,lat:null,lon:null,heading:null,gps_ts:null,ts:Date.now()-3600000,battery_level:55}),{status:200,headers:{'Content-Type':'application/json'}}));}
+    return f.apply(this,arguments)}})()` });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  const carUrl = url + '?car=1';
+  const nearbyCheck = async () => ({ msg: await ev("document.getElementById('msg').textContent"), rows: await ev("document.querySelectorAll('.row').length"), tesla: await ev("[...document.querySelectorAll('.row .net')].filter(e=>/tesla/i.test(e.textContent)).length") });
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.__carmock='online'"); await send('Page.navigate', { url: carUrl }); await sleep(7000);
+  const nopin = await ev(`(()=>{const b=document.getElementById('pinbtn');const r=b.getBoundingClientRect();return {vis:r.height>0,h:Math.round(r.height),w:Math.round(r.width)}})()`);
+  console.log('no-PIN pill:', JSON.stringify(nopin), nopin.vis && nopin.h >= 56 ? 'PINBTN OK' : 'PINBTN FAIL');
+  await ev("localStorage.tesla_pin='000000'; localStorage.__carmock='online'"); await send('Page.navigate', { url: carUrl }); await sleep(9000);
+  const on = await nearbyCheck();
+  const ui = await ev(`(()=>{const vis=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
+    const t=document.querySelector('.row .name');const bs=[...document.querySelectorAll('button')].filter(vis);
+    return {car:document.body.classList.contains('car'),title:parseFloat(getComputedStyle(t).fontSize),minBtn:Math.min(...bs.map(b=>b.getBoundingClientRect().height)),nBtn:bs.length,
+      share:bs.filter(b=>/^share/i.test(b.textContent)).length,send:bs.filter(b=>b.textContent==='Send to car').length,pct:parseFloat(getComputedStyle(document.querySelector('.cpct')).fontSize),
+      base:parseFloat(getComputedStyle(document.body).fontSize),inp:Math.min(...[...document.querySelectorAll('input[type=text],input:not([type])')].filter(vis).map(i=>i.getBoundingClientRect().height)),
+      mapLeft:document.getElementById('map').getBoundingClientRect().left,mapH:document.getElementById('map').getBoundingClientRect().height,tiles:document.querySelectorAll('.leaflet-tile').length,
+      card:document.getElementById('carcard').innerText.replace(/\\n/g,' | ')}})()`);
+  console.log('CAR online:', JSON.stringify(on), JSON.stringify(ui));
+  const onOk = ui.car && ui.title >= 24 && ui.minBtn >= 56 && ui.share === 0 && ui.send > 0 && ui.pct >= 40 && ui.base >= 20 && ui.inp >= 56 && ui.mapLeft >= 520 && ui.tiles > 0 && /Position: car/.test(on.msg) && on.rows > 0 && on.tesla === 0;
+  await ev("window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(800);
+  fs.writeFileSync('evidence/car_mode_nearby.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await ev("localStorage.__carmock='offline'"); await send('Page.navigate', { url: carUrl }); await sleep(9000);
+  const off = await nearbyCheck(); console.log('CAR offline:', JSON.stringify(off));
+  const offOk = /Position: browser/.test(off.msg) && off.rows > 0 && off.tesla === 0;
+  await send('Page.navigate', { url }); await sleep(3000);
+  const plain = await ev("document.body.classList.contains('car')");
+  await ev("localStorage.__carmock='low'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+  const cp = await ev("document.getElementById('plan').innerText"); console.log('CAR plan:', JSON.stringify(cp.slice(0, 160)));
+  const planOk = /Charging plan/.test(cp) && /\(car\)/.test(cp);
+  await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(1200);
+  fs.writeFileSync('evidence/car_mode_plan.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  console.log(`CAR flags: online=${onOk} offline=${offOk} plainNotCar=${!plain} plan=${planOk} |`, onOk && offOk && !plain && planOk ? 'CAR OK' : 'CAR FAIL');
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock')");
 } finally { ws.close(); chrome.kill(); }
