@@ -43,4 +43,13 @@ assert.ok(out.body.total_factor > 1.2 && out.body.total_factor <= MODEL.MAX); as
 const out2 = await terrain(env2, {points: pts}, async u => u.includes('/elevation') ? fm(u) : {ok: false, status: 500, json: async () => ({})}, NOW);
 assert.equal(out2.status, 200); assert.equal(out2.body.sources.weather, 'unavailable'); assert.equal(out2.body.hops[0].temp_f, null);
 assert.equal((await terrain(env2, {points: '1,2'}, fm)).status, 400);
+// KV write diet: shard written only when it gained points; weather cell once
+let puts = 0; const kv3 = new Map(), env4 = {TOKENS: {get: async k => kv3.get(k) ?? null, put: async (k, v) => (puts++, void kv3.set(k, v))}};
+const ptsA = [[10.001, 20.001], [10.002, 20.001]];
+await elevations(env4, ptsA, fe); assert.equal(puts, 1);
+puts = 0; await elevations(env4, ptsA, fe); assert.equal(puts, 0);                              // all cached: 0 puts
+puts = 0; await elevations(env4, [...ptsA, [10.003, 20.001], [50.001, 60.001]], fe); assert.equal(puts, 2); // new point in shard A + new shard B
+puts = 0; await elevations(env4, [[50.001, 60.001], [10.003, 20.001]], fe); assert.equal(puts, 0);
+puts = 0; await terrain(env4, {points: pts, depart_ts: String(dep)}, fm, NOW); const w1 = puts; assert.ok(w1 > 0);
+puts = 0; await terrain(env4, {points: pts, depart_ts: String(dep)}, fm, NOW); assert.equal(puts, 0);   // weather + elevation cached: 0 puts
 console.log('terrain_test OK');

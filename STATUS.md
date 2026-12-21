@@ -75,7 +75,7 @@
 
 
 ## 2026-12-21 Worker charging/consumption logger (Worker)
-- Cron `*/10 * * * *` -> `scheduled()` -> `logTick` (worker/src/sessions.js). Adaptive in KV `log:state` {mode,next_poll_ts,last,open,day,day_n}: charging 10 min, awake 30, asleep 120. Reads via the same `car(env,false)` as /car (120 s cache: fresh cache = no Tesla call). Never wakes; asleep/offline -> no vehicle_data read, mode asleep. Errors -> KV `log:last_error` {ts,msg}.
+- Cron `*/30 * * * *` (was `*/10`) -> `scheduled()` -> `logTick` (worker/src/sessions.js). Adaptive in KV `log:state` {mode,next_poll_ts,last,open,day,day_n}: charging 30 min (was 10: cron is 30 min, so charging samples are now 30-min while on the KV free tier), awake 30, asleep 120. Reads via the same `car(env,false)` as /car (120 s cache: fresh cache = no Tesla call). Never wakes; asleep/offline -> no vehicle_data read, mode asleep. Errors -> KV `log:last_error` {ts,msg}.
 - `vehicle_data` endpoints now also `vehicle_state;climate_state` (same single call); only whitelisted fields are kept (VIN is in vehicle_state, never stored/returned).
 - KV: `log:sample:<ts>` (TTL 400 d; value + metadata = sample, so listing is one call), `log:session:<start_ts>` (summary in metadata, full samples [[ts,soc,kw]] in value), `log:consumption` {segs<=100, median, n}.
 - Endpoints (x-pin): `GET /sessions` -> {ok,sessions:[{start_ts,end_ts,start_soc,end_soc,kwh_added,minutes,max_kw,lat,lon}]} last 50 newest first (`?full=1` adds samples); `GET /samples?days=7` (1-60) -> {ok,samples:[...]}; `GET /log_status` -> {mode,next_poll_ts,last_sample_ts,samples_today (UTC day),sessions_count,last_error}. `/car` now also returns `wh_per_mi_learned` (median, null until a segment) and `wh_per_mi_n` — page may replace the 280 default when n>=10.
@@ -129,3 +129,10 @@
 - Adaptive consumption (car mode): baseline from first fresh /car, rebased after a charge; observed Wh/mi = dSoC x kWh / miles (odometer, haversine fallback, >=15 mi). Card line 'Trip so far: 312 Wh/mi (plan 280)'; >10% deviation recomputes remaining arrive/charge-to without changing stops; infeasible -> Replan banner (Replan adopts observed Wh/mi).
 - Tests: smoke OK incl PLAN4/BACKUP/ADAPT; e2e all green incl READY, TERRAIN, BACKUP E2E, ADAPT E2E (/car and /terrain mocked). Evidence: evidence/final_car.png, final_phone.png (app/shots_final.mjs).
 - Untested: real /terrain on a live route from the page (CORS assumed same as /car), real car odometer drift.
+
+## KV write diet (free tier = 1,000 puts/day)
+- Why: 937/1000 reached in one day. Cron tick (every 10 min = 144/day) wrote `log:state` every tick, `price:r:cp:*` (120 s TTL, self-test probe) every tick and `log:sessions_index` (10 min TTL) every tick ≈ 430 writes/day before any user traffic.
+- Now: cron `*/30`; `log:state` / `log:last_error` written only on change; `log:sessions_index` only when the index changed; self-test price probe is read-only (`budget.ro`); `price:r:*` skips an identical (ignoring `_t`) rewrite; elevation shards written only when they gained points; weather cell written once per hour cell (miss only, 1 h TTL); `alert:last` only on failed-set change (unchanged). `PRICE_RL` is a Workers Rate Limiting binding, no KV.
+- Counter: every put goes through `countKV`; `/selftest?light=1` returns `kv_writes {this_request, last_cron}` (`last_cron` = last cron run seen by that isolate, null if another isolate; not persisted because persisting costs a write).
+- Normal day ≈ 15-30 cron writes asleep (12 `log:state`), up to ~150 on a driving/charging day (state + sample + session + car_cache per 30-min poll), plus ~30-60 from page use (price/status/terrain misses) → ≈ 60-100 typical vs ≈ 470+ before.
+- Tests: `worker/{sessions,robust,terrain}_test.mjs` use a counting fake KV (repeated identical price fetch → 1 put; unchanged cron ticks → 0 puts; cached terrain → 0 puts).

@@ -1,6 +1,6 @@
 import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
-import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, VERSION} from './robust.js';
+import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
@@ -98,11 +98,14 @@ async function car(env, wake) {
   return out;
 }
 
-const runSelftest = (env, light) => selftest(env, {light, version: VERSION, vcheck: async () => (await vapi(env, '')).status,
-  price: () => priceOne(env, {network: 'ChargePoint', id: '20419431'}, {n: 44})});
+let lastCron = null;   // KV puts of the last cron run seen by this isolate (not persisted: persisting would cost a write)
+const runSelftest = (env, light, c) => selftest(env, {light, version: VERSION, vcheck: async () => (await vapi(env, '')).status,
+  price: () => priceOne(env, {network: 'ChargePoint', id: '20419431'}, {n: 44, ro: true}),
+  kvw: () => ({this_request: c ? c.n : null, last_cron: lastCron})});
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env0) {
+    const c = {n: 0}, env = countKV(env0, c);
     const origin = req.headers.get('Origin') || '';
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin)});
@@ -117,7 +120,7 @@ export default {
         }
         if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
         if (url.pathname === '/curves') return json({ok: true, ...await getCurves(env)}, 200, origin);
-        return json(await runSelftest(env, url.searchParams.get('light') === '1'), 200, origin);
+        return json(await runSelftest(env, url.searchParams.get('light') === '1', c), 200, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/send' && req.method === 'POST') {
@@ -189,5 +192,8 @@ export default {
     }
     return json({ok: false, error: 'not found'}, 404, origin);
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(logTick(env, () => car(env, false)).then(() => runSelftest(env, true)).catch(() => {})); },
+  async scheduled(event, env0, ctx) {
+    const c = {n: 0}, env = countKV(env0, c);
+    ctx.waitUntil(logTick(env, () => car(env, false)).then(() => runSelftest(env, true, c)).then(() => { lastCron = c.n; }).catch(() => {}));
+  },
 };

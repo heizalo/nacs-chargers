@@ -14,6 +14,6 @@ namespace_id = "1001"
   limit = 60
   period = 60
 
-# charging/consumption logger: adaptive polling decided in code (10/30/120 min), never wakes the car
+# charging/consumption logger: adaptive polling decided in code (30/30/120 min; 30 = cron period, KV free-tier write quota), never wakes the car
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["*/30 * * * *"]

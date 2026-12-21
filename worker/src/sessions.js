@@ -2,7 +2,8 @@ import {networkAt} from './robust.js';
 // Charging/consumption logger. Pure helpers (tested in ../sessions_test.mjs) + one orchestrator.
 // Never wakes the car: it only calls the shared car(env,false) reader, which reads vehicle_data only when state is online.
 export const USABLE_KWH = 75, IDLE_CLOSE_MS = 40 * 60000, TTL = 400 * 86400, SLACK = 60000;
-const EVERY = {charging: 10, awake: 30, asleep: 120}; // minutes between polls
+// minutes between polls. Cron is */30 (KV free tier: 1k writes/day), so 'charging' is effectively 30 min too: every tick polls.
+const EVERY = {charging: 30, awake: 30, asleep: 120};
 
 export const nextPollTs = (mode, now) => now + (EVERY[mode] || 30) * 60000;
 export const shouldPoll = (st, now) => !st || !st.next_poll_ts || now >= st.next_poll_ts - SLACK; // slack: cron jitter
@@ -63,7 +64,10 @@ const dayOf = ts => new Date(ts).toISOString().slice(0, 10);
 // readCar = () => shared car(env,false) result. Caller wraps in try/catch-free; errors land in log:last_error.
 export async function logTick(env, readCar, now = Date.now()) {
   const put = (k, v) => env.TOKENS.put(k, JSON.stringify(v));
-  let st = JSON.parse((await env.TOKENS.get('log:state')) || 'null') || {mode: 'awake'};
+  const raw = await env.TOKENS.get('log:state'); let written = raw;
+  const putState = async v => { const j = JSON.stringify(v); if (j !== written) { written = j; await env.TOKENS.put('log:state', j); } }; // KV write quota: only on change
+  const putErr = async msg => { const o = JSON.parse((await env.TOKENS.get('log:last_error')) || 'null'); if (!o || o.msg !== msg) await put('log:last_error', {ts: now, msg}); };
+  let st = JSON.parse(raw || 'null') || {mode: 'awake'};
   try {
     const openTs = st.open;
     if (openTs) { // session left dangling (car went to sleep mid-charge)
@@ -71,10 +75,10 @@ export async function logTick(env, readCar, now = Date.now()) {
       const c = o && idleClose(o, now);
       if (!o || c) { if (c) await putSession(env, o, c); st = {...st, open: null}; }
     }
-    if (!shouldPoll(st, now)) { await put('log:state', st); return {polled: false}; }
+    if (!shouldPoll(st, now)) { await putState(st); return {polled: false}; }
     const d = await readCar();
     const mode = d.upstream_status ? 'awake' : modeFor(d); // upstream error: don't assume asleep
-    if (d.upstream_status) await put('log:last_error', {ts: now, msg: 'vehicle_data http ' + d.upstream_status});
+    if (d.upstream_status) await putErr('vehicle_data http ' + d.upstream_status);
     st = {...st, mode, next_poll_ts: nextPollTs(mode, now)};
     if (!d.stale && d.ts !== (st.last && st.last.ts)) {
       const s = toSample(d);
@@ -88,11 +92,11 @@ export async function logTick(env, readCar, now = Date.now()) {
       const day = dayOf(s.ts);
       st = {...st, last: lastOf(s), open: open ? open.start_ts : null, day, day_n: (st.day === day ? st.day_n : 0) + 1};
     }
-    await put('log:state', st);
+    await putState(st);
     return {polled: true, mode};
   } catch (e) {
-    await put('log:last_error', {ts: now, msg: String(e.message || e).slice(0, 200)});
-    await put('log:state', {...st, next_poll_ts: nextPollTs('awake', now)});
+    await putErr(String(e.message || e).slice(0, 200));
+    await putState({...st, next_poll_ts: nextPollTs('awake', now)});
     return {polled: false, error: true};
   }
 }

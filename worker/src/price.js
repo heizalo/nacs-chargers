@@ -50,7 +50,16 @@ async function kvGet(env, budget, key) {
 async function kvPut(env, budget, key, val, ttlSec) {
   if (budget.n <= 0) return;
   budget.n--;
-  try { await env.TOKENS.put(key, JSON.stringify(val), ttlSec ? {expirationTtl: Math.max(60, ttlSec)} : undefined); } catch {}
+  if (budget.ro) return;   // self-test probes: never persist
+  try {
+    const s = JSON.stringify(val);
+    if (key.startsWith('price:r:') && budget.n > 0) { // write-on-change: an identical live entry (ignoring _t) is not rewritten
+      budget.n--;
+      const old = await env.TOKENS.get(key);
+      if (old) { const strip = x => { try { const o = JSON.parse(x); delete o._t; return JSON.stringify(o); } catch { return x; } }; if (strip(old) === strip(s)) return; }
+    }
+    await env.TOKENS.put(key, s, ttlSec ? {expirationTtl: Math.max(60, ttlSec)} : undefined);
+  } catch {}
 }
 // Index loader: memory -> KV (fresh < 24h) -> build() -> KV; falls back to stale data if build fails.
 async function loadIndex(env, budget, key, build) {

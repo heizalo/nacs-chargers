@@ -7,6 +7,10 @@ const DAY = 86400000, H3 = 3 * 3600000, HIST_TTL = 10 * 60000, CURVE_TTL = 36000
 const jget = async (env, k) => JSON.parse((await env.TOKENS.get(k)) || 'null');
 const jput = (env, k, v) => env.TOKENS.put(k, JSON.stringify(v));
 
+// Wrap the KV binding so every put in this request/cron run is counted (c.n). Only TOKENS is wrapped.
+export const countKV = (env, c) => ({...env, TOKENS: {get: (...a) => env.TOKENS.get(...a), list: (...a) => env.TOKENS.list(...a),
+  delete: (...a) => env.TOKENS.delete(...a), put: (...a) => (c.n++, env.TOKENS.put(...a))}});
+
 export function hav(a1, o1, a2, o2) {
   const R = 6371000, t = Math.PI / 180, dA = (a2 - a1) * t, dO = (o2 - o1) * t;
   const x = Math.sin(dA / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin(dO / 2) ** 2;
@@ -104,7 +108,7 @@ export async function selftest(env, deps, now = Date.now()) {
   add('version', true, deps.version || VERSION);
   const failed = checks.filter(c => !c.ok).map(c => c.name);
   await alertApply(env, failed, ['kv', 'token', 'cron', 'prices', 'status'], now).catch(() => {});
-  return {ok: !failed.length, checks, token_ok, token_refreshed_at, ts: now};
+  return {ok: !failed.length, checks, token_ok, token_refreshed_at, ts: now, kv_writes: deps.kvw ? deps.kvw() : undefined};
 }
 
 // ---- trust from own history ----
@@ -137,7 +141,7 @@ export async function history(env, now = Date.now()) {
     else {
       idx = (await listAll(env, 'log:session:')).map(k => k.metadata).filter(m => m && m.end_ts && m.lat != null && m.lon != null && m.kwh_added >= 1)
         .map(m => [m.lat, m.lon, m.end_ts, m.kwh_added, m.max_kw]);
-      await jput(env, 'log:sessions_index', {ts: now, idx});
+      if (!kv || JSON.stringify(kv.idx) !== JSON.stringify(idx)) await jput(env, 'log:sessions_index', {ts: now, idx}); // unchanged index: no write (quota)
     }
     hist = {t: now, v: {idx, nets}};
     return hist.v;

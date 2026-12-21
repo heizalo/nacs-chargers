@@ -99,4 +99,27 @@ S(10, {samples: smp([[30, 50], [31, 70]])}); put('log:netmap', [[28.5, -81.3, 'E
 let g = await getCurves(env, NOW); assert.equal(g.cached, false); assert.equal(g.curves.EVgo.buckets[0].kw_median, 60);
 S(11, {samples: smp([[30, 500]])}); g = await getCurves(env, NOW + 1000); assert.equal(g.cached, true); assert.equal(g.curves.EVgo.sessions, 1);
 g = await getCurves(env, NOW + 3600001); assert.equal(g.cached, false); assert.equal(g.curves.EVgo.sessions, 2);
+// KV write diet: counting fake KV
+{
+  const {priceOne} = await import('./src/price.js');
+  let puts = 0, fetches = 0; const m = new Map();
+  const e = {TOKENS: {get: async k => m.get(k) ?? null, put: async (k, v) => (puts++, void m.set(k, v)), list: async () => ({keys: [], list_complete: true})}};
+  const realFetch = globalThis.fetch, realNow = Date.now;
+  globalThis.fetch = async () => (fetches++, {ok: true, status: 200, json: async () => ({stationPrice: {}, openCloseStatus: 'open', stationStatusV2: 'available', portsInfo: {ports: [{statusV2: 'available', level: 3}]}, latitude: 1, longitude: 2})});
+  const q = {network: 'ChargePoint', id: '20419431'};
+  await priceOne(e, q, {n: 44}); const first = puts; assert.ok(first >= 1 && fetches === 1);
+  await priceOne(e, q, {n: 44}); assert.equal(puts, first);          // repeated identical fetch: no further put
+  // entry still in KV but stale (_t old) -> refetch, identical payload (ignoring _t) -> still no put
+  Date.now = () => realNow() + 5 * 60000; await priceOne(e, q, {n: 44}); assert.equal(puts, first); assert.equal(fetches, 2);
+  // self-test probe (ro) never writes, even on an empty cache
+  m.clear(); puts = 0; Date.now = realNow; await priceOne(e, {network: 'ChargePoint', id: '99999999'}, {n: 44, ro: true}); assert.equal(puts, 0);
+  globalThis.fetch = realFetch; Date.now = realNow;
+  // light selftest with unchanged state/alert: 0 puts, kv_writes reported
+  m.clear(); m.set('tokens', JSON.stringify({refresh_token: 'r'})); m.set('log:state', JSON.stringify({next_poll_ts: NOW + 60000})); m.set('alert:last', JSON.stringify({ts: 1, failed: []}));
+  puts = 0; const r = await selftest(e, {light: true, price: goodPrice, kvw: () => ({this_request: puts})}, NOW);
+  assert.equal(puts, 0); assert.equal(r.kv_writes.this_request, 0); assert.equal(r.ok, true);
+  // countKV counts puts only
+  const {countKV} = await import('./src/robust.js'); const c = {n: 0}, ce = countKV(e, c);
+  await ce.TOKENS.get('x'); await ce.TOKENS.put('x', '1'); await ce.TOKENS.put('y', '1'); assert.equal(c.n, 2);
+}
 console.log('robust_test OK');

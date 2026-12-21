@@ -58,17 +58,17 @@ export async function elevations(env, pts, f = fetch) {
     await Promise.all(shards.map(async s => { try { loaded[s] = JSON.parse((await env.TOKENS.get(s)) || '{}'); Object.assign(known, loaded[s]); } catch { loaded[s] = {}; } }));
   }
   const miss = uniq.filter(p => !(k3(p) in known));
-  let ok = true;
+  let ok = true; const dirty = new Set();   // shards that gained points: only these are rewritten
   for (const batch of chunk(miss, ELEV_BATCH)) {
     try {
       const r = await f(`${ELEV_URL}?latitude=${batch.map(p => p[0]).join(',')}&longitude=${batch.map(p => p[1]).join(',')}`);
       const j = await r.json();
       if (!r.ok || !Array.isArray(j.elevation) || j.elevation.length !== batch.length) throw new Error('bad elevation reply');
-      batch.forEach((p, i) => { known[k3(p)] = j.elevation[i]; (loaded[shard(p)] ||= {})[k3(p)] = j.elevation[i]; });
+      batch.forEach((p, i) => { known[k3(p)] = j.elevation[i]; (loaded[shard(p)] ||= {})[k3(p)] = j.elevation[i]; dirty.add(shard(p)); });
     } catch { ok = false; }
   }
   if (miss.length && ok && env.TOKENS && shards.length <= 12) {
-    await Promise.all(shards.map(s => env.TOKENS.put(s, JSON.stringify(loaded[s]), {expirationTtl: ELEV_TTL}).catch(() => {})));
+    await Promise.all([...dirty].map(s => env.TOKENS.put(s, JSON.stringify(loaded[s]), {expirationTtl: ELEV_TTL}).catch(() => {})));
   }
   return {ft: pts.map(p => k3(p) in known ? known[k3(p)] * FT : null), ok};
 }

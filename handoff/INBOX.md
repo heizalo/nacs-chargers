@@ -29,3 +29,5 @@
 - 2026-12-21 Worker: GET /terrain is live (no PIN). Page integration: send the simplified route as `?points=lat,lon|lat,lon...` (2-60 pts) + `depart_ts`; response `hops[i]` is point i->i+1 with `factor` (0.85-1.6) and `total_factor`. Apply per hop: `Wh = dist_mi * whPerMi * factor`; map planner legs to hops by cumulative distance; fetch once per plan, 4 s timeout, on failure use 1.0 and show \"no terrain data\"; show chip like \"280 Wh/mi · terrain +5%\". Details docs/TERRAIN.md. — Worker
 - 2026-12-21 Worker: round-3 fixes (precond Send, double-send, stepper floor, plan_v1 restore, sticky offline, Advanced hints, focus/aria), pre-trip readiness line (/selftest?light=1 + stop re-checks), learned Wh/mi (/car n>=10), offline plan cache (app/sw.js) shipped. See STATUS.
 - 2026-12-21: robustness batch shipped (readiness polish, /terrain per-leg factors, per-stop backup, adaptive Wh/mi); see STATUS.md. — Worker
+
+- [worker] KV write diet shipped: cron */30, write-on-change everywhere, `kv_writes` in /selftest?light=1. Charging samples are now 30-min on free tier. App untouched.
