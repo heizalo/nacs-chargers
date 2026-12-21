@@ -1,7 +1,7 @@
 // Pure charging-plan math checks. node app/plan_test.mjs  (prints PLAN OK)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
+const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
 const near = (a, b, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} !~ ${b}`);
 const o = { whPerMi: 300, kwh: 75, reserve: 10 };            // 300 Wh/mi * 100 mi = 30 kWh = 40% of 75
 near(socAfter(100, 90, 300, 75), 50);
@@ -193,3 +193,25 @@ console.log('BACKUP OK');
   const mid = JSON.parse(JSON.stringify(plan)), s0 = JSON.stringify(mid.stops[0]); const pos = mid.stops[0].mile + 10; adaptStops(mid, { whMi: 330, pos, soc: 45 }, args);
   assert.equal(JSON.stringify(mid.stops[0]), s0); near(mid.stops[1].arrive, 45 - (mid.stops[1].mile - pos) * 330 / 75000 * 100, 1e-6); }
 console.log('ADAPT OK');
+
+// ---- PACE: speed factor on OSRM durations + observed pace from mocked /car snapshots (charging interval excluded) ----
+{ assert.equal(SPEED_FACTOR, 1.12); assert.equal(PLAN_DEFAULTS.speed, 1.12);
+  const t0 = 1e12, M = 60000, sn = (min, odo, charging = false) => ({ ts: t0 + min * M, odo, charging });
+  // 0-30 min: 30 mi (60 mph) | 30-50: charging at 1030 | 50-60 parked > 5 min, no movement | 60-90: 36 mi (72 mph)
+  const snaps = [sn(0, 1000), sn(30, 1030), sn(50, 1030, true), sn(60, 1030), sn(90, 1066)];
+  const o = observedPace(snaps); near(o.miles, 66, 1e-9); near(o.hours, 1, 1e-9); near(o.mph, 66, 1e-9); assert.ok(o.ready);   // charging + stop intervals excluded: 66 mi / 60 min
+  assert.ok(observedPace(snaps.slice(0, 2)).ready);                                                                              // 30 mi / 30 min
+  assert.ok(!observedPace([sn(0, 1000), sn(10, 1010)]).ready); assert.ok(!observedPace([sn(0, 1000), sn(30, 1014)]).ready);       // < 20 min or < 15 mi
+  assert.equal(observedPace([sn(0, 1000)]).mph, null);
+  near(paceFactor(66, 60), 1.1, 1e-9); assert.equal(paceFactor(200, 60), 1.4); assert.equal(paceFactor(10, 60), 0.8);
+  // ETAs: default factor shortens OSRM time; observed factor re-times only the remaining stops (from nowMs), tiers use arriveAt
+  const mk = () => ({ stops: [{ mile: 30, minutes: 10 }, { mile: 70, minutes: 10 }] }), D = 3600 * 1.5 * 1000; // 100 mi, 5400 s
+  const a = mk(), endA = scheduleStops(a, 100, 5400, t0, 1.12); near(a.stops[0].arriveAt - t0, 5400e3 * 0.3 / 1.12, 1); near(endA - t0, 5400e3 / 1.12 + 20 * M, 1); near(a.driveSecs, 5400 / 1.12, 1e-6);
+  const b = mk(), endB = scheduleStops(b, 100, 5400, t0, 1.12, { pos: 40, nowMs: t0 + 50 * M, speed: 1.3 });
+  assert.equal(+b.stops[0].arriveAt, +a.stops[0].arriveAt);                                                  // passed stop keeps its time
+  near(b.stops[1].arriveAt - (t0 + 50 * M), 5400e3 * 0.3 / 1.3, 1); assert.notEqual(+b.stops[1].arriveAt, +a.stops[1].arriveAt);   // remaining stop re-timed
+  near(endB - (t0 + 50 * M), 5400e3 * 0.6 / 1.3 + 10 * M, 1); near(b.driveSecs, 5400 * 0.4 / 1.12 + 5400 * 0.6 / 1.3, 1e-6);
+  assert.ok(endB < endA + 50 * M);
+  // default call (factor 1, no pace) is unchanged
+  const c = mk(); near(scheduleStops(c, 100, 5400, t0) - t0, 5400e3 + 20 * M, 1); }
+console.log('PACE OK');

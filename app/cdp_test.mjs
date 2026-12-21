@@ -282,7 +282,7 @@ try {
   await sleep(17000);
   const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
-  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /Recommended · /.test(pc) && /\$\d+\.\d\d|Recommended · —/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /\$\d+\.\d\d\/(kWh|min) · \$\d+\.\d\d|\d min → \d+%\s*(Recommended · )?—|Recommended · \$\d+\.\d\d/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
   console.log('plan cost flags:', JSON.stringify(costFlags));
   await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
   let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
@@ -540,6 +540,31 @@ try {
     console.log('ADAPT e2e:', JSON.stringify({ A, B, C, D }));
     const adOk = /^Trip so far: 2\d\d Wh\/mi \(plan 280\)$/.test(A[0]) && A[1] === false && /^Trip so far: 375 Wh\/mi \(plan 280\)$/.test(B[0]) && C[2] === ids0 && /Consumption higher than planned — (Stop \d+|Destination) arrival -?\d+%/.test(C[1]) && D[0] === false && /plan 825/.test(D[1]);
     console.log(adOk ? 'ADAPT E2E OK' : 'ADAPT E2E FAIL');
+  }
+  { // PACE E2E + RATE (car mode, /car mocked by setting carData + trackBase in the page; snapshot ts are synthetic and never leave the page)
+    await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");
+    await send('Page.navigate', { url: carUrl }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(3000);
+    const t0 = await ev('Date.now()'), M = 60000, S = (b, o, ts, ch) => `{ok:true,state:'online',stale:false,battery_level:${b},odometer:${o},charging_state:'${ch || 'Disconnected'}',lat:28.54,lon:-81.38,gps_ts:${ts},ts:${ts}}`;
+    const push = (b, o, ts, ch) => `(()=>{const j=${S(b, o, ts, ch)};trackBase(carData,j);carData=j;renderCar();renderPlan();})()`;
+    await ev(`carBusy=true;carData=${S(45, 1000, t0)};renderCar();renderPlan();`); await sleep(14000); await ev(`carData=${S(45, 1000, t0)};renderPlan();`); await sleep(500);
+    const info = () => `(()=>{const c=planNow[planNow.length-1],pi=paceInfo(),T=document.getElementById('plantotals');return [pi?pi.f:null,pi?pi.mph:null,+c.arriveAt,T.innerText,T.title,document.getElementById('tripsofar')?.innerText||'',planNow.length,c.mile,pi?pi.pos:null,pi?pi.nowMs:null,planNow.slice(0,-1).reduce((a,x)=>a+x.minutes,0),trip.secs,trip.miles]})()`;
+    const B = await ev(info());                                                                 // default factor, no snapshots
+    await ev(push(41, 1015, t0 + 20 * M)); await ev(push(41, 1015, t0 + 30 * M, 'Charging')); await ev(push(41, 1015, t0 + 40 * M)); await ev(push(41, 1015, t0 + 50 * M));   // 15 mi/20 min, then a charging interval and a parked gap (excluded) before the first stop at mile ~21
+    const A = await ev(info());
+    const [f, mph, eta, , title, sofar, , mile, pos, nowMs, minsBefore] = A, secs = await ev('tripLegs?tripLegs.reduce((a,L)=>a+L.secs,0):trip.secs'), miles = await ev('tripLegs?tripLegs.reduce((a,L)=>a+L.miles,0):trip.miles'), exp = nowMs + secs * 1000 * (mile - pos) / miles / f + minsBefore * M;
+    const paceOk = B[0] === null && /^Total /.test(B[3]) && f !== null && Math.abs(mph - 45) < 0.01 && f >= 0.8 && f <= 1.4 && /observed pace ×\d\.\d\d/.test(title) && /route estimate ×1\.12/.test(B[4]) && /^Trip so far: .* · 45 mph$/.test(sofar) && pos > 0 && mile > pos + 0.5 && Math.abs(eta - exp) < 60000 && eta !== B[2] && A[3] !== B[3];
+    console.log('PACE e2e:', JSON.stringify({ B: [B[0], B[3], B[4]], A: [f, mph, A[3], title, sofar], eta: eta - exp}));
+    console.log(paceOk ? 'PACE E2E OK' : 'PACE E2E FAIL');
+    // RATE: price every stop but the last (when there are >= 2), then chips show '$x/kWh · $y' and the summary line = sum($)/sum(kWh) of the priced stops
+    await ev(`localStorage.removeItem('__terr');planNow.forEach((c,i)=>{if(planNow.length<2||i<planNow.length-1){priceCache.set(c.id,{price_kwh:0.37+0.04*i,source:'posted'});priceStatus.set(c.id,'done')}else{priceCache.delete(c.id);priceStatus.set(c.id,'fail')}});renderPlan();`); await sleep(500);
+    const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .tl-c2')].map(e=>e.innerText),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
+    const nU = R[4] - R[3], want = `Average $${R[2].toFixed(2)}/kWh across ${R[3]} priced stop${R[3] === 1 ? '' : 's'}` + (nU ? ` · ${nU} stop${nU === 1 ? '' : 's'} unpriced` : '');
+    const rateOk = R[3] >= 1 && R[0].slice(0, R[3]).every(t => /\$\d\.\d\d\/kWh · \$\d+\.\d\d$/.test(t)) && R[1] === want && R[5];
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(800);
+    const Rp = await ev("(()=>{const l=[...document.querySelectorAll('#plan .tl-c2')];return [l.map(e=>e.innerText),l.every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
+    console.log('RATE e2e:', JSON.stringify({ R, want, phone: Rp }));
+    console.log(rateOk && Rp[1] && Rp[0].length === R[0].length ? 'RATE OK' : 'RATE FAIL');
   }
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
   await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest','__terr']) localStorage.removeItem(k)");
