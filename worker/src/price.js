@@ -104,13 +104,13 @@ export function classify(network) {
 // none of these networks publishes a verified per-state number we could read, so all are 'typical'.
 const DCF = 'https://dcfctracker.com/networks/';
 const TABLE = {
-  evgo:     {kwh: 0.63, session: 0.99, src: 'typical', url: DCF + 'evgo', asof: '2026-12-20', note: 'EVgo national average; $0.99 session fee per evgo.com/pricing; EVgo site pages sit behind a bot wall so no per-site price.'},
-  blink:    {kwh: 0.64, src: 'typical', url: DCF + 'blink', asof: '2026-12-20', note: 'Blink national average; Blink OCPI is partner-only.'},
-  shell:    {kwh: 0.48, src: 'typical', url: DCF + 'shell-recharge', asof: '2026-12-20', note: 'Shell Recharge national average.'},
-  bppulse:  {kwh: 0.48, src: 'typical', url: DCF + 'bp-pulse', asof: '2026-12-20', note: 'bp pulse national average.'},
-  francis:  {kwh: 0.58, src: 'typical', url: DCF + 'francis-energy', asof: '2026-12-20', note: 'Francis Energy national average.'},
+  evgo:     {kwh: 0.63, session: 0.99, src: 'typical', url: DCF + 'evgo', asof: '2026-12-20', note: 'EVgo: app-only; typical national average; $0.99 session fee per evgo.com/pricing.'},
+  blink:    {kwh: 0.64, src: 'typical', url: DCF + 'blink', asof: '2026-12-20', note: 'Blink national average (site has no public flexible-pricing schedule).'},
+  shell:    {kwh: 0.48, src: 'typical', url: DCF + 'shell-recharge', asof: '2026-12-20', note: 'Shell Recharge: app-only; typical national average.'},
+  bppulse:  {kwh: 0.48, src: 'typical', url: DCF + 'bp-pulse', asof: '2026-12-20', note: 'bp pulse: app-only; typical national average.'},
+  francis:  {kwh: 0.58, src: 'typical', url: DCF + 'francis-energy', asof: '2026-12-20', note: 'Francis Energy: app-only; typical national average.'},
   rivian:   {kwh: 0.58, src: 'typical', url: DCF + 'rivian', asof: '2026-12-20', note: 'Rivian Adventure Network non-Rivian national average; real price shown only in Rivian app.'},
-  '7charge': {kwh: null, src: 'typical', url: 'https://www.7-eleven.com/7charge', asof: '2026-12-20', note: '7Charge publishes no price; no data.'},
+  '7charge': {kwh: null, src: 'typical', url: 'https://www.7-eleven.com/7charge', asof: '2026-12-20', note: '7Charge: app-only; no typical figure available.'},
   circlek:  {kwh: null, src: 'typical', url: 'https://www.circlek.com/', asof: '2026-12-20', note: 'Circle K publishes no price (IONNA-operated Circle K sites are matched via IONNA).'},
   wawa:     {kwh: 0.39, src: 'typical', url: 'https://www.ionna.com/rechargeries/find-a-rechargery/', asof: '2026-12-20', note: 'Wawa chargers are IONNA-operated; IONNA posts $0.39 at every Florida site seen. Not matched to a specific site.'},
   // fallbacks when a live adapter misses:
@@ -121,7 +121,7 @@ const TABLE = {
 };
 
 function blank(extra) {
-  return Object.assign({ok: true, price_kwh: null, currency: 'USD', idle_fee: null, session_fee: null, tiers: null, members_price_kwh: null,
+  return Object.assign({ok: true, price_kwh: null, parking_hr: null, currency: 'USD', idle_fee: null, session_fee: null, tiers: null, members_price_kwh: null,
     source: 'unknown', source_url: null, fetched_at: new Date().toISOString(), live: null, notes: ''}, extra);
 }
 
@@ -281,6 +281,167 @@ async function ea(env, budget, q) {
   return o;
 }
 
+// ---- adapter: Blink (public map API; flexible-pricing sites only) ----
+// Index: GET chargermap.blinknetwork.com/v1/stations -> {locations:[{l_id,lat,long}]} (6.8k, ~0.4 MB trimmed; fits KV 25 MB). 24h.
+// Details: GET apigw.blinknetwork.com/v3/locations/{id} -> [{level,isFlexiblePricingPlan,chargers:[{serialNumber,level,..}]}]
+// Price: GET apigw.blinknetwork.com/pricing/api/index.php/flexi_pricing?serial_number=SN -> {energySlots/parkingSlots by weekday, serviceFee}
+// Non-flexible sites answer {"message":"Slim Application Error"} -> negative cache 7 d. <=2 Blink fetches per station.
+const BLINK_TTL = 3600 * 1000, BLINK_NEG_TTL = 7 * 24 * 3600;
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];   // index = JS getDay()
+const ST_TZ = {FL: 'America/New_York', GA: 'America/New_York', SC: 'America/New_York', NC: 'America/New_York', VA: 'America/New_York', MD: 'America/New_York', DC: 'America/New_York', DE: 'America/New_York', NJ: 'America/New_York', NY: 'America/New_York', PA: 'America/New_York', CT: 'America/New_York', RI: 'America/New_York', MA: 'America/New_York', VT: 'America/New_York', NH: 'America/New_York', ME: 'America/New_York', OH: 'America/New_York', MI: 'America/New_York', IN: 'America/Indiana/Indianapolis', KY: 'America/New_York', WV: 'America/New_York',
+  AL: 'America/Chicago', MS: 'America/Chicago', TN: 'America/Chicago', IL: 'America/Chicago', WI: 'America/Chicago', MN: 'America/Chicago', IA: 'America/Chicago', MO: 'America/Chicago', AR: 'America/Chicago', LA: 'America/Chicago', TX: 'America/Chicago', OK: 'America/Chicago', KS: 'America/Chicago', NE: 'America/Chicago', ND: 'America/Chicago', SD: 'America/Chicago',
+  CO: 'America/Denver', NM: 'America/Denver', UT: 'America/Denver', WY: 'America/Denver', MT: 'America/Denver', ID: 'America/Denver', AZ: 'America/Phoenix', CA: 'America/Los_Angeles', NV: 'America/Los_Angeles', OR: 'America/Los_Angeles', WA: 'America/Los_Angeles', AK: 'America/Anchorage', HI: 'Pacific/Honolulu'};
+
+async function blinkIndex(env, budget) {
+  return loadIndex(env, budget, 'blink', async b => {
+    const j = await (await get(b, 'https://chargermap.blinknetwork.com/v1/stations', {accept: 'application/json'})).json();
+    const sites = (j.locations || []).filter(x => x.l_id && isFinite(x.lat) && isFinite(x.long)).map(x => [x.l_id, +x.lat.toFixed(6), +x.long.toFixed(6)]);
+    if (sites.length < 1000) throw new Error('Blink index too small: ' + sites.length);
+    return {sites};
+  });
+}
+function blinkNearest(sites, lat, lon, maxM) {
+  let best = null, bd = Infinity;
+  for (const s of sites) {
+    if (Math.abs(s[1] - lat) > 0.003 || Math.abs(s[2] - lon) > 0.004) continue;
+    const d = hav(lat, lon, s[1], s[2]);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best && bd <= maxM ? {id: best[0], dist: Math.round(bd)} : null;
+}
+const bMin = (t, isEnd) => {   // "12:00 AM" -> minutes; anything else (e.g. "3", "24 Hours") -> null
+  const m = String(t || '').match(/^(\d{1,2}):(\d{2})\s*([AP]M)$/i);
+  if (!m) return null;
+  return ((+m[1] % 12) + (/P/i.test(m[3]) ? 12 : 0)) * 60 + +m[2];
+};
+const hhmm = m => m >= 1440 ? '24:00' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function bCost(c) {   // "$0.25/kWh" -> {v, unit:'kwh'|'min'|'hr'|'session'}
+  const m = String(c || '').match(/\$\s*([\d.]+)\s*\/\s*(\w+)/);
+  if (!m) return null;
+  const u = m[2].toLowerCase();
+  return {v: +m[1], unit: /^kwh/.test(u) ? 'kwh' : /^min/.test(u) ? 'min' : /^h(ou)?r/.test(u) ? 'hr' : /^sess/.test(u) ? 'session' : u};
+}
+// Per weekday: list of {s,e,kwh,min,hr,steps} windows (minutes). Handles plain slots and "hybrid" duration-tiered parking.
+function blinkDay(day) {
+  const en = [], pk = [];
+  for (const sl of day.energySlots || []) {
+    const c = bCost(sl.cost); if (!c) continue;
+    let s = bMin(sl.start), e = bMin(sl.end);
+    if (s == null || e == null) { s = 0; e = 1440; }        // hybrid sites: duration-style start/end => all day
+    if (e <= s) e = 1440;
+    en.push({s, e, c});
+  }
+  for (const sl of day.parkingSlots || []) {
+    const wins = sl.time || [sl];
+    for (const w of wins) {
+      let s = bMin(w.start_t != null ? w.start_t : w.start), e = bMin(w.end_t != null ? w.end_t : w.end);
+      if (s == null || e == null) { s = 0; e = 1440; }
+      if (e <= s) e = 1440;
+      if (w.hours) {   // duration steps: [{start:'0',end:'5 Hours',cost:'$0.85/Hour'},...]
+        const steps = w.hours.map(h => ({after_h: parseFloat(h.start) || 0, c: bCost(h.cost)})).filter(x => x.c && x.c.unit === 'hr');
+        if (steps.length) pk.push({s, e, hr: steps[0].c.v, steps: steps.slice(1).map(x => ({after_h: x.after_h, parking_hr: x.c.v}))});
+      } else { const c = bCost(sl.cost); if (c && c.unit === 'hr') pk.push({s, e, hr: c.v, steps: []}); }
+    }
+  }
+  const cuts = new Set([0, 1440]);
+  for (const x of [...en, ...pk]) { cuts.add(x.s); cuts.add(x.e); }
+  const pts = [...cuts].sort((a, b) => a - b), segs = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], z = pts[i + 1];
+    const E = en.find(x => x.s <= a && x.e >= z), P = pk.find(x => x.s <= a && x.e >= z);
+    if (!E && !P) continue;
+    segs.push({start: hhmm(a), end: hhmm(z), price_kwh: E && E.c.unit === 'kwh' ? E.c.v : null, price_min: E && E.c.unit === 'min' ? E.c.v : null,
+      parking_hr: P ? P.hr : null, ...(P && P.steps.length ? {parking_steps: P.steps} : {})});
+  }
+  // merge adjacent identical segments
+  const out = [];
+  for (const sg of segs) {
+    const l = out[out.length - 1];
+    if (l && l.end === sg.start && JSON.stringify({...l, end: 0}) === JSON.stringify({...sg, end: 0})) l.end = sg.end; else out.push({...sg});
+  }
+  return out;
+}
+function blinkTiers(fp) {
+  const groups = new Map();
+  for (const d of fp.days || []) {
+    const di = DAYS.indexOf(String(d.day).toLowerCase()); if (di < 0) continue;
+    for (const sg of blinkDay(d)) {
+      const k = JSON.stringify(sg);
+      if (!groups.has(k)) groups.set(k, {days: [], ...sg});
+      groups.get(k).days.push(di);
+    }
+  }
+  const tiers = [...groups.values()].map(t => { t.days.sort((a, b) => a - b); const {days, start, end, ...rest} = t; return {days, start, end, ...rest}; });
+  tiers.sort((a, b) => a.days[0] - b.days[0] || a.start.localeCompare(b.start));
+  return tiers;
+}
+function blinkNow(tiers, state) {
+  let day, mins;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {timeZone: ST_TZ[String(state).toUpperCase()] || 'America/New_York', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date());
+    const g = t => parts.find(p => p.type === t).value;
+    day = DAYS.indexOf(g('weekday').toLowerCase()); mins = +g('hour') * 60 + +g('minute');
+  } catch { return null; }
+  const hm = s => { const [h, m] = s.split(':'); return +h * 60 + +m; };
+  return tiers.find(t => t.days.includes(day) && hm(t.start) <= mins && mins < hm(t.end)) || null;
+}
+async function blinkJson(budget, url) {
+  const r = await get(budget, url, {accept: 'application/json'});
+  return r.json();
+}
+async function blink(env, budget, q) {
+  if (q.lat == null || q.lon == null) return null;
+  const idx = await blinkIndex(env, budget);
+  const m = blinkNearest(idx.sites, q.lat, q.lon, 150);
+  if (!m) return null;
+  const key = 'bl:' + m.id, now = Date.now();
+  let r = mem.get(key) && now - mem.get(key).t < BLINK_TTL ? mem.get(key).v : null, hit = !!r;
+  if (!r) {
+    const kv = await kvGet(env, budget, 'price:r:' + key);
+    if (kv && kv._t && now - kv._t < (kv.none ? BLINK_NEG_TTL * 1000 : BLINK_TTL)) { r = kv; hit = true; mem.set(key, {t: kv._t, v: kv}); }
+  }
+  if (!r) {
+    hit = false;
+    const base = 'https://apigw.blinknetwork.com/v3/locations/' + m.id;
+    const det = await blinkJson(budget, base);
+    const groups = Array.isArray(det) ? det : [];
+    const ports = groups.flatMap(g => (g.chargers || []).map(c => ({...c, _lvl: String(c.level || g.level || '')})));
+    const dc = ports.find(c => c.serialNumber && /dc|level\s*3|level_3|fast/i.test(c._lvl));
+    const pick = dc || ports.find(c => c.serialNumber);
+    const flexi = groups.some(g => g.isFlexiblePricingPlan);
+    r = {_t: Date.now(), id: m.id, none: true, dc: !!dc};
+    if (pick && flexi) {
+      let fp = null;
+      try { fp = await blinkJson(budget, 'https://apigw.blinknetwork.com/pricing/api/index.php/flexi_pricing?serial_number=' + encodeURIComponent(pick.serialNumber)); } catch (e) { if (!e.status || e.status < 500) fp = null; else throw e; }
+      if (fp && Array.isArray(fp.days) && fp.days.length) {
+        const sf = bCost(fp.serviceFee);
+        r = {_t: Date.now(), id: m.id, none: false, dc: !!dc, serial: pick.serialNumber, tiers: blinkTiers(fp), session_fee: sf && sf.v > 0 ? sf.v : null, bnotes: (fp.notes || []).slice(0, 4), ptype: fp.parkingType, etype: fp.energyType};
+      }
+    }
+    mem.set(key, {t: r._t, v: r});
+    await kvPut(env, budget, 'price:r:' + key, r, r.none ? BLINK_NEG_TTL : 3600);
+  }
+  if (r.none) { q._neg = hit; return null; }     // no flexible plan / no price -> typical table (negative-cached 7 d)
+  const cur = blinkNow(r.tiers, q.state);
+  const uniq = [...new Set(r.tiers.map(t => t.price_kwh))];
+  const price_kwh = cur ? cur.price_kwh : (uniq.length === 1 ? uniq[0] : null);
+  const park = r.tiers.filter(t => t.parking_hr != null);
+  const notes = ['Blink flexible-pricing schedule (site ' + m.dist + ' m match; ' + (r.dc ? 'DC fast port' : 'first port; no DC port listed') + ').'];
+  if (park.some(t => t.parking_hr > 0)) {
+    const t = cur && cur.parking_hr != null ? cur : park[0];
+    notes.push('Parking $' + t.parking_hr.toFixed(2) + '/hr' + (t.parking_steps ? ', then ' + t.parking_steps.map(s => '$' + s.parking_hr.toFixed(2) + '/hr after ' + s.after_h + ' h').join(', ') : '') + ' billed in addition to energy.');
+  }
+  if (uniq.length > 1) notes.push('Energy rate varies by time of day; see tiers.');
+  if (r.session_fee) notes.push('$' + r.session_fee.toFixed(2) + ' session fee.');
+  notes.push('Taxes extra. Pricing set by site owner; days: 0=Sunday.');
+  const o = blank({price_kwh, tiers: r.tiers, session_fee: r.session_fee, source: 'live',
+    source_url: 'https://chargermap.blinknetwork.com/?location=' + m.id, notes: notes.join(' ')});
+  o.parking_hr = cur ? cur.parking_hr : (park.length ? park[0].parking_hr : null);
+  o.fetched_at = new Date(r._t).toISOString();
+  o._cached = hit;
+  return o;
+}
+
 // ---- Wawa / Circle K / unknown: try an IONNA geo match first ----
 async function viaIonna(env, budget, q) { try { return await ionna(env, budget, q); } catch { return null; } }
 
@@ -301,6 +462,7 @@ export async function priceOne(env, q, budget) {
     else if (cls === 'ionna') out = await ionna(env, budget, q);
     else if (cls === 'mercedes') out = await mercedes(env, budget, q);
     else if (cls === 'ea') out = await ea(env, budget, q);
+    else if (cls === 'blink') out = await blink(env, budget, q);
     else if (cls === 'wawa' || cls === 'circlek' || cls === '7charge' || cls === 'other') out = await viaIonna(env, budget, q);
   } catch (e) {
     out = null; var err = String(e.message || e).slice(0, 100);
@@ -319,7 +481,7 @@ export async function priceOne(env, q, budget) {
     if (q.afdc) out = blank({price_kwh: a, source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
     else out = blank({source: 'unknown', notes: (TABLE[cls] ? TABLE[cls].note + ' ' : '') + 'No price available for this network.' + (err ? ' Live lookup failed: ' + err + '.' : '')});
   }
-  out.cached = !!out._cached; delete out._cached;
+  out.cached = !!out._cached || !!q._neg; delete out._cached;
   if (out.source === 'live') mem.set('res:' + key, {t: Date.now(), v: out});
   return out;
 }

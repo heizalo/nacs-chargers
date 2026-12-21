@@ -45,7 +45,7 @@ Only values I could source; the rest are national averages and must be labelled 
 | ChargePoint | no default; host-set (0.49 sample) | per-site only | mc.chargepoint.com |
 | EA | ~0.48 guest per site JS (stale?); ~0.60 avg | typical | electrifyamerica.com app JS; dcfctracker.com/networks/electrify-america |
 | EVgo | ~0.63 typical, +$0.99 session | national avg | dcfctracker.com/networks/evgo; evgo.com/pricing |
-| Blink | ~0.64 | national avg | dcfctracker.com/networks/blink |
+| Blink | live where site has a flexible plan (Orlando Altis Grand 0.25); ~0.64 typical elsewhere | live / national avg | chargermap.blinknetwork.com + apigw.blinknetwork.com flexi_pricing; dcfctracker.com/networks/blink |
 | bp pulse | ~0.48 | national avg | dcfctracker.com/networks/bp-pulse |
 | Shell Recharge | ~0.48 | national avg | dcfctracker.com/networks/shell-recharge |
 | Francis Energy | ~0.58 | national avg | dcfctracker.com/networks/francis-energy |
@@ -84,7 +84,8 @@ Deployed on https://tesla-send.heizalo.workers.dev. No PIN, same CORS as other r
 | Wawa, Circle K, 7Charge, unknown networks | IONNA geo match first | posted if matched | else table (Wawa typical 0.39; Circle K/7Charge no data -> afdc/unknown) |
 | Mercedes-Benz HPC | per-state index: `charging-station-sitemap.xml` slugs starting `<st>-` -> fetch each page, JSON-LD lat/lon + `Price per kWh`; nearest <=300 m; KV 24 h per state | posted | slug is not derivable from name; FL = 12 pages once/day. Lake Nona West 0.44 |
 | Electrify America | homepage -> `/js/app.<hash>.js` -> regex table, KV 24 h | posted | see regex below. FL guest/Pass **0.48**, Pass+ 0.36; per-minute states (GA...) return `tiers` and null kWh |
-| EVgo 0.63 (+$0.99 session), Blink 0.64, Shell Recharge 0.48, bp pulse 0.48, Francis 0.58, Rivian 0.58 | code table `TABLE` in price.js | typical | national averages from dcfctracker.com read 2026-12-20; no verified Florida posted rate for any of them, so none is labelled 'posted' |
+| Blink | `/v1/stations` index (KV 24 h, [id,lat,lon], ~0.4 MB) nearest <=150 m -> `/v3/locations/{id}` (DC port serial preferred, else first) -> `flexi_pricing?serial_number=` (<=2 fetches). Tiers by weekday (0=Sun) merged into `tiers[{days,start,end,price_kwh,price_min,parking_hr,parking_steps?}]`; `parking_hr` top-level = rate in effect now; session fee; result KV 1 h; no-flexi-plan negative-cached 7 d | live | AFDC `ev_network_ids` do not correspond to Blink l_id, so geo match only. Non-flexible sites (~50%) fall to typical 0.64 |
+| EVgo 0.63 (+$0.99 session), Blink fallback 0.64, Shell Recharge 0.48, bp pulse 0.48, Francis 0.58, Rivian 0.58 | code table `TABLE` in price.js (EVgo/Shell/bp/Francis/7Charge notes say 'app-only; typical national average') | typical | national averages from dcfctracker.com read 2026-12-20; no verified Florida posted rate for any of them, so none is labelled 'posted' |
 | anything else + `afdc` text | `$x.xx/kWh` parse | afdc | text always echoed in notes |
 | else | – | unknown | |
 
