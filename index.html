@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <title>Non-Tesla NACS fast chargers</title>
 <style>
-:root{--bg:#f5f5f7;--card:#fff;--fg:#1d1d1f;--sec:#6e6e73;--line:rgba(0,0,0,.08);--acc:#0071e3;--accfg:#fff;--fill:rgba(0,0,0,.06);--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.06);--err:#d70015;--ok:#248a3d}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f5f5f7;--sec:#98989d;--line:rgba(255,255,255,.12);--acc:#2997ff;--accfg:#000;--fill:rgba(255,255,255,.1);--shadow:none;--err:#ff453a;--ok:#30d158}}
+:root{--bg:#000;--card:#1c1c1e;--fg:#f5f5f7;--sec:#98989d;--line:rgba(255,255,255,.12);--acc:#2997ff;--accfg:#000;--fill:rgba(255,255,255,.1);--shadow:none;--err:#ff453a;--ok:#30d158}
+
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 main{max-width:720px;margin:0 auto;padding:24px 16px 40px}
@@ -62,7 +62,7 @@ button.add{background:var(--fill);color:var(--acc)}
 .pstop{padding:10px 0;border-top:1px solid var(--line)}.pname{font-size:17px;font-weight:600}.pstop.good{color:var(--ok);font-weight:600}.pstop.bad{color:var(--err)}
 #plan .bar,#carcard .bar{margin-top:10px}#plan .send{display:flex;margin-top:10px;order:0}
 footer{margin:24px 4px 0;font-size:13px;color:var(--sec)}footer a{color:var(--acc);text-decoration:none;display:inline-block;min-height:44px;line-height:44px}
-@media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)}}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)}
 .pin{width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:#0071e3;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
 .leaflet-tooltip{border-radius:8px;border:0;box-shadow:0 2px 8px rgba(0,0,0,.2);font:13px -apple-system,system-ui,sans-serif}
 @media(max-width:600px){main{padding:16px 12px 32px}h1{font-size:24px}#map{height:260px}}
