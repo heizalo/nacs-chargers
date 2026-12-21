@@ -81,26 +81,42 @@ if (typeof module !== 'undefined') module.exports = {plugs, filterStations, hav,
 
 // ---- UI ----
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
-let map, layer, me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
+let map, layer, tiles, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
 
 function initMap() {
   if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
   map = L.map('map').setView([28.54, -81.38], 9);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(map);
+  const mq = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
+  // Carto Voyager/dark_all now return an "API KEY REQUIRED" watermark tile without a key (checked 2026-12-20),
+  // so they are off by default; OSM is used instead (dark mode = CSS filter in index.html). Set USE_CARTO=true if a key-free Carto returns.
+  const USE_CARTO = false;
+  const setTiles = () => { if (tiles) map.removeLayer(tiles);
+    tiles = USE_CARTO
+      ? L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${mq && mq.matches ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO'})
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'});
+    tiles.addTo(map); tiles.bringToBack(); };
+  setTiles(); if (mq && mq.addEventListener) mq.addEventListener('change', setTiles);
   layer = L.layerGroup().addTo(map);
 }
-function highlight(id) {
-  document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
-  const e = $('st' + id); if (e) { e.classList.add('hl'); e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+const ACC = '#0071e3';
+const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: [20, 20], iconAnchor: [10, 10]});
+function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId;
+  m.setStyle({radius: sel ? 10 : 7, color: '#fff', weight: 2.5, fillColor: sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: 1}); if (sel) m.bringToFront(); }
+function select(id, scroll) {
+  const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
+  const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  styleMarker(prev); styleMarker(id);
+  const m = markers.get(id); if (m && map && !scroll && !map.getBounds().contains(m.getLatLng())) map.panTo(m.getLatLng());
 }
+const highlight = id => select(id, true);
 function drawMap(stations, line) {
   if (!map) return;
-  layer.clearLayers(); const pts = [];
-  if (me) { if (!meMarker) L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(layer); pts.push([me.latitude, me.longitude]); }
-  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: '#2d6cdf', weight: 5}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
+  layer.clearLayers(); markers.clear(); const pts = [];
+  if (me) { if (!meMarker) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
+  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 5, opacity: .85}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
-    const m = L.circleMarker([s.latitude, s.longitude], {radius: 10, color: '#000', weight: 2, fillColor: stops.has(s.id) ? '#22c55e' : '#f59e0b', fillOpacity: 1}).addTo(layer);
+    const m = L.circleMarker([s.latitude, s.longitude], {radius: 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
     m.bindTooltip(s.station_name); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
   });
   if (pts.length > 1) map.fitBounds(pts, {padding: [20, 20]}); else if (pts.length) map.setView(pts[0], 11);
@@ -109,7 +125,7 @@ function drawMap(stations, line) {
 async function share(title, text, url, s) { // s: station for fallback panel, or null for trip
   if (navigator.share) { try { await navigator.share({title, text, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const f = $('fallback'); f.textContent = ''; f.style.display = 'block';
-  const a = document.createElement('div'); a.className = 'addr'; a.style.display = 'block'; a.textContent = text; f.append(a);
+  const a = document.createElement('div'); a.className = 'addr'; a.textContent = text; f.append(a);
   const lk = (t, h) => { const e = document.createElement('a'); e.href = h; e.textContent = t; e.target = '_blank'; f.append(e); };
   lk('Google Maps', url);
   if (s) lk('Apple Maps', `https://maps.apple.com/?daddr=${s.latitude},${s.longitude}`);
@@ -155,24 +171,23 @@ function render(stations) {
   stations.forEach(s => {
     s.id = s.id ?? s.station_name;
     const addr = addrOf(s);
-    const d = document.createElement('div'); d.className = 'row'; d.id = 'st' + s.id;
-    const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); };
+    const d = document.createElement('div'); d.className = 'row' + (s.id === selId ? ' hl' : ''); d.id = 'st' + s.id;
+    d.onclick = e => { if (!e.target.closest('button,a')) select(s.id, false); };
+    const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); return e; };
     line('net', s.ev_network || 'Unknown network');
     line('name', s.station_name);
     const pt = showCcs ? plugText(s) : nacs(s);
+    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} · ${s.off.toFixed(1)} mi off route${showCcs ? '' : ' · ' + pt}` : `${s.distance.toFixed(1)} mi${showCcs ? '' : ' · ' + pt}`);
     if (showCcs) { const bd = document.createElement('div'); bd.className = 'badges';
-      [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { if (plugs(s, k)) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = l; bd.append(e); } }); d.append(bd); }
-    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} from start · ${s.off.toFixed(1)} mi off route · ${pt}` : `${s.distance.toFixed(1)} mi · ${pt}`);
-    line('', 'Hours: ' + (s.access_days_time || 'unknown'));
-    line('', s.ev_pricing || 'price unknown');
-    line('dim', 'live availability: not available from public data');
-    const a = document.createElement('div'); a.className = 'addr'; a.textContent = addr;
-    const nav = btn('Navigate', () => { a.style.display = 'block'; // show address first in case the link does nothing
-      location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; });
+      [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { const p = plugs(s, k); if (p) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = (l === 'NACS' ? '✓ ' : '') + l + (p.n ? ` ×${p.n}` : '') + (p.kw ? ` · ${p.kw} kW` : ''); bd.append(e); } }); d.append(bd); }
+    const a = line('addr', addr);
+    line('meta', 'Hours: ' + (s.access_days_time || 'unknown') + ' · ' + (s.ev_pricing || 'Price unknown'));
+    const nav = btn('Navigate', () => { a.classList.add('big'); // show address first in case the link does nothing
+      location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; }); nav.className = 'nav';
     const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec';
     const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh, sendBtn(`${s.station_name}, ${addr}`));
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
-    d.append(bar, a); list.append(d);
+    d.append(bar); list.append(d);
   });
   if (mode === 'nearby') drawMap(stations, null);
 }
@@ -211,6 +226,7 @@ function updateTrip() {
 }
 
 async function runRoute(fromText, destText) {
+  if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
     mode = 'route'; stops.clear();
@@ -227,6 +243,7 @@ async function runRoute(fromText, destText) {
 }
 
 async function run(loc) {
+  if (window.showSeg) showSeg(false);
   const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none';
   msg.className = ''; msg.textContent = 'Searching…';
   try {
@@ -239,6 +256,9 @@ async function run(loc) {
 
 if (typeof document !== 'undefined') {
   initMap(); syncPin();
+  const seg = r => { $('segn').classList.toggle('on', !r); $('segr').classList.toggle('on', r); $('f').classList.toggle('hide', r); $('rf').classList.toggle('hide', !r); };
+  $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
+  window.showSeg = seg;
   $('ccs').checked = showCcs;
   $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {}
     if (mode === 'route' && trip) { const f = $('from').value.trim(), d = $('dest').value.trim(); if (d) runRoute(f, d); }
@@ -254,7 +274,7 @@ if (typeof document !== 'undefined') {
     navigator.geolocation.watchPosition(p => {
       me = {latitude: p.coords.latitude, longitude: p.coords.longitude};
       if (!last) { last = me; lastT = Date.now(); run(me); return; }
-      if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.circleMarker([me.latitude, me.longitude], {radius: 9, color: '#fff', fillColor: '#2d6cdf', fillOpacity: 1}).bindTooltip('You').addTo(map); } }
+      if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(map); } }
       const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]);
       if (mode === 'nearby' && moved > 2 && Date.now() - lastT > 60000) { last = me; lastT = Date.now(); run(me); }
       else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
