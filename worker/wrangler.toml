@@ -5,3 +5,11 @@ compatibility_date = "2026-12-01"
 [[kv_namespaces]]
 binding = "TOKENS"
 id = "b82bea07cd104c9e9441234670102377"
+
+# per-IP limiter for /price,/prices (Workers Rate Limiting binding; free; falls back to in-memory if absent)
+[[ratelimits]]
+name = "PRICE_RL"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60

@@ -1,3 +1,5 @@
+import {priceOne, priceBatch, rateLimited} from './price.js';
+
 const ORIGIN = 'https://heizalo.github.io';
 const AUTH = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
 const API = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
@@ -122,6 +124,23 @@ export default {
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
       try { return json(await car(env, url.searchParams.get('wake') === '1'), 200, origin); }
       catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/price' || url.pathname === '/prices') {
+      // Public pricing data: no PIN. Per-IP limit ~60 req/min (per-isolate memory; protects free tier).
+      if (await rateLimited(env, req.headers.get('CF-Connecting-IP') || 'anon')) return json({ok: false, error: 'rate limited'}, 429, origin);
+      try {
+        if (url.pathname === '/price' && req.method === 'GET') {
+          const q = Object.fromEntries(url.searchParams);
+          return json(await priceOne(env, q, {n: 44}), 200, origin);
+        }
+        if (url.pathname === '/prices' && req.method === 'POST') {
+          const b = await req.json().catch(() => null);
+          const list = Array.isArray(b) ? b : b && b.stations;
+          if (!Array.isArray(list) || list.length > 60) return json({ok: false, error: 'array of up to 60 stations required'}, 400, origin);
+          return json(await priceBatch(env, list.map(x => x && typeof x === 'object' ? x : {})), 200, origin);
+        }
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+      return json({ok: false, error: 'method not allowed'}, 405, origin);
     }
     return json({ok: false, error: 'not found'}, 404, origin);
   },

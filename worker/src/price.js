@@ -1,0 +1,335 @@
+// Per-site $/kWh adapters for non-Tesla DC fast chargers. Public data only, no logins.
+// KV keys (binding TOKENS, shared namespace) all use the `price:` prefix; never touches `tokens`.
+// See spikes/charger_pricing.md for provenance of every adapter and table row.
+
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const LIVE_TTL = 5 * 60 * 1000;          // per-site live results
+const IDX_TTL = 24 * 3600 * 1000;        // index / bundle fetches
+const MAX_SUBREQ = 44;                   // free plan allows 50 subrequests (fetch + KV ops) per invocation
+const RL_MAX = 60, RL_WINDOW = 60 * 1000;
+
+// ---- per-isolate memory (first-level cache; KV is the second level) ----
+const mem = new Map();        // key -> {t, v}
+const inflight = new Map();   // key -> Promise
+const rl = new Map();         // ip -> {start, n}
+
+export async function rateLimited(env, ip) {
+  if (env.PRICE_RL) {   // Workers Rate Limiting binding (location-local counters)
+    try { const r = await env.PRICE_RL.limit({key: ip}); if (!r.success) return true; } catch {}
+  }
+  const now = Date.now();
+  let e = rl.get(ip);
+  if (!e || now - e.start > RL_WINDOW) { e = {start: now, n: 0}; rl.set(ip, e); }
+  e.n++;
+  if (rl.size > 2000) for (const [k, v] of rl) if (now - v.start > RL_WINDOW) rl.delete(k);
+  return e.n > RL_MAX;
+}
+
+// ---- helpers ----
+const norm = s => String(s || '').toLowerCase();
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
+const r2 = n => n == null ? null : Math.round(n * 1000) / 1000;
+function hav(a1, o1, a2, o2) {
+  const R = 6371000, t = Math.PI / 180, dA = (a2 - a1) * t, dO = (o2 - o1) * t;
+  const x = Math.sin(dA / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin(dO / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function nearest(list, lat, lon, maxM) {
+  let best = null, bd = Infinity;
+  for (const s of list) { const d = hav(lat, lon, s.lat, s.lon); if (d < bd) { bd = d; best = s; } }
+  return best && bd <= maxM ? {site: best, dist: Math.round(bd)} : null;
+}
+async function get(budget, url, opts = {}) {
+  if (budget.n <= 0) throw new Error('subrequest budget exhausted');
+  budget.n--;
+  const r = await fetch(url, {headers: {'User-Agent': UA, 'Accept': opts.accept || '*/*', 'Accept-Language': 'en-US,en;q=0.9'}, signal: AbortSignal.timeout(10000)});
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  return r;
+}
+async function kvGet(env, budget, key) {
+  if (budget.n <= 0) return null;
+  budget.n--;
+  try { return JSON.parse((await env.TOKENS.get(key)) || 'null'); } catch { return null; }
+}
+async function kvPut(env, budget, key, val, ttlSec) {
+  if (budget.n <= 0) return;
+  budget.n--;
+  try { await env.TOKENS.put(key, JSON.stringify(val), ttlSec ? {expirationTtl: Math.max(60, ttlSec)} : undefined); } catch {}
+}
+// Index loader: memory -> KV (fresh < 24h) -> build() -> KV; falls back to stale data if build fails.
+async function loadIndex(env, budget, key, build) {
+  const now = Date.now();
+  const m = mem.get(key);
+  if (m && now - m.t < IDX_TTL) return m.v;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = (async () => {
+    const kv = await kvGet(env, budget, 'price:idx:' + key);
+    if (kv && kv.ts && now - kv.ts < IDX_TTL) { mem.set(key, {t: kv.ts, v: kv}); return kv; }
+    try {
+      const v = await build(budget);
+      v.ts = Date.now();
+      await kvPut(env, budget, 'price:idx:' + key, v, 0);   // no TTL: keep as stale fallback
+      mem.set(key, {t: v.ts, v});
+      return v;
+    } catch (e) {
+      if (kv) return Object.assign(kv, {stale: true});
+      throw e;
+    }
+  })();
+  inflight.set(key, p);
+  try { return await p; } finally { inflight.delete(key); }
+}
+
+// ---- network classification ----
+export function classify(network) {
+  const n = norm(network);
+  if (/charge\s*point/.test(n)) return 'chargepoint';
+  if (/ionna/.test(n)) return 'ionna';
+  if (/mercedes/.test(n)) return 'mercedes';
+  if (/electrify/.test(n)) return 'ea';
+  if (/ev\s*go/.test(n)) return 'evgo';
+  if (/blink/.test(n)) return 'blink';
+  if (/shell|greenlots/.test(n)) return 'shell';
+  if (/\bbp\b|bp\s*pulse/.test(n)) return 'bppulse';
+  if (/francis/.test(n)) return 'francis';
+  if (/7\s*-?charge|7-?eleven/.test(n)) return '7charge';
+  if (/circle\s*k/.test(n)) return 'circlek';
+  if (/wawa/.test(n)) return 'wawa';
+  if (/rivian/.test(n)) return 'rivian';
+  return 'other';
+}
+
+// ---- posted/typical table. Every row: where + when it was read. ----
+// 'typical' = national average (dcfctracker.com, read 2026-12-20). 'posted' would be an official published Florida rate;
+// none of these networks publishes a verified per-state number we could read, so all are 'typical'.
+const DCF = 'https://dcfctracker.com/networks/';
+const TABLE = {
+  evgo:     {kwh: 0.63, session: 0.99, src: 'typical', url: DCF + 'evgo', asof: '2026-12-20', note: 'EVgo national average; $0.99 session fee per evgo.com/pricing; EVgo site pages sit behind a bot wall so no per-site price.'},
+  blink:    {kwh: 0.64, src: 'typical', url: DCF + 'blink', asof: '2026-12-20', note: 'Blink national average; Blink OCPI is partner-only.'},
+  shell:    {kwh: 0.48, src: 'typical', url: DCF + 'shell-recharge', asof: '2026-12-20', note: 'Shell Recharge national average.'},
+  bppulse:  {kwh: 0.48, src: 'typical', url: DCF + 'bp-pulse', asof: '2026-12-20', note: 'bp pulse national average.'},
+  francis:  {kwh: 0.58, src: 'typical', url: DCF + 'francis-energy', asof: '2026-12-20', note: 'Francis Energy national average.'},
+  rivian:   {kwh: 0.58, src: 'typical', url: DCF + 'rivian', asof: '2026-12-20', note: 'Rivian Adventure Network non-Rivian national average; real price shown only in Rivian app.'},
+  '7charge': {kwh: null, src: 'typical', url: 'https://www.7-eleven.com/7charge', asof: '2026-12-20', note: '7Charge publishes no price; no data.'},
+  circlek:  {kwh: null, src: 'typical', url: 'https://www.circlek.com/', asof: '2026-12-20', note: 'Circle K publishes no price (IONNA-operated Circle K sites are matched via IONNA).'},
+  wawa:     {kwh: 0.39, src: 'typical', url: 'https://www.ionna.com/rechargeries/find-a-rechargery/', asof: '2026-12-20', note: 'Wawa chargers are IONNA-operated; IONNA posts $0.39 at every Florida site seen. Not matched to a specific site.'},
+  // fallbacks when a live adapter misses:
+  chargepoint: {kwh: 0.51, src: 'typical', url: DCF + 'chargepoint', asof: '2026-12-20', note: 'ChargePoint national average; hosts set their own price.'},
+  ea:       {kwh: 0.60, src: 'typical', url: DCF + 'electrify-america', asof: '2026-12-20', note: 'Electrify America national average.'},
+  mercedes: {kwh: 0.49, src: 'typical', url: DCF + 'mercedes-benz-hpc', asof: '2026-12-20', note: 'Mercedes-Benz HPC national average (Lake Nona posted 0.44).'},
+  ionna:    {kwh: 0.39, src: 'typical', url: 'https://www.ionna.com/rechargeries/find-a-rechargery/', asof: '2026-12-20', note: 'IONNA posted 0.39 at every Florida site seen; site not matched in index.'},
+};
+
+function blank(extra) {
+  return Object.assign({ok: true, price_kwh: null, currency: 'USD', idle_fee: null, session_fee: null, tiers: null, members_price_kwh: null,
+    source: 'unknown', source_url: null, fetched_at: new Date().toISOString(), live: null, notes: ''}, extra);
+}
+
+// ---- adapter: ChargePoint (live per-station) ----
+async function chargepoint(env, budget, q) {
+  const m = String(q.id || '').match(/(\d{4,})\s*$/);
+  if (!m) return null;
+  const dev = m[1];
+  const key = 'cp:' + dev;
+  const now = Date.now();
+  const c = mem.get(key);
+  let j, hit = true;
+  if (c && now - c.t < LIVE_TTL) j = c.v;
+  else {
+    j = await kvGet(env, budget, 'price:r:' + key);
+    if (j && j._t && now - j._t < LIVE_TTL) mem.set(key, {t: j._t, v: j});
+    else {
+      hit = false;
+      const r = await get(budget, 'https://mc.chargepoint.com/map-prod/v3/station/info?deviceId=' + dev, {accept: 'application/json'});
+      j = await r.json();
+      j._t = Date.now();
+      const slim = {_t: j._t, stationPrice: j.stationPrice, portsInfo: {ports: ((j.portsInfo || {}).ports || []).map(p => ({status: p.statusV2 || p.status, level: p.level}))}, latitude: j.latitude, longitude: j.longitude};
+      j = slim;
+      mem.set(key, {t: j._t, v: j});
+      await kvPut(env, budget, 'price:r:' + key, j, 300);
+    }
+  }
+  const sp = j.stationPrice || {};
+  const ef = sp.energyFee && sp.energyFee.fixedFee;
+  const pf = sp.parkingFee && sp.parkingFee.chargingBasedFee;
+  const idle = pf && pf.whileNotCharging && pf.whileNotCharging.amount > 0
+    ? '$' + pf.whileNotCharging.amount.toFixed(2) + '/' + String(pf.whileNotCharging.unit || 'hour').toLowerCase() + (pf.gracePeriod ? ' after ' + Math.round(pf.gracePeriod / 60) + ' min' : '') : null;
+  const ports = (j.portsInfo && j.portsInfo.ports) || [];
+  const gf = sp.guestFee && sp.guestFee.amount > 0 ? sp.guestFee.amount : null;
+  const sf = sp.serviceFee && sp.serviceFee.amount > 0 ? sp.serviceFee.amount : null;
+  const o = blank({
+    price_kwh: ef && ef.unit === 'KWH' ? r2(ef.amount) : null, idle_fee: idle, session_fee: gf != null ? gf : sf,
+    source: 'live', source_url: 'https://mc.chargepoint.com/map-prod/v3/station/info?deviceId=' + dev,
+    live: {ports_available: ports.filter(p => p.status === 'available').length, ports_total: ports.length},
+    notes: [sp.priceSetBy ? 'Price set by ' + sp.priceSetBy + '.' : '', gf != null ? 'Includes $' + gf.toFixed(2) + '/session guest fee (non-members).' : '', 'Taxes extra.'].filter(Boolean).join(' '),
+  });
+  o.fetched_at = new Date(j._t).toISOString();
+  o._cached = hit;
+  if (o.price_kwh == null) { o.notes = 'ChargePoint reports no per-kWh energy fee (' + JSON.stringify(sp.energyFee || null).slice(0, 120) + '). ' + o.notes; o.source = 'live'; }
+  return o;
+}
+
+// ---- adapter: IONNA (index of window.allLocations, 24h) ----
+function extractObjectAfter(html, marker) {
+  const i = html.indexOf(marker);
+  if (i < 0) return null;
+  let p = html.indexOf('{', i), depth = 0, inStr = false, esc = false;
+  for (let k = p; k < html.length; k++) {
+    const ch = html[k];
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (depth === 0) return html.slice(p, k + 1); }
+  }
+  return null;
+}
+async function ionnaIndex(env, budget) {
+  return loadIndex(env, budget, 'ionna', async b => {
+    const r = await get(b, 'https://www.ionna.com/rechargeries/find-a-rechargery/', {accept: 'text/html'});
+    const html = await r.text();
+    const raw = extractObjectAfter(html, 'window.allLocations');
+    if (!raw) throw new Error('allLocations not found');
+    const all = JSON.parse(raw), sites = [];
+    for (const [id, s] of Object.entries(all)) {
+      const pm = String(s.price || '').match(/\$\s*([\d.]+)/);
+      const lat = num(s.lat), lon = num(s.lon);
+      if (lat == null || lon == null) continue;
+      sites.push({id, lat, lon, st: s.state, price: pm ? num(pm[1]) : null, title: s.title, link: s.link, status: s.status});
+    }
+    return {sites, src: 'https://www.ionna.com/rechargeries/find-a-rechargery/'};
+  });
+}
+async function ionna(env, budget, q) {
+  if (q.lat == null || q.lon == null) return null;
+  const idx = await ionnaIndex(env, budget);
+  const m = nearest(idx.sites, q.lat, q.lon, 150);
+  if (!m || m.site.price == null) return null;
+  const o = blank({price_kwh: m.site.price, source: 'posted', source_url: m.site.link || idx.src,
+    notes: `IONNA posted price for "${m.site.title}" (${m.dist} m match), plus tax. No idle/session fee published.`});
+  o.fetched_at = new Date(idx.ts).toISOString();
+  return o;
+}
+
+// ---- adapter: Mercedes-Benz HPC (per-state index built from sitemap + station page JSON-LD, 24h) ----
+async function mercedesIndex(env, budget, st) {
+  return loadIndex(env, budget, 'mb:' + st, async b => {
+    const sm = await (await get(b, 'https://mercedesbenzhpc.com/charging-station-sitemap.xml', {accept: 'application/xml'})).text();
+    const urls = [...sm.matchAll(/<loc>([^<]*\/charging-station\/([a-z]{2})-[^<]*)<\/loc>/g)].filter(x => x[2] === st.toLowerCase()).map(x => x[1]).slice(0, 25);
+    const sites = [];
+    for (const u of urls) {
+      try {
+        const h = await (await get(b, u, {accept: 'text/html'})).text();
+        const la = h.match(/"latitude":\s*(-?[\d.]+)/), lo = h.match(/"longitude":\s*(-?[\d.]+)/), pr = h.match(/Price per kWh","value":"\$?([\d.]+)/);
+        if (la && lo) sites.push({id: u, lat: num(la[1]), lon: num(lo[1]), price: pr ? num(pr[1]) : null});
+      } catch (e) { /* skip */ }
+    }
+    return {sites};
+  });
+}
+async function mercedes(env, budget, q) {
+  if (q.lat == null || q.lon == null || !/^[A-Za-z]{2}$/.test(q.state || '')) return null;
+  const idx = await mercedesIndex(env, budget, q.state);
+  const m = nearest(idx.sites, q.lat, q.lon, 300);
+  if (!m || m.site.price == null) return null;
+  const o = blank({price_kwh: m.site.price, source: 'posted', source_url: m.site.id, notes: `Mercedes-Benz HPC station page JSON-LD "Price per kWh" (${m.dist} m match). Taxes/idle not published.`});
+  o.fetched_at = new Date(idx.ts).toISOString();
+  return o;
+}
+
+// ---- adapter: Electrify America (state table from site JS bundle, 24h) ----
+// Bundle: homepage <script src="/js/app.<hash>.js">. In it, object Se = {locationPrices:{<siteId>:{pass:[{level,price:"0.31/kWh",rate}]}},
+//   prices:{kWh:{pass:[{price:"0.48/kWh"}],pass_plus:[{price:"0.36/kWh"}]},min:{pass:[{level:"1-90 kW",price:"0.19/min"},..],pass_plus:[..]}},
+//   states:{Florida:"kWh",...,FL:"kWh",...}}. Regexes below; `pass` = non-member/guest, `pass_plus` = Pass+ member.
+const EA_RE = {
+  prices: /prices:\{kWh:\{pass:\[\{level:"[^"]*",price:"([\d.]+)\/kWh"[^\]]*\],pass_plus:\[\{level:"[^"]*",price:"([\d.]+)\/kWh"/,
+  min: /min:\{pass:\[((?:\{[^}]*\},?)+)\],pass_plus:\[((?:\{[^}]*\},?)+)\]/,
+  states: /states:\{([^}]*)\}/,
+  loc: /locationPrices:\{((?:\d+:\{pass:\[\{[^}]*\}\]\},?)*)\}/,
+};
+function eaTiers(s) { return [...s.matchAll(/level:"([^"]*)",price:"([\d.]+)\/min"/g)].map(m => ({label: m[1], price: num(m[2]), unit: 'min'})); }
+async function eaIndex(env, budget) {
+  return loadIndex(env, budget, 'ea', async b => {
+    const home = await (await get(b, 'https://www.electrifyamerica.com/', {accept: 'text/html'})).text();
+    const sm = home.match(/src="(\/js\/app\.[0-9a-f]+\.js)"/);
+    if (!sm) throw new Error('EA app bundle not found');
+    const url = 'https://www.electrifyamerica.com' + sm[1];
+    const js = await (await get(b, url, {accept: '*/*'})).text();
+    const p = js.match(EA_RE.prices), st = js.match(EA_RE.states);
+    if (!p || !st) throw new Error('EA price table not found in bundle');
+    const states = {};
+    for (const x of st[1].matchAll(/(?:"([^"]+)"|([A-Za-z]+)):"(kWh|min)"/g)) states[x[1] || x[2]] = x[3];
+    const mn = js.match(EA_RE.min);
+    const locs = {};
+    const lm = js.match(EA_RE.loc);
+    if (lm) for (const x of lm[1].matchAll(/(\d+):\{pass:\[\{[^}]*price:"([\d.]+)\/kWh"/g)) locs[x[1]] = num(x[2]);
+    return {bundle: url, kwh: {pass: num(p[1]), pass_plus: num(p[2])}, min: mn ? {pass: eaTiers(mn[1]), pass_plus: eaTiers(mn[2])} : null, states, locs};
+  });
+}
+async function ea(env, budget, q) {
+  if (!/^[A-Za-z]{2}$/.test(q.state || '')) return null;
+  const idx = await eaIndex(env, budget);
+  const st = q.state.toUpperCase(), mode = idx.states[st];
+  if (!mode) return null;
+  const sid = String(q.id || '').replace(/\D/g, '');
+  const locOverride = idx.locs && idx.locs[sid];
+  const o = blank({source: 'posted', source_url: idx.bundle, notes: ''});
+  o.fetched_at = new Date(idx.ts).toISOString();
+  if (locOverride != null) { o.price_kwh = locOverride; o.notes = 'Site-specific EA price from site bundle (Pass/guest). '; }
+  else if (mode === 'kWh') { o.price_kwh = idx.kwh.pass; o.members_price_kwh = idx.kwh.pass_plus; o.notes = `EA website state table (${st} = per-kWh): guest/Pass $${idx.kwh.pass}, Pass+ $${idx.kwh.pass_plus}. `; }
+  else if (idx.min) { o.tiers = idx.min.pass; o.notes = `EA bills ${st} per minute (guest/Pass): ` + idx.min.pass.map(t => `${t.label} $${t.price}/min`).join(', ') + '; Pass+ ' + idx.min.pass_plus.map(t => `${t.label} $${t.price}/min`).join(', ') + '. '; }
+  o.notes += 'Table is hardcoded in the website bundle; may lag real prices and time-of-use/idle fees apply at some sites.';
+  return o;
+}
+
+// ---- Wawa / Circle K / unknown: try an IONNA geo match first ----
+async function viaIonna(env, budget, q) { try { return await ionna(env, budget, q); } catch { return null; } }
+
+function afdcParse(text) {
+  const m = String(text || '').match(/\$\s*(\d*\.\d+|\d+)\s*(?:\/|per\s*)\s*kwh/i);
+  return m ? num(m[1]) : null;
+}
+
+export async function priceOne(env, q, budget) {
+  q = {network: q.network || '', id: q.id == null ? '' : String(q.id), lat: num(q.lat), lon: num(q.lon), state: q.state || '', name: q.name || '', afdc: q.afdc || ''};
+  const key = [q.network, q.id, q.lat, q.lon].join('|');
+  const c = mem.get('res:' + key);
+  if (c && Date.now() - c.t < LIVE_TTL) return Object.assign({}, c.v, {cached: true});
+  const cls = classify(q.network);
+  let out = null;
+  try {
+    if (cls === 'chargepoint') out = await chargepoint(env, budget, q);
+    else if (cls === 'ionna') out = await ionna(env, budget, q);
+    else if (cls === 'mercedes') out = await mercedes(env, budget, q);
+    else if (cls === 'ea') out = await ea(env, budget, q);
+    else if (cls === 'wawa' || cls === 'circlek' || cls === '7charge' || cls === 'other') out = await viaIonna(env, budget, q);
+  } catch (e) {
+    out = null; var err = String(e.message || e).slice(0, 100);
+  }
+  const t = TABLE[cls];
+  if (out && out.live && out.price_kwh == null && t && t.kwh != null) {
+    // live station without per-kWh fee: keep live ports, add typical price
+    out.price_kwh = t.kwh; out.source = 'typical'; out.source_url = t.url;
+    out.notes += ` No per-kWh fee returned; showing typical (${t.asof}).`;
+  }
+  if (!out && t && t.kwh != null) {
+    out = blank({price_kwh: t.kwh, session_fee: t.session || null, source: t.src, source_url: t.url, notes: `${t.note} (as of ${t.asof})` + (err ? ` Live lookup failed: ${err}.` : '')});
+  }
+  if (!out) {
+    const a = afdcParse(q.afdc);
+    if (q.afdc) out = blank({price_kwh: a, source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
+    else out = blank({source: 'unknown', notes: (TABLE[cls] ? TABLE[cls].note + ' ' : '') + 'No price available for this network.' + (err ? ' Live lookup failed: ' + err + '.' : '')});
+  }
+  out.cached = !!out._cached; delete out._cached;
+  if (out.source === 'live') mem.set('res:' + key, {t: Date.now(), v: out});
+  return out;
+}
+
+export async function priceBatch(env, list) {
+  const budget = {n: MAX_SUBREQ};
+  const res = new Array(list.length);
+  // fan out per-site lookups with concurrency 4; index loads are de-duplicated via `inflight`
+  let next = 0;
+  const worker = async () => { while (next < list.length) { const i = next++; res[i] = await priceOne(env, list[i], budget); } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return res;
+}

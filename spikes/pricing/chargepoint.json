@@ -1,0 +1,183 @@
+{
+ "name": [
+  "OPTIMUS ENERGY",
+  "SAUCY-WP DC2"
+ ],
+ "deviceId": 20419431,
+ "address": {
+  "address1": "925 S Orlando Ave",
+  "city": "Winter Park",
+  "state": "Florida"
+ },
+ "modelNumber": "CPE250-HEAD-F",
+ "network": {
+  "name": "ChargePoint Network",
+  "displayName": "ChargePoint Network",
+  "logoUrl": "https://mc.chargepoint.com/images/network/2/ic_network_chargepoint.png",
+  "inNetwork": true
+ },
+ "portsInfo": {
+  "ports": [
+   {
+    "outletNumber": 1,
+    "distanceRange": {
+     "unit": "Mile",
+     "max": 375.0
+    },
+    "powerRange": {
+     "unit": "kW",
+     "max": "125"
+    },
+    "status": "available",
+    "statusV2": "available",
+    "displayLevel": "DC Fast",
+    "level": "DC",
+    "parkingAccessibility": "NONE",
+    "connectorList": [
+     {
+      "status": "available",
+      "statusV2": "available",
+      "displayPlugType": "CCS1",
+      "plugType": "PLUG",
+      "plugSequenceNum": 1
+     },
+     {
+      "status": "available",
+      "statusV2": "available",
+      "displayPlugType": "NACS (Tesla)",
+      "plugType": "PLUG",
+      "plugSequenceNum": 2
+     }
+    ]
+   }
+  ],
+  "portCount": 1,
+  "dc": true
+ },
+ "openCloseStatus": "open",
+ "sharedPower": false,
+ "reducedPower": false,
+ "remoteStartCharge": true,
+ "stationPrice": {
+  "currencyCode": "USD",
+  "priceSetBy": "Optimus Energy",
+  "energyFee": {
+   "fixedFee": {
+    "amount": 0.49,
+    "unit": "KWH"
+   }
+  },
+  "parkingFee": {
+   "chargingBasedFee": {
+    "whileCharging": {
+     "amount": 0.0,
+     "unit": "HOUR"
+    },
+    "whileNotCharging": {
+     "amount": 25.0,
+     "unit": "HOUR"
+    },
+    "gracePeriod": 1200
+   }
+  },
+  "taxes": [
+   {
+    "name": "FL State Overstay Tax",
+    "percent": 6.0,
+    "amount": 6.0,
+    "unit": "PERCENT"
+   },
+   {
+    "name": "FL County Overstay Tax",
+    "percent": 0.5,
+    "amount": 0.5,
+    "unit": "PERCENT"
+   },
+   {
+    "name": "FL State Energy Tax",
+    "percent": 6.0,
+    "amount": 6.0,
+    "unit": "PERCENT"
+   },
+   {
+    "name": "FL County Energy Tax",
+    "percent": 0.5,
+    "amount": 0.5,
+    "unit": "PERCENT"
+   }
+  ],
+  "guestFee": {
+   "amount": 0.99,
+   "unit": "SESSION"
+  },
+  "serviceFee": {
+   "amount": 0.0,
+   "unit": "SESSION"
+  }
+ },
+ "hostName": "Optimus Energy",
+ "stationStatus": "available",
+ "stationStatusV2": "available",
+ "latitude": 28.5891712,
+ "longitude": -81.36542468465576,
+ "baseEvatarImagesUrl": "https://mc.chargepoint.com/images/evatar",
+ "addTipOption": "MULTIPLE_STATIONS",
+ "addPhotoOption": "MULTIPLE_STATIONS",
+ "lastChargedVehicles": [
+  {
+   "name": "Hyundai",
+   "chargedTime": 1796502126740
+  }
+ ],
+ "lastChargedDate": "2026-12-05",
+ "currentTime": 1797822477595,
+ "timeZone": "GMT-5:00",
+ "notifymeBy": {
+  "status": "UNAUTHORIZED_NOT_AVAILABLE"
+ },
+ "stopChargeSupported": true,
+ "enableStopCharging": true,
+ "startChargeConfig": [
+  {
+   "type": "CPV1"
+  },
+  {
+   "type": "AUTOCHARGE"
+  },
+  {
+   "type": "TAPTOCHARGE"
+  },
+  {
+   "type": "CONTACT"
+  },
+  {
+   "type": "ANONYMOUSCHARGE"
+  }
+ ],
+ "showReportProblem": true,
+ "alertUserToPlugin": true,
+ "startChargeOptions": [],
+ "portDisplayType": "SIDE_BY_SIDE",
+ "displayLevel": "DC Fast",
+ "accessRestriction": "NONE",
+ "parkingAccessibility": "NONE",
+ "randomizedDelayLimit": {
+  "value": 0.0,
+  "unit": "s"
+ },
+ "maxPower": {
+  "max": "125.0",
+  "unit": "kW"
+ },
+ "instance": "NA-US",
+ "deviceSoftwareVersion": "V2025.02.30.258",
+ "ctepCertNumber": "5934-23",
+ "mmqValue": {
+  "value": 0.5,
+  "unit": "kWh"
+ },
+ "stationModel": "CPE280",
+ "enablePTR": true,
+ "companyId": 310721,
+ "_note": "Orlando-area sample: Winter Park SAUCY-WP DC2, AFDC station id USCPIL20419431 -> deviceId 20419431; popularTimes removed; probed 2026-12-20"
+}

@@ -1,0 +1,288 @@
+{
+ "_note": "subset of window.allLocations (key = IONNA internal location id) for Orlando-area sites; probed 2026-12-20 from ionna.com/rechargeries/find-a-rechargery/ (1.1MB HTML, ~295 sites total)",
+ "sites": {
+  "1033": {
+   "title": "Oviedo, FL Rechargery Relay - W Mitchell Hammock Rd",
+   "display_name": "Oviedo, FL EV Charging | W Mitchell Hammock Rd",
+   "status": "open",
+   "display_type": "IONNA Rechargery Relay",
+   "image": "https://www.ionna.com/wp-content/uploads/2025/09/Oviedo-FL-Square-300x300.jpg",
+   "street": "946 W Mitchell Hammock Rd Suite 1220",
+   "city": "Oviedo",
+   "state": "FL",
+   "postcode": "32765",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "restaurant": {
+     "name": "Restaurant",
+     "icon": "<i class=\"fal fa-burger-soda\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>2 NACS | 6 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.6547947",
+   "lon": "-81.2231762",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/oviedo/946-w-mitchell-hammock-rd-32765/",
+   "type": "Rechargery Relay",
+   "site_id": "FL-0010",
+   "partner": "",
+   "primary": true,
+   "distance": "1252.6"
+  },
+  "1680": {
+   "title": "Orlando, FL Rechargery Relay - South Orange Blossom Trail",
+   "display_name": "Orlando, FL EV Charging | S Orange Blossom Trl",
+   "status": "open",
+   "display_type": "IONNA Rechargery Relay",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/03/25-12-Orlando-FL-S-Orange-Blossom-Tr-Postcard_Square-300x300.png",
+   "street": "4150 South Orange Blossom Trail",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32839",
+   "country": "USA",
+   "note": "",
+   "attributes": [],
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>4 NACS | 8 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.5011460",
+   "lon": "-81.3972919",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/4150-s-orange-blossom-trl-32839/",
+   "type": "Rechargery Relay",
+   "site_id": "FL-0008",
+   "partner": "",
+   "primary": true,
+   "distance": "1252.1"
+  },
+  "8224": {
+   "title": "Orlando, FL Rechargery Relay - E Colonial Dr",
+   "display_name": "Orlando, FL EV Charging | E Colonial Dr",
+   "status": "open",
+   "display_type": "IONNA Rechargery Relay",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/09/26-08-NewSiteComingSoon_GenericPostcard_Now-Open-Square-300x300.png",
+   "street": "14819 E Colonial Dr",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32826",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    },
+    "shopping": {
+     "name": "Shopping",
+     "icon": "<i class=\"fa-regular fa-cart-shopping\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>2 NACS | 6 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax</div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": null,
+   "speed": "400",
+   "lat": "28.5664123",
+   "lon": "-81.1639146",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/14819-e-colonial-dr-32826/",
+   "type": "Rechargery Relay",
+   "site_id": "FL-0071",
+   "partner": "",
+   "primary": true,
+   "distance": "1259.4"
+  },
+  "5982": {
+   "title": "Orlando, FL Rechargery @ Wawa - W Sand Lake Rd",
+   "display_name": "Orlando, FL EV Charging | W Sand Lake Rd",
+   "status": "open",
+   "display_type": "IONNA Rechargery @ Wawa",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/09/26-08-NewSiteComingSoon_GenericPostcard_Now-Open-Square-300x300.png",
+   "street": "6500 W Sand Lake Rd",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32819",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "market": {
+     "name": "Market",
+     "icon": "<i class=\"fa-solid fa-cart-shopping\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>4 NACS | 8 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax</div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": null,
+   "speed": "400",
+   "lat": "28.4494812",
+   "lon": "-81.4668623",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/6500-w-sand-lake-rd-32819/",
+   "type": "Rechargery @",
+   "site_id": "FL-0035",
+   "partner": "Wawa",
+   "primary": true,
+   "distance": "1251.4"
+  },
+  "899": {
+   "title": "Orlando, FL Rechargery @ Wawa - Palm Pkwy",
+   "display_name": "Orlando, FL EV Charging | Palm Pkwy",
+   "status": "open",
+   "display_type": "IONNA Rechargery @ Wawa",
+   "image": "https://www.ionna.com/wp-content/uploads/2025/07/Orlando-FL-1080x1080-1-300x300.jpg",
+   "street": "7785 Palm Pkwy",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32836",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "beverages": {
+     "name": "Beverages",
+     "icon": "<i class=\"fa-regular fa-glass\"></i>"
+    },
+    "market": {
+     "name": "Market",
+     "icon": "<i class=\"fa-solid fa-cart-shopping\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>3 NACS | 5 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.3994680",
+   "lon": "-81.4895340",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/7785-palm-pkwy-32836/",
+   "type": "Rechargery @",
+   "site_id": "FL-0014",
+   "partner": "Wawa",
+   "primary": true,
+   "distance": "1252.8"
+  },
+  "1722": {
+   "title": "Orlando, FL Rechargery @ Wawa - Futures Dr",
+   "display_name": "Orlando, FL EV Charging | Futures Dr",
+   "status": "open",
+   "display_type": "IONNA Rechargery @ Wawa",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/03/26-03-Orlando-FL-8927FuturesDr-Postcard_Square-300x300.png",
+   "street": "8927 Futures Dr.",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32819",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "beverages": {
+     "name": "Beverages",
+     "icon": "<i class=\"fa-regular fa-glass\"></i>"
+    },
+    "market": {
+     "name": "Market",
+     "icon": "<i class=\"fa-solid fa-cart-shopping\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>2 NACS | 6 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.4390870",
+   "lon": "-81.4272820",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/8927-futures-dr-32819/",
+   "type": "Rechargery @",
+   "site_id": "FL-0018",
+   "partner": "Wawa",
+   "primary": true,
+   "distance": "1253.7"
+  },
+  "6383": {
+   "title": "Orlando, FL Rechargery @ Circle K - W Sand Lake Rd",
+   "display_name": "Orlando, FL EV Charging | W Sand Lake Rd",
+   "status": "open",
+   "display_type": "IONNA Rechargery @ Circle K",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/07/26-08-NewSiteComingSoon_GenericPostcard_Now-Open-Square-300x300.png",
+   "street": "6942 W Sand Lake Rd",
+   "city": "Orlando",
+   "state": "FL",
+   "postcode": "32819",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "market": {
+     "name": "Market",
+     "icon": "<i class=\"fa-solid fa-cart-shopping\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>1 NACS | 3 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.4494639",
+   "lon": "-81.4723534",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/orlando/6942-w-sand-lake-rd-32819/",
+   "type": "Rechargery @",
+   "site_id": "FL-0087",
+   "partner": "Circle K",
+   "primary": true,
+   "distance": "1251.2"
+  },
+  "1574": {
+   "title": "Casselberry, FL Rechargery Relay - Semoran Blvd",
+   "display_name": "Casselberry, FL EV Charging | Semoran Blvd",
+   "status": "open",
+   "display_type": "IONNA Rechargery Relay",
+   "image": "https://www.ionna.com/wp-content/uploads/2026/02/26-05-Casselberry-FL-Postcard_Square-300x300.png",
+   "street": "1455 Semoran Blvd",
+   "city": "Casselberry",
+   "state": "FL",
+   "postcode": "32707",
+   "country": "USA",
+   "note": "",
+   "attributes": {
+    "restaurant": {
+     "name": "Restaurant",
+     "icon": "<i class=\"fal fa-burger-soda\"></i>"
+    },
+    "restrooms": {
+     "name": "Restrooms",
+     "icon": "<i class=\"fa-regular fa-toilet\"></i>"
+    },
+    "shopping": {
+     "name": "Shopping",
+     "icon": "<i class=\"fa-regular fa-cart-shopping\"></i>"
+    }
+   },
+   "specs": "<div class=\"find_map_info_specs\"><strong>Connectors</strong>4 NACS | 6 CCS</div><div class=\"find_map_info_specs\"><strong>Speed</strong>400kW</div><div class=\"find_map_info_specs\"><strong>Price</strong><span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span></div>",
+   "price": "<span class=\"rechargery_price_now\">$0.39</span>/kWh Plus tax",
+   "price_updated": "<span class=\"find_map_info_specs_note\">(Last Updated: 4 Minutes Ago)</span>",
+   "speed": "400",
+   "lat": "28.6256454",
+   "lon": "-81.3196561",
+   "link": "https://www.ionna.com/ev-charging-stations/fl/casselberry/1455-semoran-blvd-32707/",
+   "type": "Rechargery Relay",
+   "site_id": "FL-0024",
+   "partner": "",
+   "primary": true,
+   "distance": "1249.7"
+  }
+ }
+}

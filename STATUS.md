@@ -36,3 +36,8 @@
 - Worker: vehicle_data endpoints now charge_state;drive_state;location_data; /car returns lat, lon, heading, gps_ts (always present; null when car asleep/offline or no data). Deployed. The car was asleep/offline at deploy, so real lat/lon from Tesla were NOT observed yet (response shape assumed: drive_state.latitude/longitude, merged with location_data, gps_as_of seconds or timestamp ms).
 - Tests: smoke OK/ROUTE OK/CCS OK/PLAN OK; e2e all prior + PINBTN OK + CAR OK (mocked /car online/offline). Evidence: evidence/car_mode_nearby.png, car_mode_plan.png.
 - Untested: real car browser (UA, touch, Tesla keyboard), live /car lat/lon from an online car, 5-min refresh timer (logic only; not run for 5 min).
+
+## 2026-12-20 Worker /price + /prices (Worker)
+- Worker routes `GET /price` and `POST /prices` (<=60 stations) live, no PIN, 60 req/min/IP (Rate Limiting binding `PRICE_RL`). Adapters: ChargePoint live (price+idle+guest fee+ports, 5 min cache), IONNA index, Mercedes HPC per-state index, EA bundle table (FL guest 0.48 / Pass+ 0.36), typical table (EVgo, Blink, Shell, bp, Francis, Rivian), AFDC text, unknown. Response has `source` live|posted|typical|afdc|unknown and `cached`. Code worker/src/price.js; docs spikes/charger_pricing.md ("Implemented").
+- Florida NEVI feed: none open (per-operator OCPI behind signup); not added. See spike doc.
+- Page integration (next task): one `POST /prices` per result set with `{network: ev_network, id: ev_network_ids.station[0] || id, lat, lon, state, name, afdc: ev_pricing}`; label by `source` ('typical' = national average, 'posted' = published rate, 'live' = real-time + ports). /car and /send unchanged (401 without pin verified).

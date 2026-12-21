@@ -1,0 +1,122 @@
+{
+ "id": "100255",
+ "siteId": "100255",
+ "name": "The Florida Mall (Orlando, FL)",
+ "address": "8001 S. Orange Blossom Trail",
+ "city": "Orlando",
+ "postalCode": "32809",
+ "state": "Florida",
+ "country": "USA",
+ "coordinates": {
+  "longitude": -81.39505,
+  "latitude": 28.44832
+ },
+ "status": "AVAILABLE",
+ "type": "PUBLIC",
+ "description": "Chargers are located in the North end of the shopping center along Florida Mall Ave. ",
+ "pricing": null,
+ "evses": [
+  {
+   "id": "100255-01A",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  },
+  {
+   "id": "100255-01B",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  },
+  {
+   "id": "100255-02A",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  },
+  {
+   "id": "100255-02B",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  },
+  {
+   "id": "100255-03A",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  },
+  {
+   "id": "100255-03B",
+   "connectors": [
+    {
+     "id": "1",
+     "standard": "SAE_J3400",
+     "voltage": 1000,
+     "amperage": 400
+    },
+    {
+     "id": "2",
+     "standard": "IEC_62196_T1_COMBO",
+     "voltage": 1000,
+     "amperage": 400
+    }
+   ]
+  }
+ ]
+}

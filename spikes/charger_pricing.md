@@ -1,0 +1,95 @@
+# Charger pricing spike — per-site $/kWh without login
+
+Probed 2026-12-20, single GETs, browser UA, no accounts. **P** = verified by probe, **D** = docs/search only, **U** = unverified/unprobed.
+Samples are in `spikes/pricing/*.json`.
+
+## Summary table
+
+| Network | Endpoint | Auth | $/kWh? | Tiers / idle | Join key | Fragility (1-5) | ToS / notes | Status |
+|---|---|---|---|---|---|---|---|---|
+| **IONNA** (incl. Wawa/Circle K/Sheetz sites) | `GET https://www.ionna.com/rechargeries/find-a-rechargery/` → inline `window.allLocations = {...}` (1.1 MB HTML, ~295 sites) | none | **Yes**, `price` = `"$0.39 /kWh Plus tax"`, plus `price_updated` | no tiers, no idle in field | IONNA internal id (key); match on lat/lon or street+zip (AFDC `ev_network_ids` not IONNA's id) | 3 (HTML scrape, one big page) | robots.txt allows; marketing page, not an API. Fetch ONE page/day and cache in KV, never per user | **P** (8 Orlando-area sites all $0.39) |
+| **Mercedes-Benz HPC** | `GET https://mercedesbenzhpc.com/charging-station/<slug>/` → JSON-LD `PropertyValue "Price per kWh"` | none | **Yes**, `$0.44/kWh` at Lake Nona West | none in LD | slug `fl-orlando-lake-nona-west`; sitemap `/sitemap_index.xml` lists stations; match by geo in LD | 3 (WP page, JSON-LD stable-ish) | robots disallows only `/wp-json/` and `?s=`; station pages OK | **P** |
+| **ChargePoint** | `GET https://mc.chargepoint.com/map-prod/v3/station/info?deviceId=<id>` (+ `/map-prod/get?{"station_list":...}` bbox search, from python-chargepoint) | none | **Yes**, `stationPrice.energyFee.fixedFee.amount` 0.49 KWH | idle: `parkingFee.chargingBasedFee.whileNotCharging` $25/h after `gracePeriod` 1200 s; `guestFee` $0.99/session; tax array; price set by host (`priceSetBy`) | **deviceId = numeric suffix of AFDC id** (`USCPIL20419431` → 20419431). Verified for 1 Orlando site | 3 (app-private-ish web map backend, no robots.txt (404), undocumented) | Not a published API. 400 on unknown/bad ids (31817821, 27677161 → 400 empty body). Keep to ≤1 req/site/24 h | **P** (Winter Park Saucy-WP DC2) |
+| **Electrify America** | `GET https://api-prod.electrifyamerica.com/v2/locations/<siteId>` (gzip; host found in site JS bundle) | none observed | **No** — `pricing: null` for Florida Mall (100255). Website computes price client-side from a hardcoded state table in `app.<hash>.js` (`Se.prices`, FL = per-kWh; guest 0.48/kWh, Pass+ 0.36 in the bundle I downloaded; bundle may be stale vs. real ~0.61) | TOU at "select stations", idle fees at charger; none in API | siteId; AFDC station `ev_network_ids.station` for EA sites is the EA site id (verify per row) | 2 for site metadata, 5 for price | api-prod robots → 403 "Missing Authentication Token" on `/robots.txt` (path-level); www robots allows all. Pricing lives in app/charger | **P** (no price), JS table **P** |
+| **EVgo** | `https://www.evgo.com/locations/...`, `/pricing/` | — | Page text: "rates vary by region", $0.99 session fee, L2 $0.28 in some. No per-site number | – | – | 5 | Location pages are behind a **Vercel Security Checkpoint** (bot challenge) → HTTP gets a JS challenge, not data. Don't try to defeat it | **P** blocked; API (`stationFacade`, PlugShare-backed) is partner/login only (**D**) |
+| **Blink** | `https://api.blinknetwork.com/map/v1/status` (OCPI) | partner | – | – | – | 5 | 503 "contact support for OCPI". robots `Disallow: /api`. Developer page exists (partner) | **P** closed; **D** otherwise |
+| **Shell Recharge** | `shell.us` locator is JS app (Prerender stub); map backend (`ui-map.shellrecharge.com`) | not probed | **U** | – | – | 4 | Not probed (rule: ≤5 req). Likely needs session/key | **U** |
+| **bp pulse** | web map; no reachable static endpoint found | – | **U** | – | – | 4 | `bppulse.us` blocked by my fetch tool (private-address filter); not curl-probed | **U** |
+| **Francis Energy** | none found | – | **U** | – | – | – | – | **U** |
+| **7Charge (7-Eleven)** | none found; 7-eleven.com/7charge page has no prices | – | **U** | – | – | – | – | **U** |
+| **Rivian Adventure Network** | Rivian app GQL `https://rivian.com/api/gql/chrg/user/graphql` | login (app-private) | prices only in app/vehicle (**D**) | – | – | 5 | App-private, do not use | **D** |
+| **Circle K / Wawa** | Sites seen in Orlando are IONNA-operated → use IONNA | – | via IONNA | – | – | – | – | **P** (in ionna.json) |
+
+### Other sources (docs-only, none probed)
+- **Google Places API (New)**: `evChargeOptions` has `connectorCount`, `connectorAggregation[]` (type, maxChargeRateKw, count, availability). No price/tariff field (`priceRange` is for restaurants etc.). **D**
+- **Open Charge Map**: `UsageCost` free-text, needs free API key, mostly empty/stale in US; the OCM team asked for OCPI NEVI feeds but needs license clarity. **D**
+- **NEVI OCPI feeds** (23 CFR 680.116): NEVI-funded sites must publish real-time price publicly; some states list feed URLs (OH, PA...). Florida feed not found in my search. Worth a follow-up spike: it is the only *legitimate* open pricing source. **D**
+- **PlugShare**: prices shown in UI; API is commercial license only (request form) → no. **D**
+- **Chargeway**: shows real-time pricing in app (Nov 2025 release), no public API found. **D**
+- **A Better Routeplanner / Iternio**: paid Planning API (business pricing), no raw price feed. **D**
+- **DCFC Tracker (dcfctracker.com)**: shows per-site and per-network average prices (national averages Dec 2026: EA 0.60, EVgo 0.63, ChargePoint 0.51, Blink 0.64, bp pulse 0.48, Shell 0.48, Francis 0.58, Mercedes 0.49, Rivian 0.58, IONNA 0.39, Walmart 0.47). Its `/api/` is robots-disallowed; use its network averages only as a last-resort reference, with credit. **P** (pages read)
+
+## Sample fields
+- ChargePoint: `stationPrice{currencyCode, priceSetBy, energyFee.fixedFee{amount,unit}, parkingFee.chargingBasedFee{whileCharging,whileNotCharging,gracePeriod}, guestFee, serviceFee, taxes[]}`
+- IONNA: `{title, street, city, state, postcode, specs(html), price:"$0.39 /kWh Plus tax", price_updated}`
+- Mercedes HPC: JSON-LD `PropertyValue` names `Price per kWh`, `Max charging speed`, `Access hours`
+- EA: `{id, name, address, coordinates, evses[].connectors[].standard, pricing:null}`
+
+## Fallback "posted default" table (Florida guest, DC fast)
+Only values I could source; the rest are national averages and must be labelled "typical".
+
+| Network | $/kWh | Basis | Source (read 2026-12-20) |
+|---|---|---|---|
+| IONNA | 0.39 | posted per site, all 8 Orlando sites | ionna.com find-a-rechargery |
+| Mercedes HPC | 0.44 (Lake Nona) | posted on site page | mercedesbenzhpc.com/charging-station/fl-orlando-lake-nona-west/ |
+| ChargePoint | no default; host-set (0.49 sample) | per-site only | mc.chargepoint.com |
+| EA | ~0.48 guest per site JS (stale?); ~0.60 avg | typical | electrifyamerica.com app JS; dcfctracker.com/networks/electrify-america |
+| EVgo | ~0.63 typical, +$0.99 session | national avg | dcfctracker.com/networks/evgo; evgo.com/pricing |
+| Blink | ~0.64 | national avg | dcfctracker.com/networks/blink |
+| bp pulse | ~0.48 | national avg | dcfctracker.com/networks/bp-pulse |
+| Shell Recharge | ~0.48 | national avg | dcfctracker.com/networks/shell-recharge |
+| Francis Energy | ~0.58 | national avg | dcfctracker.com/networks/francis-energy |
+| Rivian (non-Rivian) | ~0.55-0.58 | national avg | dcfctracker.com; evchargemath.com |
+| 7Charge | no data | – | – |
+
+Florida-specific posted rates were NOT verified for EA/EVgo/Blink/bp/Shell/Francis/7Charge. Refresh this table by hand quarterly; show "typical" label in UI.
+
+## Recommended architecture
+Worker route `GET /price?network=<n>&id=<afdc_id>`:
+1. KV lookup `price:<network>:<id>` (TTL 24 h; store negative results 6 h).
+2. Per-network adapter (only where verified):
+   - `chargepoint`: deviceId = digits of AFDC id → `station/info`; map `energyFee.fixedFee`, idle (`whileNotCharging`/`gracePeriod`), `guestFee`. Return `source:"live"`.
+   - `ionna`: one cron/Worker job fetches the find-a-rechargery page daily, parses `allLocations`, writes `ionna:index` to KV (id → price); join to AFDC by nearest lat/lon (<150 m) or street+zip.
+   - `mercedes`: fetch station page for the slug mapped by geo (index from sitemap, built weekly); parse JSON-LD.
+   - `ea`: use state table (FL = per-kWh) → `source:"posted-default"`, `tou:"may apply"`.
+   - Others: skip adapter (EVgo bot wall, Blink partner-only, rest unprobed).
+3. Else static default table above (`source:"typical"`, with date).
+4. Else AFDC `ev_pricing` text (`source:"afdc"`).
+Response always includes `{kwh, idle, session, tiers?, source, fetched_at}`. Use a courteous UA with contact URL, cap concurrency to 1/network, and don't hit upstream on user request when KV is cold for more than N sites (return fallback and enqueue). Live scraping at the Worker for ChargePoint is the riskiest piece (undocumented endpoint, per-site requests): limit to sites a user opens.
+
+## Next steps
+- Probe Shell Recharge, bp pulse, Francis, 7Charge, Blink web maps (not done here).
+- ~~Look for Florida NEVI OCPI feed locations.~~ Done 2026-12-20, see "Implemented" below.
+- Verify EA siteId == AFDC `ev_network_ids` across several rows.
+
+## Implemented 2026-12-20: Worker `GET /price`, `POST /prices` (worker/src/price.js)
+Deployed on https://tesla-send.heizalo.workers.dev. No PIN, same CORS as other routes, rate limit 60/min/IP (Workers Rate Limiting binding `PRICE_RL`, plus in-memory fallback). KV prefix `price:` in the existing TOKENS namespace (`price:idx:<name>` 24 h index/bundle, `price:r:cp:<deviceId>` 300 s). Tested: 60-station batch in 0.2 s warm.
+
+`GET /price?network=&id=&lat=&lon=&state=&name=&afdc=` -> `{ok, price_kwh, currency, idle_fee, session_fee, tiers, members_price_kwh, source, source_url, fetched_at, live, notes, cached}`. `POST /prices` body = array (or `{stations:[...]}`) of up to 60 `{network,id,lat,lon,state,name,afdc}`; returns array in the same order. A request has a 44-subrequest budget (free plan limit 50); if exhausted, remaining sites fall back to table/unknown.
+
+| Network (AFDC string match) | Adapter | `source` | Notes |
+|---|---|---|---|
+| ChargePoint | `station/info?deviceId=<trailing digits of id>` | live (5 min cache) | energy fee, idle (`$25.00/hour after 20 min`), guest fee as `session_fee`, `live.ports_available/total`; on error falls to typical 0.51 |
+| IONNA | `window.allLocations` index (KV 24 h), nearest <=150 m | posted | brace-matched JSON parse; `price` HTML -> `$x.xx` |
+| Wawa, Circle K, 7Charge, unknown networks | IONNA geo match first | posted if matched | else table (Wawa typical 0.39; Circle K/7Charge no data -> afdc/unknown) |
+| Mercedes-Benz HPC | per-state index: `charging-station-sitemap.xml` slugs starting `<st>-` -> fetch each page, JSON-LD lat/lon + `Price per kWh`; nearest <=300 m; KV 24 h per state | posted | slug is not derivable from name; FL = 12 pages once/day. Lake Nona West 0.44 |
+| Electrify America | homepage -> `/js/app.<hash>.js` -> regex table, KV 24 h | posted | see regex below. FL guest/Pass **0.48**, Pass+ 0.36; per-minute states (GA...) return `tiers` and null kWh |
+| EVgo 0.63 (+$0.99 session), Blink 0.64, Shell Recharge 0.48, bp pulse 0.48, Francis 0.58, Rivian 0.58 | code table `TABLE` in price.js | typical | national averages from dcfctracker.com read 2026-12-20; no verified Florida posted rate for any of them, so none is labelled 'posted' |
+| anything else + `afdc` text | `$x.xx/kWh` parse | afdc | text always echoed in notes |
+| else | – | unknown | |
+
+EA regexes (bundle `Se` object): `prices:\{kWh:\{pass:\[\{level:"[^"]*",price:"([\d.]+)/kWh"[^\]]*\],pass_plus:\[\{level:"[^"]*",price:"([\d.]+)/kWh"`, `min:\{pass:\[(...)\],pass_plus:\[(...)\]` for per-minute tiers, `states:\{([^}]*)\}` entries `FL:"kWh"|"min"`, and `locationPrices:{<siteId>:{pass:[{price:"0.31/kWh"}]}}` per-site overrides (only 700075 today). Fragility: bundle hash changes (we re-discover it from the homepage), minified key names could change; on failure the typical 0.60 row is served. Caveat: the table may be stale vs. the app (spike saw ~0.61 elsewhere).
+
+### Florida NEVI feed (23 CFR 680.116(c)) - result: NO open Florida endpoint found; no adapter added
+Checked: fdot.gov `/emergingtechnology/home/evprogram` (+ `/dashboard`, `/faqs`, `/evid-plan`, `/references`), fdot.gov `/planning/policy/ev/nevi-formula-program`, FDOT 2024 EVIDP PDF (only says it will "require a real-time operation data feed ... for use by a third-party application"; no URL), driveelectric.gov `/states` and `/software-interoperability`, INL "Standardized Protocol for Real-Time APIs" PDF, Open Charge Map thread "USA - NEVI OCPI Data Feed Site Links" (lists only OH and PA; no FL reply), PennDOT third-party API PDF (updated 2026-07-27), web searches for FDOT + OCPI. The FDOT dashboard page is an embedded metrics widget with no text/endpoint.
+Pattern seen elsewhere (PA, OH): there is **no state-run aggregated feed**; the state publishes a list of *operators* and each operator exposes its own OCPI endpoint, usually behind a request/signup (ChargePoint: chargepoint.stoplight.io/docs/nevi; EVgo: email NEVI_API@evgo.com; Electrify America: NEVIProgram@electrifyamerica.com; Francis: contact form with "NEVI OCPI request"; Pilot: developers.pilotcompany.com account; Electric Era / Tesla roaming docs). I did not sign up for anything. If Sol wants it: ask each operator for the OCPI credentials for Florida NEVI sites (gives tariffs + EVSE status per site, matched by lat/lon); FDOT contact is fdot-et@dot.state.fl.us. Also note NEVI was suspended Feb 2025 and re-issued Aug 2025 so few Florida NEVI sites may be live. The ChargePoint `station/info` adapter already covers real-time price + availability for ChargePoint NEVI sites.
