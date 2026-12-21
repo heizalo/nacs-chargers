@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23000%27/%3E%3Cpath d=%27M18 4 8 18h7l-1 10 10-14h-7z%27 fill=%27%232997ff%27/%3E%3C/svg%3E">
 <title>Non-Tesla NACS fast chargers</title>
 <style>
 :root{--bg:#000;--card:#1c1c1e;--fg:#f5f5f7;--sec:#98989d;--line:rgba(255,255,255,.12);--acc:#2997ff;--accfg:#000;--fill:rgba(255,255,255,.1);--shadow:none;--err:#ff453a;--ok:#30d158}
@@ -81,6 +82,7 @@ h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8p
 .cpct{font-size:24px}#plan{order:-1;margin:0 0 8px;padding:10px 16px 12px}#list{order:1}#fallback{order:2}
 #trip{order:3;position:sticky;bottom:12px;max-height:45vh;overflow-y:auto;z-index:5;box-shadow:0 -2px 16px rgba(0,0,0,.18)}
 footer{order:4;margin-top:auto;padding-bottom:12px}
+#plan[style*="block"]~#trip{order:-1;position:static;max-height:none;margin:0 0 8px}
 }
 
 /* ---- Car mode (Tesla in-car browser): big type, 56px targets. Class body.car; body.haspin = PIN set. ---- */
@@ -125,9 +127,9 @@ body.car #trip{padding:12px 20px}
 <div id="plan"></div>
 <div class="seg" id="seg"><button id="segn" class="on">Nearby</button><button id="segr">Route</button></div>
 <div id="map"></div>
-<div id="msg">Locating…</div>
-<form id="f"><input id="q" placeholder="ZIP or city, state" autocomplete="off" enterkeyhint="search"><button>Search</button></form>
-<form id="rf" class="hide"><input id="from" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><button>Plan route</button></form>
+<div id="msg" aria-live="polite">Locating…</div>
+<form id="f"><input id="q" aria-label="ZIP or city, state" placeholder="ZIP or city, state" autocomplete="off" enterkeyhint="search"><button>Search</button></form>
+<form id="rf" class="hide"><input id="from" aria-label="Start location" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" aria-label="Destination" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><button>Plan route</button></form>
 <label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
 <div id="trip"></div><div id="fallback"></div>
 <div id="list"></div>

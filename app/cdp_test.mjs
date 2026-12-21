@@ -148,4 +148,53 @@ try {
   fs.writeFileSync('evidence/car_mode_plan.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   console.log(`CAR flags: online=${onOk} offline=${offOk} plainNotCar=${!plain} plan=${planOk} |`, onOk && offOk && !plain && planOk ? 'CAR OK' : 'CAR FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock')");
+
+  // ---- REGRESSION (QA fixes): /car hang, send guard, route race, trip/plan layout, plan settings. /car and /send are fully mocked. ----
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;let osrmN=0;window.__rgSends=0;window.fetch=function(u,o){const s=String(u);
+    const J=(b,st)=>new Response(JSON.stringify(b),{status:st||200,headers:{'Content-Type':'application/json'}});
+    if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__rg;
+      if(m==='hang')return new Promise((_,rej)=>{const sg=o&&o.signal;if(sg)sg.addEventListener('abort',()=>rej(new DOMException('aborted','AbortError')))});
+      if(m==='low')return Promise.resolve(J({ok:true,state:'online',battery_level:30,battery_range:85,lat:28.5421,lon:-81.3790,gps_ts:Date.now(),stale:false,ts:Date.now()}));}
+    if(s.includes('tesla-send')&&s.includes('/send')){window.__rgSends++;return new Promise(r=>setTimeout(()=>r(J({ok:true,queued:false})),1500));}
+    if(s.includes('router.project-osrm')&&localStorage.__rgdelay==='1'&&osrmN++===0)return new Promise((res,rej)=>setTimeout(()=>f.apply(window,[u,o]).then(res,rej),8000));
+    return f.apply(this,arguments)}})()` });
+  await ev("localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('__rgdelay'); localStorage.__rg='hang'");
+  const t0 = Date.now(); await send('Page.navigate', { url: carUrl });
+  let hangMs = -1; while (Date.now() - t0 < 12000) { await sleep(250); if (await ev("document.querySelectorAll('.row').length>0 && /Position: browser/.test(document.getElementById('msg').textContent)")) { hangMs = Date.now() - t0; break; } }
+  const hangRefresh = await ev("(async()=>{await new Promise(r=>setTimeout(r,4500));document.getElementById('carrefresh').click();await new Promise(r=>setTimeout(r,200));return document.getElementById('carcard').innerText.includes('Refreshing')})()"); // carBusy cleared by the timeout
+  console.log(`regress /car hang: list+Position: browser after ${hangMs} ms | refresh works after timeout=${hangRefresh}`);
+  const rgHang = hangMs > 0 && hangMs <= 6000 && hangRefresh;
+  await ev("localStorage.__rg='low'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
+  await ev("(()=>{const b=document.querySelector('.row .send button');b.click();b.click();b.click()})()"); await sleep(2800);
+  const sends = await ev("window.__rgSends"), sendTxt = await ev("document.querySelector('.row .sendst').textContent");
+  console.log(`regress triple-click send: POSTs=${sends} status=${sendTxt}`);
+  const rgSend = sends === 1 && sendTxt === 'Sent to car';
+  await ev("localStorage.__rgdelay='1'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value=''; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit()"); await sleep(1500);
+  await ev("document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit()");
+  await sleep(18000);
+  const rmsg = await ev("document.getElementById('msg').textContent"), rmi = parseInt((rmsg.match(/(\d+) mi route/) || [])[1]);
+  console.log(`regress route race: msg=${JSON.stringify(rmsg)} (Tampa ~85 mi, Miami ~235)`);
+  const rgRoute = rmi > 40 && rmi < 130;
+  await ev("[...document.querySelectorAll('#list .row button')].filter(b=>b.textContent==='Add stop').slice(0,3).forEach(b=>b.click())"); await sleep(2500);
+  await ev("document.querySelector('main').scrollTop=0"); await sleep(500);
+  const bb = await ev(`(()=>{const r=id=>{const e=document.getElementById(id),b=e.getBoundingClientRect();return {vis:getComputedStyle(e).display!=='none'&&b.height>0,t:b.top,b:b.bottom,l:b.left,r:b.right}};return {plan:r('plan'),trip:r('trip')}})()`);
+  const ovl = bb.plan.t < bb.trip.b && bb.trip.t < bb.plan.b && bb.plan.l < bb.trip.r && bb.trip.l < bb.plan.r;
+  console.log('regress layout 1200x800:', JSON.stringify(bb), '| overlap:', ovl);
+  fs.writeFileSync('evidence/regress_car_trip.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  const rgLayout = bb.plan.vis && bb.trip.vis && !ovl;
+  await ev("document.getElementById('carset').open=true"); 
+  const setIn = async (k, v) => ev(`(()=>{const i=document.getElementById('${k}');i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change'))})()`);
+  await setIn('car_reserve', '0'); await sleep(300);
+  const r0 = await ev("localStorage.car_reserve + '|' + /0% reserve/.test(document.getElementById('plan').innerText)");
+  await setIn('car_batt', '150'); await sleep(300);
+  const hint = await ev("(document.getElementById('hint_car_batt')||{}).textContent + '|' + localStorage.getItem('car_batt')");
+  await setIn('car_whmi', '-50'); await sleep(300);
+  const hint2 = await ev("!!document.getElementById('hint_car_whmi') + '|' + localStorage.getItem('car_whmi')");
+  console.log(`regress settings: reserve0=${r0} batt150 hint=${hint} whmi-50 hint=${hint2}`);
+  const rgSet = r0 === 'true' || r0 === '0|true'; 
+  const nanOk = !(await ev("/NaN/.test(document.body.innerText)"));
+  const setOk = r0 === '0|true' && /enter 0–100/.test(hint) && /\|null$/.test(hint) && hint2 === 'true|null';
+  console.log('REGRESS flags: hang=' + rgHang, 'send=' + rgSend, 'route=' + rgRoute, 'layout=' + rgLayout, 'settings=' + setOk, 'noNaN=' + nanOk, '|', rgHang && rgSend && rgRoute && rgLayout && setOk && nanOk ? 'REGRESS OK' : 'REGRESS FAIL');
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__rg'); localStorage.removeItem('__rgdelay'); localStorage.removeItem('car_reserve'); localStorage.removeItem('car_open')");
 } finally { ws.close(); chrome.kill(); }
