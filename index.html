@@ -192,6 +192,12 @@ body.car button.tl-chip{font-size:16px!important;padding:6px 4px}body.car .tl-c2
 @media(min-width:900px){#pinbtn{order:-6}h1{order:-5}#carcard{order:-4}#plan{order:-3}#tripsum{order:-2}}
 @media(max-width:899px){#map{position:sticky;top:0;z-index:20;height:240px;margin:0 0 12px}#plan,#carcard,#tripsum{scroll-margin-top:256px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tl-ready{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:8px 12px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.06);font-size:14px}
+.tl-ready .rdot{width:10px;height:10px;border-radius:50%;background:#8e8e93;display:inline-block;margin-right:4px}.tl-ready .rdot.ok{background:#30d158}.tl-ready .rdot.warn{background:#ff9f0a}.tl-ready .rdot.bad{background:#ff453a}
+.tl-ready .rdl{background:none;border:0;padding:6px 2px;min-height:44px;color:#64d2ff;font:inherit;text-decoration:underline;cursor:pointer}
+.tl-restored{display:flex;align-items:center;gap:8px;margin:6px 0}.savedban{padding:8px 12px;margin:6px 0;border-radius:12px;background:rgba(255,159,10,.18);color:#ffd60a;font-size:14px}
+.tl-item:focus-visible{outline:2px solid #0a84ff;outline-offset:2px}
 </style></head><body class="wide2"><main>
 <button id="pinbtn">Enter car PIN</button>
 <h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
@@ -199,6 +205,7 @@ body.car button.tl-chip{font-size:16px!important;padding:6px 4px}body.car .tl-c2
 <div id="carcard"></div>
 <div id="tripsum"></div>
 <div id="plan"></div>
+<div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="seg" id="seg"><button id="segn" class="on">Nearby</button><button id="segr">Route</button></div>
 <div id="msg" aria-live="polite">Locating…</div>
 <form id="f"><input id="q" aria-label="ZIP or city, state" placeholder="ZIP or city, state" autocomplete="off" enterkeyhint="search"><button>Search</button></form>
