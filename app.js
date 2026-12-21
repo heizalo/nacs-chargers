@@ -819,14 +819,15 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
-    if (c.backup) { const bk = mk(body, 'button', 'tl-bk'); mk(bk, 'span', '', 'Backup · '); const bn = mk(bk, 'span', 'tl-bkn', displayName(c.backup.name, c.backup.net)); bn.title = c.backup.name; mk(bk, 'span', '', ` · ${c.backup.detour_mi >= 0.05 ? '+' + c.backup.detour_mi.toFixed(1) + ' mi' : 'on route'}`); bk.type = 'button'; bk.title = 'Switch this stop to the backup charger'; bk.disabled = !!planFrozen; bk.onclick = e => { e.stopPropagation(); doSwap(it, c.backup.id); }; }
+    if (c.backup) { const bk = mk(body, 'button', 'tl-bk', 'Backup'), open = planBk === it.key; bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
+      bk.onclick = e => { e.stopPropagation(); planBk = open ? null : it.key; focusKey = d.id; renderPlan(); }; }
     else if (!planFrozen) { const nb = mk(body, 'span', 'spill nobk'); nb.textContent = 'No backup'; nb.title = 'No other verified charger fits before and after this stop'; }
     const chip = mk(side, 'button', 'tl-chip' + (c.edited ? ' edited' : '')); chip.type = 'button'; chip.title = 'Change the charge level'; chip.setAttribute('aria-expanded', planEdit === c.id ? 'true' : 'false');
     mk(chip, 'span', 'tl-c1', `${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); const c2 = mk(chip, 'span', 'tl-c2', 'Recommended · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : c.cost && c.cost.cost != null ? '$' + c.cost.cost.toFixed(2) : '—').title = costText(c);
     chip.onclick = e => { e.stopPropagation(); planEdit = planEdit === c.id ? null : c.id; focusKey = d.id; renderPlan(); };
     if (planFrozen) chip.disabled = true;
     act = mk(side, 'div', 'tl-act'); if (hasPin()) act.append(tlSend(it, next));
-    const alt = mk(act, 'button', 'tl-alt', '⋯'); alt.type = 'button'; alt.title = 'More'; alt.setAttribute('aria-label', 'Alternatives and re-check for ' + c.name); alt.setAttribute('aria-expanded', planAlt === it.key ? 'true' : 'false');
+    const alt = mk(act, 'button', 'tl-alt'); alt.innerHTML = '<svg width="18" height="4" viewBox="0 0 18 4" aria-hidden="true"><circle cx="2" cy="2" r="2"/><circle cx="9" cy="2" r="2"/><circle cx="16" cy="2" r="2"/></svg>'; alt.type = 'button'; alt.title = 'More'; alt.setAttribute('aria-label', 'Alternatives and re-check for ' + c.name); alt.setAttribute('aria-expanded', planAlt === it.key ? 'true' : 'false');
     alt.onclick = e => { e.stopPropagation(); planAlt = planAlt === it.key ? null : it.key; focusKey = d.id; renderPlan(); };
     const ap = mk(d, 'div', 'tl-alts' + (planAlt === it.key ? ' open' : '')); // the ⋯ menu: alternatives + re-check; the re-check button always exists (hidden while shut)
     if (planAlt === it.key) { mk(ap, 'div', 'tl-alth', 'Alternatives'); // up to 3 other trusted chargers in range near this position; choosing one replaces the stop and re-plans everything after it
@@ -836,6 +837,9 @@ function tlItem(it, next, last) {
         o.onclick = e => { e.stopPropagation(); doSwap(it, a.id); }; });
     }
     ap.append(rcBtn(c.s));
+    if (c.backup && planBk === it.key && !planFrozen) { const bd = mk(d, 'div', 'tl-bkd'), k = c.backup; // one-line disclosure under the row
+      const t = mk(bd, 'span', 'tl-bkt'); mk(t, 'span', '', 'Backup · '); mk(t, 'span', 'tl-bkn', displayName(k.name, k.net)).title = k.name; mk(t, 'span', '', ` · ${k.detour_mi >= 0.05 ? '+' + k.detour_mi.toFixed(1) + ' mi' : 'on route'}${k.ports_available != null ? ' · ' + k.ports_available + ' free' : ''}`);
+      const u = mk(bd, 'button', 'tl-bku', 'Use this stop'); u.type = 'button'; u.onclick = e => { e.stopPropagation(); planBk = null; doSwap(it, k.id); }; }
     if (planEdit === c.id) { // small stepper: tap the chip to open, − / + in 5% steps, Auto restores the planner's choice
       const lo0 = Math.ceil(c.arrive), cx = legCtx(it.leg), lo = cx ? minDepart(cx.leg, cx.chargers, {...planOpts(), pin: pinFor(it.leg)}, c.id, lo0, Math.min(100, Math.max(lo0, Math.ceil(c.chargeTo)))) : lo0;
       const sp = mk(d, 'div', 'tl-step'), set = v => { departEd.set(c.id, Math.max(lo, Math.min(100, v))); focusKey = d.id; renderPlan(); };
@@ -854,6 +858,7 @@ function tlItem(it, next, last) {
   d.tabIndex = 0; d.onkeydown = e => { if (e.target === d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } };
   return d;
 }
+let planBk = null; // key of the stop whose Backup disclosure is open
 let focusKey = null; // element id of the row to focus after the next render (set by Send / Swap / Re-check)
 function renderPlan() {
   const a = document.activeElement, row = a && a.closest && a.closest('.tl-item'), keep = focusKey || (row && row.id); focusKey = null;
