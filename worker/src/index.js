@@ -49,6 +49,55 @@ async function send(env, text) {
   return res;
 }
 
+async function getTok(env) {
+  let t = JSON.parse((await env.TOKENS.get('tokens')) || 'null');
+  if (!t || !t.refresh_token) throw new Error('no tokens in KV');
+  if (!t.access_token || Date.now() > t.expires_at - 60000) t = await refresh(env, t);
+  return t;
+}
+// Authenticated Fleet API call for the car (VIN never leaves the Worker). Retries once on 401.
+async function vapi(env, path, method = 'GET') {
+  let t = await getTok(env);
+  const go = () => fetch(`${API}/api/1/vehicles/${env.TESLA_VIN}${path}`, {method, headers: {'Authorization': 'Bearer ' + t.access_token}});
+  let r = await go();
+  if (r.status === 401) { t = await refresh(env, t); r = await go(); }
+  const body = await r.json().catch(() => ({}));
+  return {status: r.status, body};
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const CAR_TTL = 120, WAKE_GAP = 600;
+
+async function car(env, wake) {
+  const cache = JSON.parse((await env.TOKENS.get('car_cache')) || 'null');
+  const now = Date.now();
+  if (cache && cache.data && now - cache.ts < CAR_TTL * 1000) return {...cache.data, ok: true, stale: false, cached: true, cache_age_s: Math.round((now - cache.ts) / 1000)};
+  const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state');
+  let state = 'unknown', res = null;
+  const st = await vapi(env, '');
+  if (st.status === 200 && st.body.response) state = st.body.response.state || 'unknown';
+  if (state === 'asleep' && wake) {
+    const lw = Number(await env.TOKENS.get('last_wake')) || 0;
+    if (now - lw > WAKE_GAP * 1000) {
+      await env.TOKENS.put('last_wake', String(now));
+      await vapi(env, '/wake_up', 'POST');
+      for (let i = 0; i < 6 && !(res && res.status === 200); i++) { await sleep(5000); res = await read(); }
+    }
+  }
+  if (!res && state !== 'asleep' && state !== 'offline') res = await read();
+  if (res && res.status === 200 && res.body.response) {
+    const c = res.body.response.charge_state || {}, d = res.body.response.drive_state || {};
+    const data = {state: 'online', battery_level: c.battery_level, battery_range: c.battery_range, est_battery_range: c.est_battery_range,
+      charging_state: c.charging_state, charge_limit_soc: c.charge_limit_soc, charger_power: c.charger_power, time_to_full_charge: c.time_to_full_charge,
+      lat: d.latitude, lon: d.longitude, speed: d.speed, ts: now};
+    await env.TOKENS.put('car_cache', JSON.stringify({data, ts: now}));
+    return {ok: true, ...data, stale: false};
+  }
+  const out = {ok: true, state, stale: true, ts: now, cache_age_s: cache ? Math.round((now - cache.ts) / 1000) : null};
+  if (cache && cache.data) Object.assign(out, cache.data, {state, stale: true, ts: cache.ts});
+  if (res && res.status !== 408 && res.status !== 200) out.upstream_status = res.status;
+  return out;
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
@@ -66,6 +115,11 @@ export default {
         if (r.status === 200 && resp && resp.result) return json({ok: true, queued: !!resp.queued}, 200, origin);
         return json({ok: false, status: r.status, error: r.body}, 502, origin);
       } catch (e) { return json({ok: false, status: 500, error: String(e.message || e)}, 500, origin); }
+    }
+    if (url.pathname === '/car' && req.method === 'GET') {
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try { return json(await car(env, url.searchParams.get('wake') === '1'), 200, origin); }
+      catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     return json({ok: false, error: 'not found'}, 404, origin);
   },

@@ -51,6 +51,16 @@ button.add{background:var(--fill);color:var(--acc)}
 #trip div:not(.name):not(.bar){font-size:15px;margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #trip a,#fallback a{display:block;color:var(--acc);text-decoration:none;font-size:17px;min-height:44px;line-height:44px}
 #fallback .addr{white-space:normal}
+#carcard,#plan{display:none;background:var(--card);border-radius:16px;padding:14px 20px 16px;margin:0 0 12px;box-shadow:var(--shadow)}
+#plan{margin:12px 0}
+.ctop{display:flex;justify-content:space-between;align-items:baseline}.cpct{font-size:34px;font-weight:600;letter-spacing:-.03em}
+.cbar{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:4px 0 8px}.cfill{height:100%;background:var(--ok);border-radius:4px}.cfill.low{background:#ff3b30}
+.cst{color:var(--fg)}
+#carcard details{margin-top:8px;font-size:15px}#carcard summary{min-height:44px;line-height:44px;color:var(--acc);cursor:pointer}
+#carcard label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;color:var(--sec)}
+#carcard input[type=number]{flex:0 0 120px;min-height:40px;text-align:right}
+.pstop{padding:10px 0;border-top:1px solid var(--line)}.pname{font-size:17px;font-weight:600}.pstop.good{color:var(--ok);font-weight:600}.pstop.bad{color:var(--err)}
+#plan .bar,#carcard .bar{margin-top:10px}#plan .send{display:flex;margin-top:10px;order:0}
 footer{margin:24px 4px 0;font-size:13px;color:var(--sec)}footer a{color:var(--acc);text-decoration:none;display:inline-block;min-height:44px;line-height:44px}
 @media(prefers-color-scheme:dark){.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)}}
 .pin{width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:#0071e3;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
@@ -65,12 +75,17 @@ h1{font-size:22px;margin:0 0 10px}h1 span{font-size:14px;margin-top:2px}
 #map{position:fixed;top:0;right:0;left:440px;height:100vh;margin:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line)}
 .row{padding:12px 16px 14px;margin:8px 0}.name{font-size:18px;margin:1px 0 2px}.badges{margin-top:6px}.addr{margin-top:6px}.bar{margin-top:10px;flex-wrap:nowrap}.send{order:0;flex:1 1 auto}button.car{min-height:44px;font-size:15px}.bar button{padding:0 14px}
 h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8px 16px 10px;margin:6px 0}.row>*{flex:1 1 100%}.row>.net{order:1;flex:1 1 auto}.row>.dist{order:2;flex:0 1 auto}.row>.name{order:3}.row>.badges{order:4}.row>.addr{order:5}.row>.meta{order:6}.row>.bar{order:7}.meta{margin-top:2px}.badges{margin-top:4px}.addr{margin-top:4px}.bar{margin-top:6px}.seg button{min-height:44px}form{margin-bottom:4px}#ccsl{min-height:32px}#msg{margin:2px 4px 6px}
-#list{order:1}#fallback{order:2}
+#carcard{order:-1;padding:6px 14px;margin-bottom:8px;display:flex!important;flex-wrap:wrap;align-items:center;gap:0 10px}#carcard[style*="none"]{display:none!important}
+#carcard .ctop{order:1;flex:0 0 auto}#carcard .ctop .net{display:none}#carcard .cbar{order:2;flex:1 1 60px;margin:0}#carcard>.bar{order:3;flex:0 0 auto;margin:0}#carcard>.bar button{min-height:40px;padding:0 14px}
+#carcard>.meta{order:4;flex:0 1 auto;margin:0}#carcard details{order:5;margin:0 0 0 auto;flex:0 0 auto}#carcard details[open]{flex:1 1 100%}#carcard summary{min-height:32px;line-height:32px;font-size:13px}
+.cpct{font-size:24px}#plan{order:-1;margin:0 0 8px;padding:10px 16px 12px}#list{order:1}#fallback{order:2}
 #trip{order:3;position:sticky;bottom:12px;max-height:45vh;overflow-y:auto;z-index:5;box-shadow:0 -2px 16px rgba(0,0,0,.18)}
 footer{order:4;margin-top:auto;padding-bottom:12px}
 }
 </style></head><body class="wide2"><main>
 <h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
+<div id="carcard"></div>
+<div id="plan"></div>
 <div class="seg" id="seg"><button id="segn" class="on">Nearby</button><button id="segr">Route</button></div>
 <div id="map"></div>
 <div id="msg">Locating…</div>

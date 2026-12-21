@@ -42,7 +42,7 @@ try {
   await ev("document.getElementById('ccs').click()"); await sleep(6000);
   console.log('toggle off again rows:', await ev("document.querySelectorAll('.row').length"), '| badges:', await ev("document.querySelectorAll('.badge').length"), '| stored:', await ev("localStorage.getItem('show_ccs')"));
   // Wide (car) layout: two panes side by side, map tall, tiles render, >=3 cards visible; PIN + CCS on; screenshots.
-  await ev("localStorage.tesla_pin='000000'; localStorage.show_ccs='1'");
+  await ev("localStorage.show_ccs='1'");
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url }); await sleep(9000);
   await ev("window.scrollTo(0,0)");
@@ -50,6 +50,9 @@ try {
     const vis=[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length;
     return {mapLeft:m.left,listRight:l.right,mapH:m.height,mapW:m.width,tiles:document.querySelectorAll('.leaflet-tile').length,vis,rows:document.querySelectorAll('.row').length}})()`);
   console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft >= wide.listRight && wide.mapH >= 600 && wide.tiles > 0 && wide.vis >= 3 ? 'WIDE OK' : 'WIDE FAIL');
+  await ev("localStorage.tesla_pin='000000'"); await send('Page.navigate', { url }); await sleep(8000); await ev("window.scrollTo(0,0)");
+  const wc = await ev(`(()=>{const c=document.getElementById('carcard').getBoundingClientRect();return {cardH:Math.round(c.height),vis:[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length}})()`);
+  console.log('wide + car card (PIN set):', JSON.stringify(wc), '|', wc.cardH > 0 && wc.cardH <= 110 && wc.vis >= 2 ? 'WIDE CARD OK' : 'WIDE CARD FAIL');
   fs0.writeFileSync('evidence/redesign_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('show_ccs')");
   await send('Emulation.clearDeviceMetricsOverride');
@@ -74,4 +77,37 @@ try {
   await shot('evidence/app_car.png', 1200, 900, false);
   await shot('evidence/app_phone.png', 390, 844, true); fs.writeFileSync('evidence/redesign_phone.png', fs.readFileSync('evidence/app_phone.png'));
   console.log('phone overflow-x:', await ev("document.documentElement.scrollWidth > innerWidth"), '| min button height:', await ev("Math.min(...[...document.querySelectorAll('.row button')].filter(b=>b.offsetHeight).map(b=>b.getBoundingClientRect().height))"));
+
+  // ---- Car card + charging plan (pin set, /car mocked as offline, manual battery) ----
+  await send('Page.enable'); await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.fetch=function(u,o){const s=String(u);
+    if(s.includes('tesla-send')&&s.includes('/car'))return Promise.resolve(new Response(JSON.stringify({ok:true,state:'offline',stale:true,ts:Date.now()-7*60000,battery_level:41,est_battery_range:120}),{status:200,headers:{'Content-Type':'application/json'}}));
+    if(s.includes('tesla-send')&&s.includes('/send')){window.__sent=(window.__sent||[]).concat(JSON.parse(o.body).text);return Promise.resolve(new Response(JSON.stringify({ok:true,queued:true}),{status:200}));}
+    return f.apply(this,arguments)}})()` });
+  const planShot = async (f, w, h, mobile) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await sleep(1500); await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.scrollingElement.scrollTop=0; document.querySelector('main').scrollTop=0"); await sleep(1200);
+    fs.writeFileSync(f, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.car_open='1'"); await send('Page.navigate', { url }); await sleep(7000);
+  console.log('car card:', JSON.stringify(await ev("document.getElementById('carcard').innerText")));
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit()");
+  await sleep(16000);
+  const p30 = await ev("document.getElementById('plan').innerText"), n30 = await ev("document.querySelectorAll('#plan .pstop .pname').length");
+  console.log('plan @30%:', JSON.stringify(p30));
+  const lastKnown = await ev("document.getElementById('carcard').innerText.includes('last known')");
+  console.log(`PLAN E2E 30%: stops=${n30} offline-last-known=${lastKnown} |`, n30 >= 1 && /Charging plan/.test(p30) && /estimates/.test(p30) && lastKnown ? 'PLAN30 OK' : 'PLAN30 FAIL');
+  await ev("document.getElementById('carset').open=false");
+  await planShot('evidence/plan_car.png', 1200, 800, false);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send('Page.navigate', { url }); await sleep(6000);  // fresh load at phone size (resizing the live page leaves Leaflet at the wide size)
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+  await planShot('evidence/plan_phone.png', 390, 844, true);
+  await ev("document.getElementById('plansend').click()"); await sleep(1500);
+  console.log('sent texts:', JSON.stringify(await ev("window.__sent")), '| button now:', await ev("document.getElementById('plansend').textContent"));
+  await ev("[...document.querySelectorAll('#plan button')].find(b=>b.textContent==='Add stop').click()"); await sleep(1500);
+  console.log('trip after plan Add stop:', JSON.stringify(await ev("document.getElementById('trip').innerText.slice(0,60)")));
+  await ev("const i=document.getElementById('car_batt'); i.value='90'; i.dispatchEvent(new Event('change'))"); await sleep(1500);
+  const p90 = await ev("document.getElementById('plan').innerText");
+  console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed — arrive ~\d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open')");
 } finally { ws.close(); chrome.kill(); }

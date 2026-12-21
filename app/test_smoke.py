@@ -62,3 +62,8 @@ on, off = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stder
 assert sorted(on) == ['EA', 'IONNA'] and sorted(off) == ['EA', 'IONNA', 'X'], (on, off)
 print(f"ccs fixture: {c['off']} NACS-only -> {c['on']} with CCS ({c['ccsOnly']} CCS-only, {c['bad']} no-NACS/CCS dropped), 0 Tesla; synthetic ok")
 print('CCS OK')
+
+# Charging-plan math (pure functions in app.js): no charging / one stop / two stops / infeasible.
+out = subprocess.check_output(['node', 'app/plan_test.mjs'], cwd=root, stderr=subprocess.DEVNULL).decode()
+assert 'PLAN OK' in out, out
+print('PLAN OK')

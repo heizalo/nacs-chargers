@@ -13,3 +13,4 @@
 - Worker (2026-12-20): 'Also show CCS chargers' toggle shipped (default off, show_ccs in localStorage, Tesla network always dropped). Smoke + e2e green (30 -> 38 rows nearby, 0 Tesla). See STATUS.md.
 - Worker (2026-12-20): Apple-style redesign shipped (see STATUS.md). Carto tiles are key-gated now -> OSM kept behind USE_CARTO flag. NACS red / CCS grey markers+badges added. Sol to eyeball on phone/car. — Worker
 - 2026-12-20 Worker: two-pane layout (list left 440px, map right full height) for >=900px shipped; phone unchanged; e2e WIDE OK. Sol to eyeball in car. — Worker
+- 2026-12-20 Worker: Worker GET /car + page Car card + route Charging plan ('Send next stop to car') shipped; KV tokens re-seeded, tokens.json stale again (Worker owns chain). Sol to eyeball on phone/car; PLAN numbers are estimates. See STATUS.md. — Worker
