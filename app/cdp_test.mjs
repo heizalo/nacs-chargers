@@ -173,7 +173,7 @@ try {
   await ev("localStorage.__carmock='low'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
   const cp = await ev("document.getElementById('plan').innerText"); console.log('CAR plan:', JSON.stringify(cp.slice(0, 160)));
-  const planOk = /Trip plan/.test(cp) && /\(car\)/.test(cp);
+  const planOk = /Trip plan/.test(cp) && /%\s*Car/.test(cp);
   await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(1200);
   fs.writeFileSync('evidence/car_mode_plan.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   console.log(`CAR flags: online=${onOk} offline=${offOk} plainNotCar=${!plain} plan=${planOk} |`, onOk && offOk && !plain && planOk ? 'CAR OK' : 'CAR FAIL');
@@ -282,7 +282,7 @@ try {
   await sleep(17000);
   const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
-  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /Recommended · /.test(pc) && /\$\d+\.\d\d|Cost unknown/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /Recommended · /.test(pc) && /\$\d+\.\d\d|Recommended · —/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
   console.log('plan cost flags:', JSON.stringify(costFlags));
   await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
   let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
@@ -510,9 +510,9 @@ try {
   console.log(terrOk ? 'TERRAIN OK' : 'TERRAIN FAIL');
   { // BACKUP: every stop shows 'Backup: … (+x.x mi)' or an amber 'No backup'; the readiness line counts missing ones; tapping a backup swaps it in
     await goMiami(1.0); await ev("window.confirm=()=>true");
-    const bk = await ev(`[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>{const b=r.querySelector('.tl-bk');return b?b.innerText:r.querySelector('.nobk')?'NOBK':'MISSING'})`);
+    const bk = await ev(`[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>{const b=r.querySelector('.tl-bk');return b?b.textContent:r.querySelector('.nobk')?'NOBK':'MISSING'})`);
     const ready = await ev("document.getElementById('ready').innerText"), nNo = bk.filter(x => x === 'NOBK').length;
-    const lineOk = bk.length >= 2 && bk.every(x => x !== 'MISSING' && (x === 'NOBK' || /^Backup: .+ \((\+\d+\.\d mi|on route)\)$/.test(x))) && (nNo ? /Stop \d+ has no backup/.test(ready) : /^Ready/.test(ready) && !/no backup/.test(ready));
+    const lineOk = bk.length >= 2 && bk.every(x => x !== 'MISSING' && (x === 'NOBK' || /^Backup · .+ · (\+\d+\.\d mi|on route)$/.test(x))) && (nNo ? /Stop \d+ has no backup/.test(ready) : /^Ready/.test(ready) && !/no backup/.test(ready));
     let swapOk = true; const i0 = bk.findIndex(x => x !== 'NOBK' && x !== 'MISSING');
     if (i0 >= 0) { const bid = await ev(`planNow[${i0}].backup.id`); await ev(`document.querySelectorAll('#plan .tl-row.pstop')[${i0}].querySelector('.tl-bk').click()`); await sleep(1500); swapOk = (await ev(`planNow[${i0}].id`)) === bid; }
     console.log('BACKUP:', JSON.stringify(bk), '|', JSON.stringify(ready), '| swap', swapOk);

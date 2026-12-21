@@ -74,7 +74,7 @@ function orderAlong(list, line, maxOff = 3.5, ccs) {
 // and ' - ' -> ' · ' when it separates brand from place (short first part or the network name), else ', '. Raw name stays in title attrs and sent text.
 function displayName(raw, network) {
   let n = String(raw || '').replace(/\s+/g, ' ').trim();
-  n = n.replace(/^[A-Z][\w.'’ ]{1,24},\s*[A-Z]{2}\s+(?=\S)/, '').replace(/\s*@\s*/g, ' at ').replace(/\s+(#\d+|\d{4,})$/, '').trim();
+  n = n.replace(/^[A-Z][\w.'’ ]{1,24},\s*[A-Z]{2}\s+(?=\S)/, '').replace(/\s*\([^()]*,\s*[A-Z]{2}\)$/, '').replace(/\s*@\s*/g, ' at ').replace(/\s+(#\d+|\d{4,})$/, '').trim();
   const parts = n.split(/\s+[-–—]\s+/).filter(Boolean), net = String(network || '').toLowerCase();
   if (parts.length > 1) n = parts.reduce((a, p, i) => a + (i === 0 ? '' : (parts[0].split(' ').length <= 4 || (net && parts[0].toLowerCase().startsWith(net)) ? ' · ' : ', ')) + p);
   return n || String(raw || '').trim();
@@ -819,10 +819,10 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
-    if (c.backup) { const bk = mk(body, 'button', 'tl-bk', `Backup: ${displayName(c.backup.name, c.backup.net)} (${c.backup.detour_mi >= 0.05 ? '+' + c.backup.detour_mi.toFixed(1) + ' mi' : 'on route'})`); bk.type = 'button'; bk.title = 'Switch this stop to the backup charger'; bk.disabled = !!planFrozen; bk.onclick = e => { e.stopPropagation(); doSwap(it, c.backup.id); }; }
+    if (c.backup) { const bk = mk(body, 'button', 'tl-bk'); mk(bk, 'span', '', 'Backup · '); const bn = mk(bk, 'span', 'tl-bkn', displayName(c.backup.name, c.backup.net)); bn.title = c.backup.name; mk(bk, 'span', '', ` · ${c.backup.detour_mi >= 0.05 ? '+' + c.backup.detour_mi.toFixed(1) + ' mi' : 'on route'}`); bk.type = 'button'; bk.title = 'Switch this stop to the backup charger'; bk.disabled = !!planFrozen; bk.onclick = e => { e.stopPropagation(); doSwap(it, c.backup.id); }; }
     else if (!planFrozen) { const nb = mk(body, 'span', 'spill nobk'); nb.textContent = 'No backup'; nb.title = 'No other verified charger fits before and after this stop'; }
     const chip = mk(side, 'button', 'tl-chip' + (c.edited ? ' edited' : '')); chip.type = 'button'; chip.title = 'Change the charge level'; chip.setAttribute('aria-expanded', planEdit === c.id ? 'true' : 'false');
-    mk(chip, 'span', 'tl-c1', `${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); const c2 = mk(chip, 'span', 'tl-c2', 'Recommended · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : c.cost && c.cost.cost != null ? '$' + c.cost.cost.toFixed(2) : 'Cost unknown').title = costText(c);
+    mk(chip, 'span', 'tl-c1', `${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); const c2 = mk(chip, 'span', 'tl-c2', 'Recommended · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : c.cost && c.cost.cost != null ? '$' + c.cost.cost.toFixed(2) : '—').title = costText(c);
     chip.onclick = e => { e.stopPropagation(); planEdit = planEdit === c.id ? null : c.id; focusKey = d.id; renderPlan(); };
     if (planFrozen) chip.disabled = true;
     act = mk(side, 'div', 'tl-act'); if (hasPin()) act.append(tlSend(it, next));
@@ -948,11 +948,11 @@ function renderPlan0() {
   const sig = planNow.map(c => c.id).join(',') + (planFrozen ? '|f' : ''); // pre-trip check once per distinct plan
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
   readyLine(p, items);
-  if (totTxt) el('tl-totals', totTxt).id = 'plantotals';
+  if (totTxt) { const tt = el('tl-totals', totTxt); tt.id = 'plantotals'; if (/\$\d+\+/.test(totTxt)) tt.title = 'Some stops have no price yet; the total excludes them'; }
   { const tt = planFrozen ? '' : terrainLine(); if (tt) el('tl-terrain', tt).id = 'terrainline'; }
   const tl = el('tl', ''), start = document.createElement('div');
   start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
-  el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); el('tl-sub', startSub, sb); start.append(sd, sb, document.createElement('div')); tl.append(start);
+  el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); { const m = /^(.*?) \((\w+)\)$/.exec(startSub), sub = el('tl-sub', m ? m[1] : startSub, sb); if (m) { const pl = mk0(sub, 'span', 'spill src', m[2][0].toUpperCase() + m[2].slice(1)); pl.title = 'Battery level source'; } } start.append(sd, sb, document.createElement('div')); tl.append(start);
   const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach(x => { x.sent = isSent(x.key); });
   const nextIt = sendable.find(x => !x.sent), lastIt = sendable[sendable.length - 1];
   items.forEach(it => {
