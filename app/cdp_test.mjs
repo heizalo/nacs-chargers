@@ -510,11 +510,19 @@ try {
   console.log(terrOk ? 'TERRAIN OK' : 'TERRAIN FAIL');
   { // BACKUP: every stop shows 'Backup: … (+x.x mi)' or an amber 'No backup'; the readiness line counts missing ones; tapping a backup swaps it in
     await goMiami(1.0); await ev("window.confirm=()=>true");
-    const bk = await ev(`[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>{const b=r.querySelector('.tl-bk');return b?b.textContent:r.querySelector('.nobk')?'NOBK':'MISSING'})`);
+    const R = i => `document.querySelectorAll('#plan .tl-row.pstop')[${i}]`;
+    const n0 = await ev(`document.querySelectorAll('#plan .tl-row.pstop').length`), hidden = await ev(`!document.querySelector('#plan .tl-bkd')`), bk = [];
+    for (let i = 0; i < n0; i++) { // expand, read the disclosure, collapse again (re-render replaces the row, so re-query each time)
+      if (!(await ev(`!!${R(i)}.querySelector('.tl-bk')`))) { bk.push((await ev(`!!${R(i)}.querySelector('.nobk')`)) ? 'NOBK' : 'MISSING'); continue; }
+      await ev(`${R(i)}.querySelector('.tl-bk').click()`); await sleep(300);
+      const t = await ev(`(${R(i)}.querySelector('.tl-bkd')||{}).textContent||'CLOSED'`), ex = await ev(`${R(i)}.querySelector('.tl-bk').getAttribute('aria-expanded')`);
+      await ev(`${R(i)}.querySelector('.tl-bk').click()`); await sleep(300);
+      bk.push(ex === 'true' && !(await ev(`!!${R(i)}.querySelector('.tl-bkd')`)) ? t : 'BADTOGGLE');
+    }
     const ready = await ev("document.getElementById('ready').innerText"), nNo = bk.filter(x => x === 'NOBK').length;
-    const lineOk = bk.length >= 2 && bk.every(x => x !== 'MISSING' && (x === 'NOBK' || /^Backup · .+ · (\+\d+\.\d mi|on route)$/.test(x))) && (nNo ? /Stop \d+ has no backup/.test(ready) : /^Ready/.test(ready) && !/no backup/.test(ready));
+    const lineOk = hidden && bk.length >= 2 && bk.every(x => x !== 'MISSING' && x !== 'BADTOGGLE' && (x === 'NOBK' || /^Backup · .+ · (\+\d+\.\d mi|on route)( · \d+ free)?Use this stop$/.test(x))) && (nNo ? /Stop \d+ has no backup/.test(ready) : /^Ready/.test(ready) && !/no backup/.test(ready));
     let swapOk = true; const i0 = bk.findIndex(x => x !== 'NOBK' && x !== 'MISSING');
-    if (i0 >= 0) { const bid = await ev(`planNow[${i0}].backup.id`); await ev(`document.querySelectorAll('#plan .tl-row.pstop')[${i0}].querySelector('.tl-bk').click()`); await sleep(1500); swapOk = (await ev(`planNow[${i0}].id`)) === bid; }
+    if (i0 >= 0) { const bid = await ev(`planNow[${i0}].backup.id`); await ev(`${R(i0)}.querySelector('.tl-bk').click()`); await sleep(300); await ev(`${R(i0)}.querySelector('.tl-bku').click()`); await sleep(1500); swapOk = (await ev(`planNow[${i0}].id`)) === bid; }
     console.log('BACKUP:', JSON.stringify(bk), '|', JSON.stringify(ready), '| swap', swapOk);
     console.log(lineOk && swapOk ? 'BACKUP E2E OK' : 'BACKUP E2E FAIL');
   }

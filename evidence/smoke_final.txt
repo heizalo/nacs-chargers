@@ -1,0 +1,22 @@
+live: 50 returned, 30 non-Tesla; nearest Non-Networked 0.5 mi
+fixture: 42 -> 42 after filter, no Tesla networks
+OK
+unfiltered fixture: 78 -> 42
+(node:1233) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+route fixture: 30 raw -> 8 non-Tesla, ordered by mile 2.74..72.62 of 84, max off 2.87 mi, WKT pts 87, waypoint URL ok
+ROUTE OK
+ccs fixture: 42 NACS-only -> 42 with CCS (0 CCS-only, 0 no-NACS/CCS dropped), 0 Tesla; synthetic ok
+CCS OK
+PLAN OK
+COST OK
+PLAN2 OK
+PLAN3 OK
+PLAN4 OK
+BACKUP OK
+ADAPT OK
+(node:1251) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+NAME OK
+LEARN OK
+exit 0
