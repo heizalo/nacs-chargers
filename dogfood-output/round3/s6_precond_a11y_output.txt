@@ -1,0 +1,32 @@
+[plan] avg mph 51.92589933493282
+[pc] car placed 8 mi south of planNow[2] Henderson, NC
+[pc] carData {"lat":36.21854177101449,"lon":-78.43552} | banner Stop 3 is about 12 min away. Send it to the car now. Send to car Dismiss | role=status | pos first=true
+[pc] rows 1-2 unsent, stop 3 is NOT the "next" row; highlight is on 0:404766
+[pc] Send to car: POSTs + 0 undefined | banner after null | rows ["1:-","2:-","3:-","4:-",":-"] | next 0:404766
+[pc] banner after re-render null
+[pc2] car placed 3 mi south of planNow[0] Target Greenville #T1182
+[pc2] car 3mi from stop 1 (but car GPS far from stops 2-4): banner Stop 1 is about 4 min away. Send it to the car now. Send to car Dismiss | role=status | pos first=true
+[pc2] after send: sent ["1:-","2:-","3:-","4:-",":-"]
+[pc3] car placed 8 mi south of planNow[1] Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr
+[pc3] after reload, stop2 near: banner Stop 2 is about 12 min away. Send it to the car now. Send to car Dismiss | role=status | pos first=true
+[pc3] re-render after send: banner null POSTs total this phase 0
+[pc4] car placed 8 mi south of planNow[3] TA Lewistown Road, Ashland, VA
+[pc4] slow send: banner removed immediately? null | row4 button false | POSTs 0
+[pc4] after slow completes: rows ["1:-","2:-","3:-","4:-",":-"]
+[pc4] precond role=status (not alert); focus INPUT
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 27,
+ "net_tesla_seen": 27,
+ "tesla_by_path": {
+  "OPTIONS /prices": 4,
+  "POST /prices": 7,
+  "OPTIONS /car": 5,
+  "GET /car": 11
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","GET /car","OPTIONS /car","GET /car","GET /car","GET /car","OPTIONS /prices","POST /prices","POST /prices","OPTIONS /car","GET /car","GET /car","GET /car","OPTIONS /prices","POST /prices","POST /prices","OPTIONS /car","GET /car","GET /car"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"}]
+live third-party fetches: 0 page loads: 2

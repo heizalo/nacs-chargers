@@ -1,0 +1,31 @@
+[setup] tripsum Trip summary | 1. Atlanta → Augusta | 148 mi · 2h 46m drive · 0 stops · arrive ~5:37 am | Overnight in Augusta (charge to 80%) | 2. Augusta → Orlando | 394 mi · 7h 33m drive · 0 stops · arrive ~1:09 pm · no feasible plan | Total: 543 mi · 10h 19m drive · 0 charge stops · 0 kWh · ~$0 | Some leg has no feasible plan — see the Trip plan card. | Overnight charge to | % | Next: Augusta, GA | Send destination to car
+[setup] rows leg1 ["0:dest:Leg 1 destination · "]
+[setup] leg buttons <div class="tleg" id="leg1"><div class="pname">2. Augusta → Orlando</div><div class="dist">394 mi · 7h 33m drive · 0 sto [ 'tripsend:Send destination to car' ]
+[setup] leg1 send 1 POSTs + 1 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] leg1 send 2 POSTs + 0 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] leg1 send 3 POSTs + 0 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] LEG 2 rows ["0:dest:Leg 1 destination · :S"] | plansend undefined | tripsend Send destination to car
+[setup] leg2 send 1 POSTs + 0 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] leg2 send 2 POSTs + 0 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] leg2 send 3 POSTs + 0 {"text":"Augusta, GA"} | plansend key undefined | tripsend Send destination to car | tripSent 1
+[setup] payloads ["Augusta, GA"]
+[setup] final rows leg2 ["0:dest:S"]
+[setup] back to leg1 rows ["0:dest:S"] plansend undefined
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 10,
+ "net_tesla_seen": 10,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 4,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 1,
+  "POST /send": 1
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","POST /prices","OPTIONS /send","POST /send"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2

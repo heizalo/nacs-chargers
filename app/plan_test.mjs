@@ -1,7 +1,7 @@
 // Pure charging-plan math checks. node app/plan_test.mjs  (prints PLAN OK)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
+const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
 const near = (a, b, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} !~ ${b}`);
 const o = { whPerMi: 300, kwh: 75, reserve: 10 };            // 300 Wh/mi * 100 mi = 30 kWh = 40% of 75
 near(socAfter(100, 90, 300, 75), 50);
@@ -141,3 +141,55 @@ console.log('PLAN2 OK');
   const alt = base.stops[0].alts[0], sw = pickStops(L, cs, { ...S, pin: { 0: alt.id } }); assert.equal(sw.stops[0].id, alt.id);
   const un = pickStops(L, [T(100), T(130, { tag: 'u', trusted: false })], { ...S, pin: { 0: 'c130u' } }); assert.equal(un.stops[0].unverified, true); }
 console.log('PLAN3 OK');
+
+// ---- PLAN4: terrain hop -> segment mapping + factor-aware planning ----
+{ const hops = [{ dist_mi: 50, factor: 1.0 }, { dist_mi: 50, factor: 1.4 }], F = hopFactor(hops, 100);
+  near(F(0, 50), 1.0, 1e-9); near(F(50, 100), 1.4, 1e-9); near(F(25, 75), 1.2, 1e-9); near(F(0, 100), 1.2, 1e-9);        // distance-weighted mean over the covered hops
+  near(hopFactor(hops, 200)(0, 100), 1.0, 1e-9); near(hopFactor(hops, 200)(100, 200), 1.4, 1e-9);                          // hop miles are scaled to the routed miles
+  near(F(30, 30), 1.0, 1e-9); near(F(70, 70), 1.4, 1e-9); near(hopFactor([], 100)(0, 50), 1, 1e-9); near(hopFactor([{ dist_mi: 10, factor: NaN }], 10)(0, 10), 1, 1e-9);
+  const L0 = { miles: 200, soc: 80 }, cs = [T(60), T(100), T(140), T(180)], base = pickStops(L0, cs, S), hard = pickStops({ ...L0, factor: hopFactor([{ dist_mi: 200, factor: 1.3 }], 200) }, cs, S);
+  assert.ok(base.feasible && hard.feasible && hard.stops.length >= base.stops.length);
+  assert.ok(hard.stops[0].mile < base.stops[0].mile, JSON.stringify([base.stops[0].mile, hard.stops[0].mile]));            // 30% worse consumption = shorter first hop
+  const nF = pickStops({ ...L0, factor: hopFactor([{ dist_mi: 200, factor: 1 }], 200) }, cs, S); assert.deepEqual(nF.stops.map(c => c.id), base.stops.map(c => c.id));
+  // arrive uses the hop factor of the segment it drives: stop at 100 after a 1.0 hop vs a 1.4 hop
+  const sh = pickStops({ miles: 150, soc: 90, factor: hopFactor([{ dist_mi: 75, factor: 1 }, { dist_mi: 75, factor: 1.4 }], 150) }, [T(70)], { ...S, floor: 40 });
+  near(sh.stops[0].arrive, 90 - 70 * 0.4 * 1, 1e-6);
+  const sm = terrainSummary([{ dist_mi: 50, climb_ft: 1500, descent_ft: 0, temp_f: 48, wind_head_mph: 12, precip: false, factor: 1.18 }, { dist_mi: 50, climb_ft: 0, descent_ft: 0, temp_f: 48, wind_head_mph: 12, precip: false, factor: 1.13 }]);
+  assert.ok(/^Terrain and weather: \+(1\d)% \(.*\)$/.test(sm.text) && sm.terms.length === 2 && sm.terms.join() === 'headwind,climbs', sm.text);
+  const fl = terrainSummary([{ dist_mi: 60, climb_ft: 0, descent_ft: 0, temp_f: 48, wind_head_mph: 8, precip: false, factor: 1.06 }]); assert.equal(fl.text, 'Terrain and weather: +6% (headwind, 48°F)'); assert.equal(terrainSummary([]), null); }
+console.log('PLAN4 OK');
+
+// ---- BACKUP: best alternative trusted charger reachable from the previous stop's leave % and from which the next stop is reachable ----
+{ const L1 = { miles: 300, soc: 80 }, cs = [T(60), T(100, { tag: 'a' }), T(133, { tag: 'b' }), T(140), T(200, { tag: 'a' }), T(220, { tag: 'c' }), T(280)], r = pickStops(L1, cs, S);
+  assert.ok(r.feasible && r.stops.length === 2 && r.stops.every(s => 'backup' in s), JSON.stringify(r.stops.map(s => [s.id, s.backup])));
+  r.stops.forEach((s, i) => { assert.ok(s.backup && s.backup.id !== s.id && !r.stops.some(x => x.id === s.backup.id), JSON.stringify(s.backup)); assert.ok(typeof s.backup.name === 'string' && typeof s.backup.detour_mi === 'number' && 'ports_available' in s.backup); });
+  // reachability: backup of stop 1 must be reachable from the start and let the car reach stop 2; backup of stop 2 must be after stop 1's leave and reach the destination
+  const bk0 = cs.find(c => c.id === r.stops[0].backup.id), bk1 = cs.find(c => c.id === r.stops[1].backup.id);
+  assert.ok(bk0.mile <= 150 && bk0.mile < r.stops[1].mile && bk1.mile > r.stops[0].mile && 80 - (300 - bk1.mile) * 0.4 >= 20 - 1e-9, JSON.stringify([bk0.mile, bk1.mile]));
+  // untrusted never a backup; a lone trusted charger has none
+  const r2 = pickStops({ miles: 200, soc: 80 }, [T(130), T(100, { tag: 'u', trusted: false })], S); assert.equal(r2.stops[0].backup, null);
+  const r3 = pickStops({ miles: 200, soc: 80 }, [T(130), T(110, { tag: 'ok' })], S); assert.equal(r3.stops[0].id, 'c130'); assert.equal(r3.stops[0].backup.id, 'c110ok');
+  // a backup too early to reach the next stop is rejected: next stop 200 from 130 is fine, but stop 2 at 290 is out of range of a backup at mile 60
+  const r4 = pickStops({ miles: 400, soc: 80 }, [T(60), T(140), T(290), T(330)], { ...S }); assert.ok(r4.feasible); r4.stops.forEach((s, i) => { if (s.backup) { const nx = r4.stops[i + 1], nm = nx ? nx.mile : 400, b = [T(60), T(140), T(290), T(330)].find(c => c.id === s.backup.id); assert.ok(80 - (nm - b.mile) * 0.4 >= 20 - 1e-9 || nx == null); } });
+  assert.equal(pickStops({ miles: 100, soc: 90 }, [T(50)], S).stops.length, 0); }
+console.log('BACKUP OK');
+
+// ---- ADAPT: observed Wh/mi from mocked /car snapshots + recompute of remaining stops ----
+{ const base = { soc: 80, odo: 1000, lat: 28.5, lon: -81.4 }, kwh = 75;
+  assert.equal(tripObserved(base, { battery_level: 70, odometer: 1010 }, kwh), null);                                      // < 15 mi
+  assert.equal(tripObserved(base, { battery_level: 85, odometer: 1100 }, kwh), null);                                      // SoC rose: not a measurement
+  near(tripObserved(base, { battery_level: 50, odometer: 1100 }, kwh).whMi, 30 / 100 * 75 * 1000 / 100, 1e-9);             // 225 Wh/mi over 100 mi
+  const fb = tripObserved(base, { battery_level: 60, lat: 28.5, lon: -80.0 }, kwh); assert.ok(fb && fb.miles > 60 && fb.miles < 100);   // no odometer: straight-line fallback
+  near(fb.whMi, 20 / 100 * 75 * 1000 / fb.miles, 1e-9); assert.equal(tripObserved(base, { lat: 1, lon: 1 }, kwh), null); assert.equal(tripObserved(null, { battery_level: 5, odometer: 5000 }, kwh), null);
+  const cs = [T(60), T(140), T(220), T(280)], S2 = { ...S }, L1 = { miles: 300, soc: 80 }, plan = pickStops(L1, cs, S2), ids = plan.stops.map(c => c.id), a0 = plan.stops.map(c => c.arrive);
+  const args = { kwh: 75, floor: 20, ceiling: 80, buffer: 2, destFloor: 20, miles: 300 };
+  // same Wh/mi as planned: nothing moves (remaining stops only)
+  const same = JSON.parse(JSON.stringify(plan)); adaptStops(same, { whMi: 300, pos: 0, soc: 80 }, args); same.stops.forEach((c, i) => near(c.arrive, a0[i], 1e-6)); assert.equal(same.adapt.bad, null);
+  // observed 10% higher than planned (330): arrive drops, stops unchanged, still feasible
+  const hi = JSON.parse(JSON.stringify(plan)); adaptStops(hi, { whMi: 330, pos: 0, soc: 80 }, args); assert.deepEqual(hi.stops.map(c => c.id), ids); hi.stops.forEach((c, i) => assert.ok(c.arrive < a0[i] + (i ? 5 : 0) + 1e-6)); assert.ok(hi.stops[0].arrive < a0[0]);
+  // observed far higher: stop becomes infeasible -> bad = {n, arrive}
+  const bad = JSON.parse(JSON.stringify(plan)); adaptStops(bad, { whMi: 450, pos: 0, soc: 80 }, args); assert.ok(bad.adapt.bad && bad.adapt.bad.n >= 1 && bad.adapt.bad.arrive < 20, JSON.stringify(bad.adapt)); assert.deepEqual(bad.stops.map(c => c.id), ids);
+  // mid-trip: stop 1 already behind -> untouched; remaining recomputed from current position/SoC
+  const mid = JSON.parse(JSON.stringify(plan)), s0 = JSON.stringify(mid.stops[0]); const pos = mid.stops[0].mile + 10; adaptStops(mid, { whMi: 330, pos, soc: 45 }, args);
+  assert.equal(JSON.stringify(mid.stops[0]), s0); near(mid.stops[1].arrive, 45 - (mid.stops[1].mile - pos) * 330 / 75000 * 100, 1e-6); }
+console.log('ADAPT OK');

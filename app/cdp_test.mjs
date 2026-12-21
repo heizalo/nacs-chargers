@@ -392,7 +392,7 @@ try {
   { const b = Buffer.from((await send('Page.captureScreenshot')).data, 'base64'); fs0.writeFileSync('evidence/timeline_car.png', b); fs0.writeFileSync('evidence/polish_car.png', b); }
   // ---- TL: timeline structure, one pill per stop, per-row Send posts once (mocked), numbered map markers, tap a row -> map moves ----
   const tl = await ev(`(()=>({stops:document.querySelectorAll('#plan .tl-row.pstop').length,rows:document.querySelectorAll('#plan .tl-row').length,dest:document.querySelectorAll('#plan .tl-row.tl-dest').length,
-    pills:[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>r.querySelectorAll('.spill').length).join(''),chips:document.querySelectorAll('#plan .tl-chip').length,sends:document.querySelectorAll('#plan .tl-send').length,
+    pills:[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>r.querySelectorAll('.spill:not(.nobk)').length).join(''),chips:document.querySelectorAll('#plan .tl-chip').length,sends:document.querySelectorAll('#plan .tl-send').length,
     totals:(document.getElementById('plantotals')||{}).innerText||'',markers:document.querySelectorAll('.stop-marker').length,dpin:document.querySelectorAll('.dest-pin').length,carBig:document.querySelector('.stop-marker')&&document.querySelector('.stop-marker').getBoundingClientRect().width,
     odd:/@|~/.test([...document.querySelectorAll('#plan .tl-sub,#plan .tl-note,#plan .tl-chip,#plan .tl-cost,#plan #plantotals')].map(e=>e.innerText).join(' ')),notes:document.querySelectorAll('#plan .tl-note').length,perStopNote:(document.getElementById('plan').innerText.match(/Send to car/g)||[]).length}))()`);
   console.log('TL:', JSON.stringify(tl));
@@ -469,6 +469,7 @@ try {
     const good = await ev("document.getElementById('ready')&&document.getElementById('ready').innerText");
     await ev("localStorage.__stm='offline:" + "'+planNow[Math.min(1,planNow.length-1)].id; preSig=''; renderPlan()"); await sleep(3000);
     const bad = await ev("(document.getElementById('ready')||{innerText:''}).innerText"), dot = await ev("document.querySelector('#ready .rdot').className");
+    let pill2 = await ev("(()=>{const r=document.querySelectorAll('#plan .tl-row.pstop')[1];return r?r.querySelector('.spill:not(.nobk)').textContent:''})()");
     await ev("(()=>{const cs=document.getElementById('carset');if(cs)cs.open=false;document.documentElement.style.scrollBehavior='auto';document.getElementById('plan').scrollIntoView({block:'start'})})()"); await sleep(800);
     fs0.writeFileSync('evidence/ready_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
     await ev("document.querySelector('#ready .rdl').click()"); await sleep(500);
@@ -477,8 +478,9 @@ try {
     await ev("localStorage.__stest='fail'; localStorage.removeItem('__stm'); preSig=''; renderPlan()"); await sleep(2500);
     const carBad = await ev("(document.getElementById('ready')||{innerText:''}).innerText + '|' + (document.querySelector('#ready a')||{}).href");
     await ev("localStorage.removeItem('__stest')");
-    const okR = n >= 2 && new RegExp(`^Ready.*car link OK.*${n} of ${n} stops verified`, 's').test(good || '') && new RegExp(`Stop 2.*not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad);
-    console.log(okR ? 'READY OK' : 'READY FAIL ' + JSON.stringify({n, good, bad, dot, fk, carBad}));
+    const clean = s => !/^\W*·/.test(s) && !/·\s*$/.test(s) && !/·\s*·/.test(s) && !/Check:/.test(s);   // no stray / doubled separators
+    const okR = n >= 2 && /^(Ready|Check)\b/.test(good || '') && clean(good) && /car link OK/.test(good) && new RegExp(`${n} of ${n} stops verified`).test(good) && new RegExp(`Stop 2 \\(.*\\) not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && clean(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad) && /Offline/.test(pill2) && !/Online/.test(pill2);   // pill and readiness agree (single source of truth)
+    console.log(okR ? 'READY OK' : 'READY FAIL ' + JSON.stringify({n, good, bad, dot, fk, carBad, pill2}));
   }
   { // LEARN: /car learned value drives the planner only when n >= 10 and no manual Wh/mi
     const t = await ev("(()=>{const p=k=>{carData={wh_per_mi_learned:262,wh_per_mi_n:k};return effWhMi()};const a=p(38),b=p(9);localStorage.setItem('car_whmi','300');localStorage.setItem('wh_manual','1');const c=p(38);localStorage.removeItem('car_whmi');localStorage.removeItem('wh_manual');carData=null;return [a.v+a.src,b.src,c.v+c.src]})()");
@@ -490,6 +492,47 @@ try {
     const off = await ev("({ban:/Offline — showing saved plan/.test(document.getElementById('plan').innerText),n:document.querySelectorAll('#plan .tl-row.pstop').length,pill:/Plan restored/.test(document.getElementById('plan').innerText),swHttp:!navigator.serviceWorker.controller})");
     console.log('OFFLINE local:', JSON.stringify(off), off.ban && off.n >= 1 && off.pill ? 'OFFLINE PLAN OK' : 'OFFLINE PLAN FAIL');
   }
+
+  // ---- TERRAIN / BACKUP / ADAPT (all mocked: /terrain by localStorage.__terr = factor | 'fail'; /car never leaves the page) ----
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.__trq=[];window.fetch=function(u,o){const s=String(u);
+    if(s.includes('tesla-send')&&s.includes('/terrain')&&localStorage.__terr){window.__trq.push(s);const m=localStorage.__terr;if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
+      const pts=new URL(s).searchParams.get('points').split('|'),fac=parseFloat(m),R=3958.8,hops=[];
+      for(let i=0;i<pts.length-1;i++){const a=pts[i].split(',').map(Number),b=pts[i+1].split(',').map(Number),dl=(b[0]-a[0])*Math.PI/180,dn=(b[1]-a[1])*Math.PI/180*Math.cos(a[0]*Math.PI/180);hops.push({i,dist_mi:Math.hypot(dl,dn)*R,climb_ft:0,descent_ft:0,temp_f:48,wind_head_mph:fac>1?10:0,precip:false,factor:fac});}
+      return Promise.resolve(new Response(JSON.stringify({ok:true,hops,total_factor:fac}),{status:200,headers:{'Content-Type':'application/json'}}));}
+    return f.apply(this,arguments)}})()` });
+  const goMiami = async (fac) => { await ev(`localStorage.__terr='${fac}'; localStorage.removeItem('plan_v1'); localStorage.car_batt='25'`);
+    await send('Page.navigate', { url }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(21000);
+    return ev(`({kwh:+((document.getElementById('plantotals')||{innerText:''}).innerText.match(/(\\d+) kWh/)||[])[1],stops:planNow.length,line:(document.getElementById('terrainline')||{innerText:''}).innerText,req:(window.__trq||[]).map(u=>{const q=new URL(u).searchParams;return {n:q.get('points').split('|').length,ts:+q.get('depart_ts')}}),ready:(document.getElementById('ready')||{innerText:''}).innerText})`); };
+  const t1 = await goMiami(1.0), t13 = await goMiami(1.3), tf = await goMiami('fail');
+  console.log('TERRAIN:', JSON.stringify({ t1, t13, tf }));
+  const terrOk = t1.stops >= 2 && t13.kwh > t1.kwh && t13.stops >= t1.stops && /^Terrain and weather: \+30% \(.+\)$/.test(t13.line) && /^Terrain and weather: [+−]0% ?/.test(t1.line) && tf.line === 'No terrain data' && tf.kwh === t1.kwh && t13.req.length === 1 && t13.req[0].n >= 2 && t13.req[0].n <= 60 && t13.req[0].ts > 1.7e9 && Math.abs(t13.req[0].ts - Date.now() / 1000) < 86400;
+  console.log(terrOk ? 'TERRAIN OK' : 'TERRAIN FAIL');
+  { // BACKUP: every stop shows 'Backup: … (+x.x mi)' or an amber 'No backup'; the readiness line counts missing ones; tapping a backup swaps it in
+    await goMiami(1.0); await ev("window.confirm=()=>true");
+    const bk = await ev(`[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>{const b=r.querySelector('.tl-bk');return b?b.innerText:r.querySelector('.nobk')?'NOBK':'MISSING'})`);
+    const ready = await ev("document.getElementById('ready').innerText"), nNo = bk.filter(x => x === 'NOBK').length;
+    const lineOk = bk.length >= 2 && bk.every(x => x !== 'MISSING' && (x === 'NOBK' || /^Backup: .+ \((\+\d+\.\d mi|on route)\)$/.test(x))) && (nNo ? /Stop \d+ has no backup/.test(ready) : /^Ready/.test(ready) && !/no backup/.test(ready));
+    let swapOk = true; const i0 = bk.findIndex(x => x !== 'NOBK' && x !== 'MISSING');
+    if (i0 >= 0) { const bid = await ev(`planNow[${i0}].backup.id`); await ev(`document.querySelectorAll('#plan .tl-row.pstop')[${i0}].querySelector('.tl-bk').click()`); await sleep(1500); swapOk = (await ev(`planNow[${i0}].id`)) === bid; }
+    console.log('BACKUP:', JSON.stringify(bk), '|', JSON.stringify(ready), '| swap', swapOk);
+    console.log(lineOk && swapOk ? 'BACKUP E2E OK' : 'BACKUP E2E FAIL');
+  }
+  { // ADAPT (car mode, /car mocked by setting carData in the page): 'Trip so far' line, >10% deviation recomputes, infeasible shows the Replan banner
+    await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");
+    await send('Page.navigate', { url: carUrl }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(3000);
+    const snap = (b, o) => `carData={ok:true,state:'online',stale:false,battery_level:${b},odometer:${o},lat:28.54,lon:-81.38,gps_ts:Date.now(),ts:Date.now()};renderCar();renderPlan();`;
+    await ev("carBusy=true;" + snap(45, 1000)); await sleep(14000); await ev(snap(45, 1000)); await sleep(500);   // base = 45% @ 1000 mi (carBusy blocks any real refresh)
+    const A = await ev(snap(34, 1030) + "[document.getElementById('tripsofar')?.innerText||'', !!document.getElementById('adaptban')]");
+    const B = await ev(snap(30, 1030) + "[document.getElementById('tripsofar')?.innerText||'', !!document.getElementById('adaptban'), planNow.map(c=>c.id).join()]");
+    const ids0 = B[2], C = await ev(snap(12, 1030) + "[document.getElementById('tripsofar')?.innerText||'', document.getElementById('adaptban')?.innerText||'', planNow.map(c=>c.id).join()]");
+    await ev("document.getElementById('adaptreplan')?.click()"); await sleep(800);
+    const D = await ev("[!!document.getElementById('adaptban'), document.getElementById('tripsofar')?.innerText||'']");
+    console.log('ADAPT e2e:', JSON.stringify({ A, B, C, D }));
+    const adOk = /^Trip so far: 2\d\d Wh\/mi \(plan 280\)$/.test(A[0]) && A[1] === false && /^Trip so far: 375 Wh\/mi \(plan 280\)$/.test(B[0]) && C[2] === ids0 && /Consumption higher than planned — (Stop \d+|Destination) arrival -?\d+%/.test(C[1]) && D[0] === false && /plan 825/.test(D[1]);
+    console.log(adOk ? 'ADAPT E2E OK' : 'ADAPT E2E FAIL');
+  }
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
-  await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest']) localStorage.removeItem(k)");
+  await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest','__terr']) localStorage.removeItem(k)");
 } finally { ws.close(); chrome.kill(); }

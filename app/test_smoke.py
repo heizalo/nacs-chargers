@@ -71,6 +71,9 @@ assert 'COST OK' in out, out
 print('COST OK')
 assert 'PLAN2 OK' in out, out
 print('PLAN2 OK')
+for k in ('PLAN3 OK', 'PLAN4 OK', 'BACKUP OK', 'ADAPT OK'):
+    assert k in out, out
+    print(k)
 
 # Display-name cleaning (pure fn): raw AFDC names -> short readable names.
 cases = [('Orlando, FL Rechargery @ Wawa - Futures Dr', 'Rechargery', 'Rechargery at Wawa · Futures Dr'), ('7Charge - Stuart 41164', '7CHARGE', '7Charge · Stuart'),

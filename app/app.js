@@ -129,17 +129,66 @@ const PLAN_DEFAULTS = {maxDetour: 3, priority: 'stops', minStalls: 1, minKw: 100
 const PRIORITY_W = {stops: {pos: 4.5}, cheap: {price: 2}, detour: {det: 2.5}}; // 'Fewer stops' | 'Cheaper' | 'Shorter detour' -> weight overrides on PLAN_W
 const PLAN_W = {stalls: 1.5, pos: 3, posLo: 0.7, posHi: 0.95, edge: 0.6, det: 1, detNear: 0.5, detMid: 1.5, detFar: 4, ports: 0.8, kw: 0.6, price: 0.4};
 const reachableMiles = (soc, floor, kwh, whMi) => Math.max(0, soc - floor) / 100 * kwh * 1000 / whMi;
+// ---- terrain (pure): Worker /terrain hops -> mean consumption factor between two route miles. hops [{dist_mi, factor, ...}] cover the whole leg; their cumulative length is scaled to the routed miles. ----
+function hopFactor(hops, miles) { // -> (a, b) => distance-weighted mean hop factor over route miles a..b (a >= b gives the factor at a)
+  const tot = hops.reduce((s, h) => s + h.dist_mi, 0), k = tot > 0 ? miles / tot : 1, seg = []; let c = 0;
+  hops.forEach(h => { seg.push({a: c, b: c + h.dist_mi * k, f: isFinite(h.factor) && h.factor > 0 ? h.factor : 1}); c += h.dist_mi * k; });
+  return (a, b) => {
+    if (!seg.length) return 1; a = Math.max(0, Math.min(miles, a)); b = Math.max(0, Math.min(miles, b));
+    if (!(b > a + 1e-9)) return (seg.find(x => a < x.b) || seg[seg.length - 1]).f;
+    let w = 0, s = 0; seg.forEach(x => { const o = Math.min(b, x.b) - Math.max(a, x.a); if (o > 0) { w += o; s += o * x.f; } }); return w > 0 ? s / w : 1;
+  };
+}
+// ---- adaptive consumption (pure) ----
+// Observed Wh/mi since `base` ({soc, odo, lat, lon}) from a /car snapshot; null under 15 miles driven or when SoC did not drop. Odometer delta, else straight-line fallback.
+function tripObserved(base, snap, kwh) {
+  if (!base || !snap || typeof snap.battery_level !== 'number' || typeof base.soc !== 'number') return null;
+  let mi = typeof snap.odometer === 'number' && typeof base.odo === 'number' ? snap.odometer - base.odo
+    : typeof snap.lat === 'number' && typeof base.lat === 'number' ? hav([base.lon, base.lat], [snap.lon, snap.lat]) : null;
+  if (!(mi >= 15) || !(base.soc > snap.battery_level)) return null;
+  return {whMi: (base.soc - snap.battery_level) / 100 * kwh * 1000 / mi, miles: mi};
+}
+// Recompute the REMAINING stops (mile > pos) of a pickStops plan at a different Wh/mi without changing which stops are used.
+// a: {whMi, pos (route miles driven), soc (% now)}; s: {kwh, floor, ceiling, buffer, destFloor, miles, factor}. Mutates plan.stops[].arrive/chargeTo/minutes/kwhAdded; sets plan.adapt = {whMi, bad}.
+function adaptStops(plan, a, s) {
+  const F = typeof s.factor === 'function' ? s.factor : null, cons = (m, from) => m * a.whMi * (F && from != null ? F(from, from + m) : 1) / 1000 / s.kwh * 100;
+  let leave = a.soc, p = a.pos, bad = null; const rem = plan.stops.map((c, i) => ({c, i})).filter(x => x.c.mile > a.pos + 0.5);
+  rem.forEach(({c, i}, k) => {
+    const nx = rem[k + 1], nMile = nx ? nx.c.mile : s.miles, arrive = leave - cons(c.mile - p, p) - cons(c.off > 0 ? c.off : 0);
+    if (arrive < s.floor - 1e-9 && !bad) bad = {n: i + 1, arrive};
+    const want = Math.min(s.ceiling, (nx ? s.floor : s.destFloor) + s.buffer + cons(nMile - c.mile, c.mile));
+    c.arrive = arrive; c.chargeTo = c.edited ? Math.max(arrive, c.chargeTo) : Math.max(arrive, want); c.minutes = chargeMinutes(Math.max(0, arrive), c.chargeTo, c.kw, s.kwh); c.kwhAdded = (c.chargeTo - arrive) / 100 * s.kwh;
+    leave = c.chargeTo; p = c.mile;
+  });
+  const end = leave - cons(s.miles - p, p); if (plan.feasible) { plan.arriveSoc = end; if (end < s.destFloor - 1e-9 && !bad) bad = {n: 0, arrive: end}; }
+  plan.adapt = {whMi: a.whMi, bad}; return plan;
+}
+// One-line summary of terrain + weather for a set of hops: mean % change and the two largest terms (constants mirror worker/terrain.js).
+function terrainSummary(hops) {
+  const D = hops.reduce((s, h) => s + (h.dist_mi > 0 ? h.dist_mi : 0), 0); if (!(D > 0)) return null;
+  const mean = fn => hops.reduce((s, h) => s + (h.dist_mi > 0 ? fn(h) * h.dist_mi : 0), 0) / D;
+  const climb = mean(h => h.climb_ft != null ? (h.climb_ft - 0.6 * (h.descent_ft || 0)) / 1000 * 0.035 * (100 / h.dist_mi) : 0),
+    temp = mean(h => h.temp_f == null ? 0 : h.temp_f < 60 ? 0.0025 * (60 - h.temp_f) : h.temp_f > 85 ? 0.0015 * (h.temp_f - 85) : 0),
+    wind = mean(h => h.wind_head_mph == null ? 0 : h.wind_head_mph > 0 ? 0.006 * h.wind_head_mph : 0.003 * h.wind_head_mph), rain = mean(h => h.precip ? 0.05 : 0);
+  const tw = hops.filter(h => h.temp_f != null && h.dist_mi > 0), tF = tw.length ? tw.reduce((s, h) => s + h.temp_f * h.dist_mi, 0) / tw.reduce((s, h) => s + h.dist_mi, 0) : null;
+  const terms = [{v: climb, t: climb > 0 ? 'climbs' : 'descents'}, {v: temp, t: tF == null ? '' : Math.round(tF) + '°F'}, {v: wind, t: wind > 0 ? 'headwind' : 'tailwind'}, {v: rain, t: 'rain'}]
+    .filter(x => Math.abs(x.v) >= 0.005 && x.t).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 2).map(x => x.t);
+  const pct = Math.round((mean(h => isFinite(h.factor) ? h.factor : 1) - 1) * 100);
+  return {pct, terms, text: `Terrain and weather: ${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%` + (terms.length ? ` (${terms.join(', ')})` : '')};
+}
 // legProfile {miles, soc}; chargers [{id,name,mile,kw,nacs,trusted,price,ports}] (mile = along the route); settings {whPerMi,kwh,floor=20,ceiling=80,buffer=2,allowUnverified,exclude:[ids]}.
 // Only c.trusted === true is ever auto-picked; with allowUnverified, untrusted chargers may fill a gap no trusted charger can (flagged unverified).
 // -> {feasible, needed, stops:[{...c, arrive, chargeTo, minutes, kwhAdded, unverified}], arriveSoc, gapFrom, soc, gapUnv (an untrusted charger could fill the gap)}
 function pickStops(legProfile, chargers, settings = {}) {
   const {whPerMi = 280, kwh = 75, floor = 20, ceiling = 80, buffer = PLAN_DEFAULTS.buffer, allowUnverified = PLAN_DEFAULTS.allowUnverified, maxDetour = PLAN_DEFAULTS.maxDetour, minStalls = PLAN_DEFAULTS.minStalls, minKw = PLAN_DEFAULTS.minKw, priority = PLAN_DEFAULTS.priority} = settings, miles = legProfile.miles;
   const W = {...PLAN_W, ...(PRIORITY_W[priority] || {})};
-  const ex = new Set(settings.exclude || []), cons = m => m * whPerMi / 1000 / kwh * 100;
+  const ex = new Set(settings.exclude || []), F = typeof legProfile.factor === 'function' ? legProfile.factor : null; // F(a, b): terrain factor between route miles
+  const cons = (m, from) => m * whPerMi * (F && from != null ? F(from, from + m) : 1) / 1000 / kwh * 100; // %SoC to drive m miles starting at route mile `from`
+  const reachAt = (soc, pos) => { let r = reachableMiles(soc, floor, kwh, whPerMi); for (let k = 0; k < 2 && F; k++) r = reachableMiles(soc, floor, kwh, whPerMi * F(pos, pos + r)); return r; };
   const list = [...chargers].filter(c => !ex.has(c.id) && !(c.off > maxDetour) && !(c.kw > 0 && c.kw < minKw)).sort((a, b) => a.mile - b.mile), stops = [];
   const ov = settings.depart || {}, destFloor = settings.destFloor != null ? settings.destFloor : floor;
   const clampOv = (st, v) => Math.max(st.arrive, Math.min(100, v)); // user-edited depart %
-  const fin = (st, nextMile) => { const edited = ov[st.id] != null; st.edited = edited; st.chargeTo = edited ? clampOv(st, ov[st.id]) : Math.max(st.arrive, Math.min(ceiling, (nextMile >= miles ? destFloor : floor) + buffer + cons(nextMile - st.mile))); st.minutes = chargeMinutes(st.arrive, st.chargeTo, st.kw, kwh); st.kwhAdded = (st.chargeTo - st.arrive) / 100 * kwh; };
+  const fin = (st, nextMile) => { const edited = ov[st.id] != null; st.edited = edited; st.chargeTo = edited ? clampOv(st, ov[st.id]) : Math.max(st.arrive, Math.min(ceiling, (nextMile >= miles ? destFloor : floor) + buffer + cons(nextMile - st.mile, st.mile))); st.minutes = chargeMinutes(st.arrive, st.chargeTo, st.kw, kwh); st.kwhAdded = (st.chargeTo - st.arrive) / 100 * kwh; };
   const offOf = c => c.off > 0 ? c.off : 0;
   const scoreOf = (c, d, reach) => { // d = miles from the current position along the route
     const u = reach > 0 ? Math.min(1, (d + offOf(c)) / reach) : 1;
@@ -151,14 +200,22 @@ function pickStops(legProfile, chargers, settings = {}) {
     return {score: Math.round(sc * 1000) / 1000, detour_mi: Math.round(o * 10) / 10, range_used_pct: Math.round(u * 100)};
   };
   const best = (cs, pos, reach) => { let b = null; cs.forEach(c => { const x = scoreOf(c, c.mile - pos, reach); if (!b || x.score > b.x.score + 1e-9 || (Math.abs(x.score - b.x.score) <= 1e-9 && c.mile > b.c.mile)) b = {c, x}; }); return b && {...b.c, ...b.x}; };
+  // Backup per stop: best other trusted charger reachable from the previous stop's final leave % (or the start) and from which the next stop / destination is reachable after charging to the ceiling.
+  const withBackups = res => { res.stops.forEach((s, i) => {
+    const nx = res.stops[i + 1], nMile = nx ? nx.mile : miles, nFloor = nx ? floor : destFloor, nOff = nx ? offOf(nx) : 0, pMile = i ? res.stops[i - 1].mile : 0, pLeave = i ? res.stops[i - 1].chargeTo : legProfile.soc;
+    const ok = list.filter(c => c.trusted === true && !res.stops.some(x => x.id === c.id) && c.mile > pMile + 0.05 && c.mile < nMile - 0.05
+      && pLeave - cons(c.mile - pMile, pMile) - cons(offOf(c)) >= floor - 1e-9 && ceiling - cons(nMile - c.mile, c.mile) - cons(nOff) >= nFloor - 1e-9);
+    const b = best(ok, pMile, reachAt(pLeave, pMile));
+    s.backup = b ? {id: b.id, name: b.name, detour_mi: b.detour_mi, ports_available: b.ports == null ? null : b.ports, net: b.s && b.s.ev_network ? String(b.s.ev_network) : ''} : null;
+  }); return res; };
   let pos = 0, soc = legProfile.soc;
   for (let i = 0; i < 12; i++) {
     const last = stops[stops.length - 1];
-    if (soc - cons(miles - pos) >= destFloor) {
+    if (soc - cons(miles - pos, pos) >= destFloor) {
       if (last) fin(last, miles);
-      return {feasible: true, needed: stops.length > 0, stops, arriveSoc: (last ? last.chargeTo : soc) - cons(miles - pos)};
+      return withBackups({feasible: true, needed: stops.length > 0, stops, arriveSoc: (last ? last.chargeTo : soc) - cons(miles - pos, pos)});
     }
-    const reach = reachableMiles(soc, floor, kwh, whPerMi);
+    const reach = reachAt(soc, pos);
     const cand = list.filter(c => c.mile > pos + 0.05 && c.mile < miles && c.mile - pos + offOf(c) <= reach + 1e-9);
     const tr = cand.filter(c => c.trusted === true), un = cand.filter(c => c.trusted !== true);
     const pin = settings.pin && settings.pin[stops.length], pc = pin && cand.find(c => c.id === pin); // user-chosen alternative for this stop
@@ -167,7 +224,7 @@ function pickStops(legProfile, chargers, settings = {}) {
     if (!pick) return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc, gapUnv: un.length > 0};
     const alts = tr.filter(c => c.id !== pick.id).map(c => ({...c, ...scoreOf(c, c.mile - pos, reach)})).sort((a, b) => b.score - a.score).slice(0, 3); // other trusted chargers in range, best first
     if (last) fin(last, pick.mile); // trim the previous stop first: the car really leaves it at chargeTo, not at the ceiling
-    const arrive = (last ? last.chargeTo : soc) - cons(pick.mile - pos + offOf(pick)); // the detour is driven too
+    const arrive = (last ? last.chargeTo : soc) - cons(pick.mile - pos, pos) - cons(offOf(pick)); // the detour is driven too
     const dep = ov[pick.id] != null ? Math.max(arrive, Math.min(100, ov[pick.id])) : ceiling;
     stops.push({...pick, alts, arrive, chargeTo: dep, minutes: 0, kwhAdded: 0, unverified: unv, edited: ov[pick.id] != null});
     pos = pick.mile; soc = dep;
@@ -270,7 +327,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, chargeMinutes, carCurve, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -557,7 +614,7 @@ async function fetchCar(wake) { // 4 s timeout (35 s for wake, which polls the c
   try {
     const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}, signal: ac.signal});
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.ok) { carData = j; carMsg = ''; } else carMsg = r.status === 401 ? 'Wrong PIN' : 'No data (error ' + r.status + ')';
+    if (r.ok && j.ok) { trackBase(carData, j); carData = j; carMsg = ''; } else carMsg = r.status === 401 ? 'Wrong PIN' : 'No data (error ' + r.status + ')';
   } catch (e) { carMsg = 'No data (' + (e.name === 'AbortError' ? 'timed out' : e.message) + ')'; }
   finally { clearTimeout(to); carBusy = false; }
   renderCar(); renderPlan();
@@ -580,6 +637,7 @@ function renderCar() {
   else if (d.stale) st = (d.state === 'asleep' ? 'Car asleep' : 'Car offline') + (d.battery_level != null ? ' — last known' + (d.ts ? ' ' + ago(d.ts) : '') : ' — no data');
   else st = d.ts ? 'Updated ' + ago(d.ts) : 'Updated: unknown';
   el(c, 'meta cst', [...info, st].join(' · '));
+  { const ai = adaptInfo(); if (ai && mode === 'route' && !planFrozen) el(c, 'meta cst trip-so-far', `Trip so far: ${N0(ai.obs)} Wh/mi (plan ${N0(planWhMi())})`).id = 'tripsofar'; }
   const rf = btn('Refresh', () => fetchCar(false)); rf.className = 'sec'; rf.id = 'carrefresh';
   const wk = btn('Wake car', () => { if (confirm('Wake the car? This is a billable Tesla API call (about 2¢) and only works if it is asleep, not offline.')) fetchCar(true); }); wk.className = 'sec'; wk.id = 'carwake';
   act.append(rf, wk);
@@ -612,6 +670,36 @@ function renderCar() {
 }
 // ---- station status (from /prices `status`, refreshed by GET /status). Missing status = untrusted. ----
 const NOSTAT = {state: 'unknown', trusted: false, reason: 'no status'};
+const TERRAIN_URL = 'https://tesla-send.heizalo.workers.dev/terrain';
+async function loadTerrain(obj, departMs) { // once per leg; 4 s timeout; any failure = factor 1.0 + a quiet note. obj: trip or leg ({line: [[lon, lat], ...], miles})
+  const t = obj.terrain = {st: 'pending'}, ac = new AbortController(), to = setTimeout(() => ac.abort(), 4000);
+  try {
+    const pts = simplify(obj.line || [], 60); if (pts.length < 2) throw new Error('no line');
+    const r = await fetch(TERRAIN_URL + '?' + new URLSearchParams({points: pts.map(q => q[1].toFixed(4) + ',' + q[0].toFixed(4)).join('|'), depart_ts: String(Math.floor(departMs / 1000))}), {signal: ac.signal});
+    const j = r.ok ? await r.json() : null; if (!j || j.ok !== true || !Array.isArray(j.hops) || !j.hops.length || !j.hops.every(h => h && h.dist_mi >= 0)) throw new Error('bad terrain');
+    t.hops = j.hops; t.total = j.total_factor; t.st = 'ok';
+  } catch (e) { t.st = 'none'; } finally { clearTimeout(to); }
+}
+const terrainFn = (t, miles) => t && t.st === 'ok' ? (t.fnMiles === miles && t.fn ? t.fn : (t.fnMiles = miles, t.fn = hopFactor(t.hops, miles))) : null;
+const legProf = (L, soc) => ({miles: L.miles, soc, factor: terrainFn(L.terrain, L.miles)});
+function terrainLine() { // plan-card line: summary of every leg's terrain, or the quiet 'no terrain data'
+  const ts = (tripLegs ? tripLegs.map(L => L.terrain) : [trip && trip.terrain]).filter(Boolean); if (!ts.length || ts.some(t => t.st === 'pending')) return '';
+  const ok = ts.filter(t => t.st === 'ok'); if (!ok.length) return 'No terrain data';
+  const x = terrainSummary([].concat(...ok.map(t => t.hops))); return x ? x.text : '';
+}
+// ---- adaptive consumption: baseline captured when a plan is first drawn from fresh /car data (soc0/odo0 = plan start, soc/odo rebased after each charge) ----
+let tripBase = null, whOverride = null, adaptState = null;
+const adaptBase = d => ({soc: d.battery_level, odo: typeof d.odometer === 'number' ? d.odometer : null, lat: typeof d.lat === 'number' ? d.lat : null, lon: typeof d.lon === 'number' ? d.lon : null});
+function trackBase(prev, j) { // call on each /car refresh: capture or rebase (SoC rose = it charged, so measure consumption since then)
+  if (!tripBase || !j || typeof j.battery_level !== 'number') return; if (prev && typeof prev.battery_level === 'number' && j.battery_level > prev.battery_level + 2) Object.assign(tripBase, adaptBase(j));
+}
+const planWhMi = () => whOverride || effWhMi().v;
+function adaptInfo() { // {obs, miles, pos, soc} when a /car trip snapshot deviates > 10% from the planning value; else null
+  const d = carData; if (!CAR_MODE || !tripBase || !d || d.stale || d.battery_level == null) return null;
+  const o = tripObserved(tripBase, d, setting('car_kwh')); if (!o) return null;
+  const pos = typeof d.odometer === 'number' && typeof tripBase.odo0 === 'number' ? d.odometer - tripBase.odo0 : (typeof d.lat === 'number' && tripBase.lat0 != null ? hav([tripBase.lon0, tripBase.lat0], [d.lon, d.lat]) : o.miles);
+  return {obs: o.whMi, miles: o.miles, pos, soc: d.battery_level, dev: Math.abs(o.whMi / planWhMi() - 1) > 0.10};
+}
 const statMap = new Map(), pendingOff = new Map(), rcUntil = new Map(); // statMap: re-checked status the planner uses; pendingOff: planned stop that just went offline (waits for Replan)
 const departEd = new Map(); // stop id -> user-edited depart %
 let planChanged = false; // set when a swap / replan / charge edit changes the stop sequence
@@ -619,6 +707,7 @@ const swaps = new Map(); // 'leg:stopIndex' -> charger id the user picked instea
 const pinFor = leg => { const o = {}; swaps.forEach((id, k) => { const [l, i] = k.split(':'); if (+l === leg) o[+i] = id; }); return o; };
 const excluded = new Set(); let allowUnv = false, planNow = [];
 const statusOf = s => statMap.get(s.id) || (priceCache.get(s.id) && priceCache.get(s.id).status) || NOSTAT;
+const latestStat = s => preStat.get(s.id) || pendingOff.get(s.id) || statusOf(s); // newest status per stop: drives the pill AND the readiness line
 const isTrusted = s => { const st = statusOf(s); return st.trusted === true && st.state !== 'offline'; };
 function planChargers(list = cur) { // chargers from an along-route list, with mile / kW / NACS flag / trust
   return list.filter(s => s.along != null).map(s => { const n = plugs(s, 'TESLA'), c = plugs(s, 'J1772COMBO'), st = statusOf(s), info = priceCache.get(s.id), r = info ? rateNow(info, Date.now()) : null;
@@ -630,10 +719,12 @@ function advGet() { let j = {}; try { j = JSON.parse(lsGet('plan_adv_v1')) || {}
   Object.keys(ADV_RANGE).forEach(k => { if (advOk(k, j[k])) o[k] = j[k]; });
   if (PRIORITY_W[j.priority]) o.priority = j.priority; if (typeof j.allowUnverified === 'boolean') o.allowUnverified = j.allowUnverified; return o; }
 function advSet(k, v) { const o = advGet(); if (v === undefined) delete o[k]; else o[k] = v; try { if (k === '*') localStorage.removeItem('plan_adv_v1'); else localStorage.setItem('plan_adv_v1', JSON.stringify(o)); } catch (e) {} }
-const planOpts = () => { const a = advGet(); return {whPerMi: effWhMi().v, kwh: setting('car_kwh'), floor: setting('car_floor'), destFloor: setting('car_dest'), ceiling: setting('car_ceil'), depart: Object.fromEntries(departEd), ...a, allowUnverified: allowUnv || a.allowUnverified, exclude: [...excluded]}; };
+const planOpts = () => { const a = advGet(); return {whPerMi: planWhMi(), kwh: setting('car_kwh'), floor: setting('car_floor'), destFloor: setting('car_dest'), ceiling: setting('car_ceil'), depart: Object.fromEntries(departEd), ...a, allowUnverified: allowUnv || a.allowUnverified, exclude: [...excluded]}; };
 // One leg: plan + arrival times + cost per stop. L: {miles, secs, stations}. All estimates.
 function evalLeg(L, soc, departMs, o) {
-  const plan = pickStops({miles: L.miles, soc}, planChargers(L.stations), o), endMs = scheduleStops(plan, L.miles, L.secs || 0, departMs);
+  const prof = legProf(L, soc), plan = pickStops(prof, planChargers(L.stations), o);
+  if (o.adapt && o.adapt.dev && plan.feasible) { adaptStops(plan, {whMi: o.adapt.obs, pos: o.adapt.pos, soc: o.adapt.soc}, {kwh: o.kwh, floor: o.floor, ceiling: o.ceiling, buffer: o.buffer, destFloor: o.destFloor, miles: L.miles, factor: prof.factor}); if (plan.adapt.bad) adaptState = {...plan.adapt.bad, obs: o.adapt.obs}; }
+  const endMs = scheduleStops(plan, L.miles, L.secs || 0, departMs);
   const ev = {plan, endMs, cost: 0, kwh: 0, unknown: 0, pending: 0, stops: plan.stops.length};
   plan.stops.forEach(c => {
     const info = priceCache.get(c.id), k = c.kwhAdded || 0;
@@ -645,7 +736,7 @@ function evalLeg(L, soc, departMs, o) {
 }
 const MON = d => { const t = new Date(String(d).slice(0, 10) + 'T12:00:00'); return isNaN(t) ? '' : t.toLocaleDateString('en-US', {month: 'short', year: 'numeric'}); };
 function pillInfo(s) {
-  const st = pendingOff.get(s.id) || statusOf(s), tr = st.trusted === true;
+  const st = latestStat(s), tr = st.trusted === true;
   if (st.state === 'offline') return {cls: 'off', text: 'offline', title: st.reason || ''};
   if (tr && st.state === 'online') return {cls: 'on', text: 'online' + (st.ports_total > 0 ? (st.ports_available != null ? ` · ${st.ports_available}/${st.ports_total} free` : ` · ${st.ports_total} stalls`) : ''), title: st.reason || ''};
   if (tr) { const m = MON(s.date_last_confirmed); return {cls: 'afdc', text: m ? 'AFDC confirmed ' + m : 'verified', title: st.reason || ''}; }
@@ -665,6 +756,7 @@ async function recheck(s, focus, quiet) { // GET /status; never throws. Planned 
   try {
     const r = await fetch(STATUS_URL + '?' + new URLSearchParams({network: q.network, id: q.id, lat: q.lat, lon: q.lon, afdc_status: q.afdc_status, afdc_confirmed: q.afdc_confirmed, afdc_open: q.afdc_open, dc_count: q.dc_count == null ? '' : q.dc_count}), {signal: ac.signal});
     const j = r.ok ? await r.json() : null, st = j && (j.status || j);
+    if (!quiet) preStat.delete(s.id); // a manual re-check is newer than the pre-trip result
     if (st && typeof st.state === 'string' && quiet) preStat.set(s.id, st); // pre-trip check feeds only the readiness line; the plan itself changes only via re-check + Replan
     else if (st && typeof st.state === 'string') { // offline or lost trust on a planned stop waits for the Replan banner; anything else updates the status
       if (planNow.some(c => c.id === s.id) && (st.state === 'offline' || (was && st.trusted !== true))) pendingOff.set(s.id, st); else { statMap.set(s.id, st); pendingOff.delete(s.id); if (st.state === 'online' && st.trusted === true) excluded.delete(s.id); } // back online/trusted: no longer excluded
@@ -700,7 +792,7 @@ const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ?
 function markSent(key) { sentAt.set(key, fmtTime(Date.now())); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
 const isSent = key => sentAt.has(key);
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
-  const i = pillInfo(s), st = pendingOff.get(s.id) || statusOf(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
+  const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
   e.append(d, i.cls === 'off' ? 'Offline' : i.cls === 'on' ? 'Online' + (st.ports_available != null && st.ports_total > 0 ? ` · ${st.ports_available} free` : st.ports_total > 0 ? ` · ${st.ports_total} stalls` : '') : i.cls === 'afdc' ? 'Verified' : 'Unverified'); return e;
 }
 function tlSend(it, next) { // this row's own Send; the first unsent row is the highlighted one (#plansend)
@@ -711,6 +803,10 @@ function tlSend(it, next) { // this row's own Send; the first unsent row is the 
   if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; st.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
   b.onclick = async () => { if (await postSend(b, st, it.text, 'Send', it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } };
   w.append(b, st); return w;
+}
+function doSwap(it, id) { // replace stop it with charger id (alternative or backup) and re-plan the rest; asks first if the stop was already sent
+  if (isSent(it.key)) { if (!confirm('This stop was already sent. Replace it?')) return; sentAt.delete(it.key); }
+  focusKey = `tl_${it.leg}:${id}`; swaps.set(`${it.leg}:${it.idx}`, id); [...swaps.keys()].forEach(k => { const [l, i] = k.split(':'); if (+l === it.leg && +i > it.idx) swaps.delete(k); }); planAlt = null; planSel = null; planChanged = true; renderPlan();
 }
 function tlItem(it, next, last) {
   const d = document.createElement('div'), mk = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
@@ -723,6 +819,8 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
+    if (c.backup) { const bk = mk(body, 'button', 'tl-bk', `Backup: ${displayName(c.backup.name, c.backup.net)} (${c.backup.detour_mi >= 0.05 ? '+' + c.backup.detour_mi.toFixed(1) + ' mi' : 'on route'})`); bk.type = 'button'; bk.title = 'Switch this stop to the backup charger'; bk.disabled = !!planFrozen; bk.onclick = e => { e.stopPropagation(); doSwap(it, c.backup.id); }; }
+    else if (!planFrozen) { const nb = mk(body, 'span', 'spill nobk'); nb.textContent = 'No backup'; nb.title = 'No other verified charger fits before and after this stop'; }
     const chip = mk(side, 'button', 'tl-chip' + (c.edited ? ' edited' : '')); chip.type = 'button'; chip.title = 'Change the charge level'; chip.setAttribute('aria-expanded', planEdit === c.id ? 'true' : 'false');
     mk(chip, 'span', 'tl-c1', `${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); const c2 = mk(chip, 'span', 'tl-c2', 'Recommended · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : c.cost && c.cost.cost != null ? '$' + c.cost.cost.toFixed(2) : 'Cost unknown').title = costText(c);
     chip.onclick = e => { e.stopPropagation(); planEdit = planEdit === c.id ? null : c.id; focusKey = d.id; renderPlan(); };
@@ -735,7 +833,7 @@ function tlItem(it, next, last) {
       if (!(c.alts || []).length) mk(ap, 'div', 'meta', 'No other verified chargers in range.');
       (c.alts || []).forEach(a => { const o = mk(ap, 'button', 'tl-opt'); o.type = 'button'; o.dataset.id = a.id;
         mk(o, 'span', 'tl-optn', displayName(a.name, a.s && a.s.ev_network)); mk(o, 'span', 'tl-optm', [a.detour_mi >= 0.05 ? `detour ${a.detour_mi.toFixed(1)} mi` : 'on route', a.ports != null ? `${a.ports} free` : 'free stalls unknown', a.price != null ? `$${a.price.toFixed(2)}/kWh` : 'price unknown'].join(' · '));
-        o.onclick = e => { e.stopPropagation(); if (isSent(it.key)) { if (!confirm('This stop was already sent. Replace it?')) return; sentAt.delete(it.key); } focusKey = `tl_${it.leg}:${a.id}`; swaps.set(`${it.leg}:${it.idx}`, a.id); [...swaps.keys()].forEach(k => { const [l, i] = k.split(':'); if (+l === it.leg && +i > it.idx) swaps.delete(k); }); planAlt = null; planSel = null; planChanged = true; renderPlan(); }; });
+        o.onclick = e => { e.stopPropagation(); doSwap(it, a.id); }; });
     }
     ap.append(rcBtn(c.s));
     if (planEdit === c.id) { // small stepper: tap the chip to open, − / + in 5% steps, Auto restores the planner's choice
@@ -767,7 +865,7 @@ const mk0 = (p, tag, cls, txt) => { const e = document.createElement(tag); if (c
 const SLIM_S = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', 'state', 'station_name', 'ev_pricing', 'status_code', 'date_last_confirmed', 'open_date', 'ev_dc_fast_num'];
 function savePlan(items, totTxt, startSub, from) {
   if (!trip || planFrozen || !items.some(x => x.kind === 'dest') || items.some(x => x.kind === 'gap' || x.kind === 'note')) return;
-  const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
+  const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, backup: x.c.backup, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
   try { localStorage.setItem('plan_v1', JSON.stringify({v: 1, ts: Date.now(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), items: items.map(slim)})); syncClear(); } catch (e) {}
 }
 function replanFrozen() { const r = planFrozen && planFrozen.redo; if (!r || !r.dests.length) return; pendingOff.forEach((st, id) => statMap.set(id, st)); pendingOff.clear(); $('from').value = r.from; $('dest').value = r.dests[0]; $('legs').textContent = ''; r.dests.slice(1).forEach(addLegInput); (r.dests.length > 1 ? runTrip(r.from, r.dests) : runRoute(r.from, r.dests[0])); }
@@ -789,37 +887,45 @@ async function preTrip() {
 }
 function readyLine(p, items) {
   if (!planNow.length || !preSt) return;
-  const okSt = c => { const st = preStat.get(c.id) || pendingOff.get(c.id) || statusOf(c.s); return st.trusted === true && st.state !== 'offline'; },
+  const okSt = c => { const st = latestStat(c.s); return st.trusted === true && st.state !== 'offline'; },
     bad = planNow.map((c, i) => ({c, n: i + 1})).filter(({c}) => !okSt(c)), ok = planNow.length - bad.length, carBad = !preSt.busy && preSt.car === false;
-  const red = bad.some(({c}) => ((preStat.get(c.id) || pendingOff.get(c.id) || statusOf(c.s)).state === 'offline')), good = !preSt.busy && !bad.length && !carBad;
+  const nob = planFrozen ? [] : planNow.map((c, i) => ({c, n: i + 1})).filter(({c}) => !c.backup);
+  const red = bad.some(({c}) => latestStat(c.s).state === 'offline'), good = !preSt.busy && !bad.length && !nob.length && !carBad;
   const d = mk0(p, 'div', 'tl-ready'); d.id = 'ready'; mk0(d, 'i', 'rdot ' + (preSt.busy ? '' : good ? 'ok' : red ? 'bad' : 'warn'));
-  const part = (t, fn) => { if (d.children.length > 1) d.append(' · '); if (!fn) return mk0(d, 'span', '', t); const e = mk0(d, 'button', 'rdl', t); e.type = 'button'; e.onclick = fn; return e; };
-  if (preSt.busy) { part('Checking…'); part(`${ok} of ${planNow.length} stops verified`); return; }
-  part(good ? 'Ready' : 'Check:'); if (!good) d.lastChild.textContent = 'Check:';
-  bad.forEach(({c, n}) => { const it = items.find(x => x.c === c); part(`Stop ${n} · ${displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, ''))} not verified`, () => { const r = it && $('tl_' + it.key); if (r) { r.scrollIntoView({behavior: 'smooth', block: 'center'}); r.focus({preventScroll: true}); } }); });
-  if (preSt.car === true) part('car link OK'); else if (carBad) { d.append(' · '); const a = mk0(d, 'a', 'rdl', 'car link needs attention'); a.href = RUNBOOK_URL; a.target = '_blank'; a.rel = 'noopener'; }
-  part(`${ok} of ${planNow.length} stops verified`);
+  const parts = []; // items joined by ' · ' in one wrapped sentence: no leading / trailing / doubled separators
+  if (preSt.busy) { mk0(d, 'b', 'rlab', 'Checking'); parts.push({t: `${ok} of ${planNow.length} stops verified`}); }
+  else {
+    mk0(d, 'b', 'rlab', good ? 'Ready' : 'Check');
+    bad.forEach(({c, n}) => { const it = items.find(x => x.c === c); parts.push({t: `Stop ${n} (${displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, ''))}) not verified`, fn: () => { const r = it && $('tl_' + it.key); if (r) { r.scrollIntoView({behavior: 'smooth', block: 'center'}); r.focus({preventScroll: true}); } }}); });
+    nob.forEach(({n}) => parts.push({t: `Stop ${n} has no backup`}));
+    if (preSt.car === true) parts.push({t: 'car link OK'}); else if (carBad) parts.push({t: 'car link needs attention', href: RUNBOOK_URL});
+    parts.push({t: `${ok} of ${planNow.length} stops verified`});
+  }
+  parts.forEach((x, i) => { d.append(i ? ' · ' : ' '); if (x.href) { const a = mk0(d, 'a', 'rdl', x.t); a.href = x.href; a.target = '_blank'; a.rel = 'noopener'; } else if (x.fn) { const e = mk0(d, 'button', 'rdl', x.t); e.type = 'button'; e.onclick = x.fn; } else d.append(x.t); });
 }
+const planStart = () => { const ss = startSoc(); return tripBase && ss && ss.src === 'car' ? {...ss, soc: tripBase.soc0} : ss; }; // mid-trip refreshes must not re-plan from the route start with today's SoC
 function legCtx(i) { // {leg: {miles, soc}, chargers} that evalLeg used for leg i, or null
-  if (!tripLegs) { const ss = startSoc(); return ss && trip ? {leg: {miles: trip.miles, soc: ss.soc}, chargers: planChargers(cur)} : null; }
-  const r = tripRes && tripRes.legs[i]; return r && r.ev ? {leg: {miles: r.L.miles, soc: r.soc}, chargers: planChargers(r.L.stations)} : null;
+  if (!tripLegs) { const ss = planStart(); return ss && trip ? {leg: legProf(trip, ss.soc), chargers: planChargers(cur)} : null; }
+  const r = tripRes && tripRes.legs[i]; return r && r.ev ? {leg: legProf(r.L, r.soc), chargers: planChargers(r.L.stations)} : null;
 }
 function renderPlan0() {
-  const p = $('plan'); if (!p) return; p.textContent = ''; planNow = []; planItems = [];
+  const p = $('plan'); if (!p) return; p.textContent = ''; planNow = []; planItems = []; adaptState = null;
   renderTripSum();
   if (!planFrozen && (mode !== 'route' || !trip || !trip.miles)) { p.style.display = 'none'; return; } p.style.display = 'block';
   const el = (cls, txt, par = p) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; par.append(e); return e; };
   const hd = el('tl-head', ''); el('name', 'Trip plan', hd);
-  const ss = startSoc();
+  const ss0 = startSoc();
+  if (!planFrozen && !tripBase && ss0 && ss0.src === 'car' && carData && trip) { tripBase = adaptBase(carData); Object.assign(tripBase, {soc0: tripBase.soc, odo0: tripBase.odo, lat0: tripBase.lat, lon0: tripBase.lon}); }
+  const ss = planStart();
   if (!ss && !planFrozen) { el('meta', hasPin() ? 'Enter your battery level in Battery settings, or refresh the car, to see a trip plan.' : 'Set the Car PIN (footer) to enter your battery level and see a trip plan.'); return; }
   if (hasPin()) { const ad = btn('Adjust', () => { const cs = $('carset'), pa = $('planadv'); if (cs) cs.open = true; if (pa) pa.open = true; $('carcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }); ad.className = 'tl-adjust'; ad.id = 'planadjust'; ad.type = 'button'; hd.append(ad); }
-  const o = planOpts(); let items, totTxt = '', from, startSub;
+  const o = {...planOpts(), adapt: adaptInfo()}; let items, totTxt = '', from, startSub;
   if (planFrozen) { // saved plan (plan_v1): nothing is recomputed until the user plans again
     items = planFrozen.items.map(x => x.kind === 'stop' ? {...x, c: {...x.c, arriveAt: new Date(x.c.arriveAt), pending: false, alts: []}} : x); totTxt = planFrozen.totals; from = planFrozen.from; startSub = planFrozen.startSub;
     const pr = el('tl-restored', ''); mk0(pr, 'span', 'spill unv', 'Plan restored · re-verify').title = 'Saved ' + fmtTime(planFrozen.ts); const rp = btn('Re-plan', replanFrozen); rp.className = 'sec'; rp.id = 'replanfrozen'; rp.type = 'button'; pr.append(rp);
     if (navigator.onLine === false) { const b = el('savedban', 'Offline — showing saved plan'); b.setAttribute('role', 'status'); }
   } else {
-    let ev = null; if (!tripLegs) ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur}, ss.soc, Date.now(), {...o, pin: pinFor(0)}); else if (!tripRes) return;
+    let ev = null; if (!tripLegs) ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur, terrain: trip.terrain}, ss.soc, Date.now(), {...o, pin: pinFor(0)}); else if (!tripRes) return;
     const legs = tripLegs ? tripRes.legs.map((r, i) => ({i, blocked: r.blocked, plan: r.ev && r.ev.plan, endMs: r.endMs, to: r.L.toText, ll: [r.L.dest[1], r.L.dest[0]]}))
       : [{i: 0, plan: ev.plan, endMs: ev.endMs, to: trip.to || ($('dest') && $('dest').value.trim()) || 'Destination', ll: [trip.dest[1], trip.dest[0]]}];
     items = []; let n = 0;
@@ -843,6 +949,7 @@ function renderPlan0() {
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
   readyLine(p, items);
   if (totTxt) el('tl-totals', totTxt).id = 'plantotals';
+  { const tt = planFrozen ? '' : terrainLine(); if (tt) el('tl-terrain', tt).id = 'terrainline'; }
   const tl = el('tl', ''), start = document.createElement('div');
   start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
   el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); el('tl-sub', startSub, sb); start.append(sd, sb, document.createElement('div')); tl.append(start);
@@ -890,6 +997,8 @@ function finishPlan() { // banners for stops that are close (precondition) or we
   p.querySelectorAll('.offban,.precond').forEach(e => e.remove());
   if (p.style.display === 'none') return;
   precondBanner(p);
+  if (adaptState && !planFrozen) { const bn = document.createElement('div'); bn.className = 'offban adaptban'; bn.id = 'adaptban'; bn.setAttribute('role', 'alert');
+    const tx = document.createElement('span'); tx.textContent = `Consumption higher than planned — ${adaptState.n ? 'Stop ' + adaptState.n : 'Destination'} arrival ${N0(adaptState.arrive)}%`; bn.append(tx, Object.assign(btn('Replan', () => { whOverride = adaptState.obs; planChanged = true; renderCar(); renderPlan(); }), {id: 'adaptreplan'})); p.prepend(bn); }
   const off = planNow.map((c, i) => [c, i + 1]).filter(([c]) => pendingOff.has(c.id));
   if (off.length) { const bn = document.createElement('div'); bn.className = 'offban'; bn.id = 'offban'; bn.setAttribute('role', 'alert');
     const tx = document.createElement('span'); tx.textContent = off.map(([c, n]) => `Stop ${n}`).join(', ') + (off.every(([c]) => (pendingOff.get(c.id) || {}).state === 'offline') ? ' went offline' : off.every(([c]) => (pendingOff.get(c.id) || {}).state !== 'offline') ? ' is no longer verified' : ' need attention') + ' — '; bn.append(tx, Object.assign(btn('Replan', replan), {id: 'replan'})); p.prepend(bn); }
@@ -898,7 +1007,7 @@ function finishPlan() { // banners for stops that are close (precondition) or we
 const shortName = t => String(t || '').split(',')[0].trim() || String(t || '');
 const ovPct = () => { const v = parseFloat(lsGet('trip_ov')); return v >= 1 && v <= 100 ? v : 80; };
 function computeTrip() {
-  const ss = startSoc(); if (!tripLegs || !ss) return null;
+  const ss = planStart(); if (!tripLegs || !ss) return null;
   const o = planOpts(), ovp = ovPct(), tot = {miles: 0, secs: 0, stops: 0, kwh: 0, cost: 0, unknown: 0, pending: 0, feasible: true};
   let soc = ss.soc, t = Date.now(), blocked = false; const legs = [];
   tripLegs.forEach((L, i) => {
@@ -906,7 +1015,7 @@ function computeTrip() {
     const r = {L, soc, depart: t};
     if (blocked) r.blocked = true;
     else {
-      const ev = r.ev = evalLeg(L, soc, t, {...o, pin: pinFor(i)}); r.endMs = ev.endMs;
+      const ev = r.ev = evalLeg(L, soc, t, {...o, pin: pinFor(i), adapt: i === 0 ? adaptInfo() : null}); r.endMs = ev.endMs;
       tot.stops += ev.stops; tot.kwh += ev.kwh; tot.cost += ev.cost; tot.unknown += ev.unknown; tot.pending += ev.pending;
       if (!ev.plan.feasible) { blocked = true; tot.feasible = false; }
       else {
@@ -984,7 +1093,7 @@ async function runTrip(fromText, dests) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning trip…';
   try {
-    planFrozen = null; mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
+    planFrozen = null; tripBase = whOverride = null; mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
     const gc = new Map(); let lastGeo = 0, lastRoute = 0;
     const geo = async q => { const k = q.toLowerCase(); if (gc.has(k)) return gc.get(k); const w = lastGeo + 1100 - Date.now(); if (w > 0) await sleep(w); lastGeo = Date.now(); const g = await geocode(q); gc.set(k, g); return g; }; // Nominatim ~1 req/s
     let o = me; if (fromText) { msg.textContent = `Finding ${fromText}…`; o = await geo(fromText); if (my !== reqSeq) return; }
@@ -1002,7 +1111,7 @@ async function runTrip(fromText, dests) {
     let sv = null; try { sv = JSON.parse(lsGet('trip_v1')); } catch (e) {}
     const same = sv && JSON.stringify(sv.dests) === JSON.stringify(dests) && (sv.from || '') === (fromText || '');
     tripOv = same && Array.isArray(sv.ov) ? sv.ov.slice(0, dests.length) : [];
-    tripLegs = legs; saveTrip(); syncClear();
+    tripLegs = legs; saveTrip(); syncClear(); let dep = Date.now(); legs.forEach(L => { loadTerrain(L, dep).then(() => { if (my === reqSeq) renderPlan(); }); dep += (L.secs || 0) * 1000; });
     msg.textContent = `${legs.length}-leg trip · ${N0(legs.reduce((a, L) => a + L.miles, 0))} mi · ${legs.reduce((a, L) => a + L.stations.length, 0)} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers along the way`;
     selectLeg(0);
     for (const L of legs) { await loadPrices(L.stations); if (my !== reqSeq) return; }
@@ -1013,7 +1122,7 @@ async function runRoute(fromText, destText) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
-    planFrozen = null; mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
+    planFrozen = null; tripBase = whOverride = null; mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
     const d = await geocode(destText); if (my !== reqSeq) return;
     let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); if (my !== reqSeq) return; o = await geocode(fromText); if (my !== reqSeq) return; }
     if (!o) throw new Error('No start: allow location or type a start');
@@ -1023,6 +1132,7 @@ async function runRoute(fromText, destText) {
     trip = {start, dest, line: r.line, miles: r.miles, secs: r.secs, from: fromText, to: destText}; sentAt.clear(); swaps.clear(); planSel = planEdit = null;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
     render(st); drawMap(st, r.line); updateTrip(); renderPlan();
+    loadTerrain(trip, Date.now()).then(() => { if (my === reqSeq) renderPlan(); });
   } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
 }
 

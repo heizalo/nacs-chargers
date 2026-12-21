@@ -1,0 +1,52 @@
+   [{"sel":".tl-send.next","fg":"rgb(0, 0, 0)","bg":"rgb(41,151,255)","fs":"14px","ratio":6.96}]
+   [{"sel":".tl-send.sec","fg":"rgb(41, 151, 255)","bg":"rgb(28,28,30)","fs":"14px","ratio":5.64},{"sel":".tl-send.sec","fg":"rgb(41, 151, 255)","bg":"rgb(28,28,30)","fs":"14px","ratio":5.64}]
+   []
+   [{"sel":".tl-chip","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"13px","ratio":15.63},{"sel":".tl-chip","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"13px","ratio":15.63}]
+   [{"sel":".tl-alt","fg":"rgb(152, 152, 157)","bg":"rgb(28,28,30)","fs":"20px","ratio":5.93},{"sel":".tl-alt","fg":"rgb(152, 152, 157)","bg":"rgb(28,28,30)","fs":"20px","ratio":5.93}]
+   [{"sel":".tl-sub","fg":"rgb(152, 152, 157)","bg":"rgb(28,28,30)","fs":"14px","ratio":5.93},{"sel":".tl-sub","fg":"rgb(152, 152, 157)","bg":"rgb(28,28,30)","fs":"14px","ratio":5.93}]
+   [{"sel":".tl-meta","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"17px","ratio":15.63},{"sel":".tl-meta","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"17px","ratio":15.63}]
+   [{"sel":".tl-name","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"17px","ratio":15.63},{"sel":".tl-name","fg":"rgb(245, 245, 247)","bg":"rgb(28,28,30)","fs":"17px","ratio":15.63}]
+   [{"sel":".sendst","fg":"rgb(48, 209, 88)","bg":"rgb(28,28,30)","fs":"12px","ratio":8.42},{"sel":".sendst","fg":"rgb(48, 209, 88)","bg":"rgb(28,28,30)","fs":"12px","ratio":8.42}]
+   [{"sel":".spill","fg":"rgb(48, 209, 88)","bg":"rgb(28,28,30)","fs":"13px","ratio":8.42},{"sel":".spill","fg":"rgb(48, 209, 88)","bg":"rgb(28,28,30)","fs":"13px","ratio":8.42}]
+   [{"sel":".rck","fg":"rgb(41, 151, 255)","bg":"rgb(28,28,30)","fs":"13px","ratio":5.64},{"sel":".rck","fg":"rgb(41, 151, 255)","bg":"rgb(28,28,30)","fs":"13px","ratio":5.64}]
+   [{"sel":".tl-adjust","fg":"rgb(41, 151, 255)","bg":"rgb(28,28,30)","fs":"15px","ratio":5.64}]
+   []
+   [{"sel":".tl-dot","fg":"rgb(255, 255, 255)","bg":"rgb(41,151,255)","fs":"14px","ratio":3.02},{"sel":".tl-dot","fg":"rgb(255, 255, 255)","bg":"rgb(255,59,48)","fs":"14px","ratio":3.55}]
+[aria] rows html <div id="tl_0:404766" class="tl-item tl-row pstop"><div class="tl-dot">1</div><div class="tl-body"><div class="pname tl-name"><span class="tl-net">eVgo · </span>Target Greenville #T1182</div><div class="tl-sub">Arrive 5:38 am · 35% · detour 0.2 mi</div><div class="tl-meta"><span class="spill on" title="live-available 3 DC free via mock"><i class="sdot"></i>Online · 3 free</span><button class="rck">Re-check</button></div></div><div class="tl-side"><button class="tl-chip" type="button" title="Change the charge level" aria-expanded="false">Recommended: charge 14 min → 71%</button><div class="tl-cost" title="~$10.71 at $0.40/kWh">$10.71</div><button class="tl-alt" type="button" title="Alternatives" aria-label="Alternatives for Target Greenville #T1182" aria-expanded="false">⋯</button><div class="tl-sendw"><button class="tl-send next" data-key="0:404766" data-sid="404766" id="plansend" aria-l
+[aria] row role/tabindex/keyboard [{"role":null,"tab":null,"tag":"DIV"},{"role":null,"tab":null,"tag":"DIV"}]
+[aria] stepper html <div class="tl-step"><button class="sec" type="button" aria-label="Lower charge level">−</button><span class="tl-stepv">Charge to 71%</span><button class="sec" type="button" aria-label="Raise charge level">+</button></div> || chip aria: true null
+[aria] focus after chip open INPUT#dest. Destination
+[aria] focus after + click (re-render) INPUT#dest. Destination
+[focus] focus after Send INPUT#dest. Destination
+[focus] focus after open alts INPUT#dest. Destination
+[focus] focus after Swap INPUT#dest. Destination
+[focus] send status live region <span class="sendst"></span> | any aria-live in plan []
+[focus] Send button aria-label? ["Send Concord, NC Rechargery Relay - Branchview Dr NE to car","Send Henderson, NC to car","Send TA Lewistown Road, Ashland, VA to car","Send Columbia to car"] | sent state text <span class="tl-sent">✓ Sent 2:48 am</span>
+[focus] keyboard: tab order first 12 stops inside plan ["BUTTON#addleg.sec + Add leg","BUTTON#. Plan route","INPUT#ccs. ","BUTTON#sortd.on Distance","BUTTON#sortp. Price","BUTTON#.rck Re-check","BUTTON#.nav Navigate","BUTTON#.sec Share","BUTTON#.car Send to car","BUTTON#.sec add Add stop","BUTTON#.rck Re-check","BUTTON#.nav Navigate"]
+[focus] row tap by keyboard: row focusable? -1
+[adv] adv {"id":"adv_maxDetour","typed":"-5","shown":"3","hint":null,"invalid":null,"msg":""}
+[adv] adv {"id":"adv_maxDetour","typed":"9999","shown":"3","hint":null,"invalid":null,"msg":""}
+[adv] adv {"id":"adv_maxDetour","typed":"abc","shown":"3","hint":null,"invalid":null,"msg":""}
+[adv] adv {"id":"adv_minStalls","typed":"2.5","shown":"2.5","stored":"{\"maxDetour\":3,\"priority\":\"stops\",\"minStalls\":2.5,\"minKw\":100,\"allowUnverified\":false,\"buffer\":2}","hint":null,"invalid":null,"msg":""}
+[adv] adv {"id":"adv_minKw","typed":"5000","shown":"100","stored":"{\"maxDetour\":3,\"priority\":\"stops\",\"minStalls\":2.5,\"minKw\":100,\"allowUnverified\":false,\"buffer\":2}","hint":null,"invalid":null,"msg":""}
+[adv] adv {"id":"adv_buffer","typed":"99","shown":"2","stored":"{\"maxDetour\":3,\"priority\":\"stops\",\"minStalls\":2.5,\"minKw\":100,\"allowUnverified\":false,\"buffer\":2}","hint":null,"invalid":null,"msg":""}
+[gc] GC-forced after 40 renderPlan() {"heapMB":5.2,"nodes":1367,"listeners":328,"docs":1} -> {"heapMB":5.2,"nodes":1369,"listeners":328,"docs":1}
+[gc] GC-forced after 6 more plans {"heapMB":5.4,"nodes":1359,"listeners":326,"docs":1} map layers 38
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 9,
+ "net_tesla_seen": 9,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 1,
+  "POST /send": 1
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send"]
+net-level tesla requests seen: [{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2

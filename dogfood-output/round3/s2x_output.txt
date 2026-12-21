@@ -1,0 +1,52 @@
+[plan] base stops: 1:Greer, SC Rechargery Relay -@157.1 arr 31.23 exp null to 66.98 | 2:Salisbury, NC Rechargery Rel@277.5 arr 21.92 exp 21.92 to 60.01 | 3:Shops at Erwin Mill@379.4 arr 21.6 exp 21.6 to 48.26 | 4:South Hill, VA Rechargery @ @449.7 arr 21.88 exp 21.88 to 72.23 | 5:Spotsylvania Town Center MB.@584.3 arr 21.9 exp 21.9 to 52.73
+[plan] base PLAN3 ok (arrive==prev chargeTo - cons, all within 1%)
+[plan] markers {"stop":["1","2","3","4","5"],"dest":1,"layers":7,"tips":["Greer, SC Rechargery Relay - SC-101","Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr","Shops at Erwin Mill","South Hill, VA Rechargery @ Wawa - Country Ln","Spotsylvania Town Center MB.HPC","Columbia"]}
+[plan] alts for stop 1 {"pick":{"id":461067,"mile":157.1,"score":4.79},"reach":187.5,"pos":0,"alts":[{"id":388205,"name":"Gaffney Outlet Marketplace MB.","mile":187.1,"trusted":true,"off":0.19758736183266362,"score":3.607,"ports":6,"inRange":true,"ahead":true},{"id":404766,"name":"Target Greenville #T1182","mile":147.5,"trusted":true,"off":0.18785321917020173,"score":3.231,"ports":0,"inRange":true,"ahead":true},{"id":473194,"name":"Walmart EV Charging","mile":37.8,"trusted":true,"off":0.30188987742957624,"score":1.626,"ports":1,"inRange":true,"ahead":true}]}
+[plan] alts for stop 2 {"pick":{"id":470688,"mile":277.5,"score":5.221},"reach":125.8,"pos":157.1,"alts":[{"id":446637,"name":"Concord, NC Rechargery Relay -","mile":262.4,"trusted":true,"off":0.45978678131941136,"score":4.564,"ports":2,"inRange":true,"ahead":true},{"id":467701,"name":"Gastonia, NC Rechargery Relay ","mile":220.9,"trusted":true,"off":0.24731822111990837,"score":3.061,"ports":2,"inRange":true,"ahead":true},{"id":466564,"name":"Walmart EV Charging","mile":253.4,"trusted":true,"off":0.9209930340806652,"score":2.286,"ports":0,"inRange":true,"ahead":true}]}
+[plan] alts for stop 3 {"pick":{"id":416893,"mile":379.4,"score":4.317},"reach":107.2,"pos":277.5,"alts":[]}
+[plan] alts for stop 4 {"pick":{"id":472161,"mile":449.7,"score":3.171},"reach":75.7,"pos":379.4,"alts":[]}
+[plan] alts for stop 5 {"pick":{"id":458949,"mile":584.3,"score":4.968},"reach":139.9,"pos":449.7,"alts":[{"id":468170,"name":"Fredericksburg, VA Rechargery ","mile":587.9,"trusted":true,"off":1.4421602880204678,"score":3.997,"ports":3,"inRange":true,"ahead":true},{"id":163740,"name":"Spotsylvania Towne Center (Spo","mile":584.3,"trusted":true,"off":0.33417394596629324,"score":3.283,"ports":0,"inRange":true,"ahead":true}]}
+[open] alts UI: [
+  'Gaffney Outlet Marketplace MB.HPC / detour 0.2 mi · 6 free · $0.46/kWh',
+  'Target Greenville #T1182 / detour 0.2 mi · 0 free · $0.55/kWh',
+  'Walmart EV Charging / detour 0.3 mi · 1 free · $0.46/kWh'
+]
+[open] alt btn aria <button class="tl-alt" type="button" title="Alternatives" aria-label="Alternatives for Greer, SC Rechargery Relay - SC-101" aria-expanded="true">⋯</button> focus after open: INPUT.
+[send12] before swap rows: ["1:✓ Sent 2:45 am","2:✓ Sent 2:45 am","3:unsent","4:unsent","5:unsent",":unsent"]
+[swap1] after swap1 stops: 1:Gaffney Outlet Marketplace M@187.1 arr 20.07 exp null to 55.76 | 2:Salisbury, NC Rechargery Rel@277.5 arr 21.92 exp 21.92 to 60.01 | 3:Shops at Erwin Mill@379.4 arr 21.6 exp 21.6 to 48.26 | 4:South Hill, VA Rechargery @ @449.7 arr 21.88 exp 21.88 to 72.23 | 5:Spotsylvania Town Center MB.@584.3 arr 21.9 exp 21.9 to 52.73
+[swap1] after swap1 PLAN3 ok (arrive==prev chargeTo - cons, all within 1%)
+[swap1] swapped to 388205 stop1 now 388205 markers {"stop":["1","2","3","4","5"],"dest":1,"layers":7,"tips":["Gaffney Outlet Marketplace MB.HPC","Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr","Shops at Erwin Mill","South Hill, VA Rechargery @ Wawa - Country Ln","Spotsylvania Town Center MB.HPC","Columbia"]}
+[swap1] rows after swap: ["1:unsent:MERCEDES_BENZ · Gaff","2:✓ Sent 2:45 am:IONNA · Salisbury, N","3:unsent:eVgo · Shops at Erwi","4:unsent:IONNA · South Hill, ","5:unsent:MERCEDES_BENZ · Spot",":unsent:Destination · Columb"]
+[swap1] focus after swap: INPUT#dest.
+[swap1] next highlight: 0:388205 POSTs total 2
+[swap2] stop2 alt count 3
+[swap2] DBG planAlt 0:470688 opts [ '446637', '467701', '466564' ] swaps [["0:0",388205]]
+[swap2] DBG after click swaps [["0:0",388205]]
+[swap2] after swap2(last alt) stops: 1:Gaffney Outlet Marketplace M@187.1 arr 20.07 exp null to 55.76 | 2:Salisbury, NC Rechargery Rel@277.5 arr 21.92 exp 21.92 to 60.01 | 3:Shops at Erwin Mill@379.4 arr 21.6 exp 21.6 to 48.26 | 4:South Hill, VA Rechargery @ @449.7 arr 21.88 exp 21.88 to 72.23 | 5:Spotsylvania Town Center MB.@584.3 arr 21.9 exp 21.9 to 52.73
+[swap2] after swap2(last alt) PLAN3 ok (arrive==prev chargeTo - cons, all within 1%)
+[swap2] markers {"stop":["1","2","3","4","5"],"dest":1,"layers":7,"tips":["Gaffney Outlet Marketplace MB.HPC","Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr","Shops at Erwin Mill","South Hill, VA Rechargery @ Wawa - Country Ln","Spotsylvania Town Center MB.HPC","Columbia"]}
+[reswap1] after re-swap1 stops: 1:Greer, SC Rechargery Relay -@157.1 arr 31.23 exp null to 66.98 | 2:Salisbury, NC Rechargery Rel@277.5 arr 21.92 exp 21.92 to 60.01 | 3:Shops at Erwin Mill@379.4 arr 21.6 exp 21.6 to 48.26 | 4:South Hill, VA Rechargery @ @449.7 arr 21.88 exp 21.88 to 72.23 | 5:Spotsylvania Town Center MB.@584.3 arr 21.9 exp 21.9 to 52.73
+[reswap1] after re-swap1 PLAN3 ok (arrive==prev chargeTo - cons, all within 1%)
+[reswap1] swaps [["0:0",461067]]
+[reswap1] markers {"stop":["1","2","3","4","5"],"dest":1,"layers":7,"tips":["Greer, SC Rechargery Relay - SC-101","Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr","Shops at Erwin Mill","South Hill, VA Rechargery @ Wawa - Country Ln","Spotsylvania Town Center MB.HPC","Columbia"]}
+[reswap1] rows final: ["1:✓ Sent 2:45 am","2:✓ Sent 2:45 am","3:unsent","4:unsent","5:unsent",":unsent"]
+[esc] Esc closes alts? false
+[esc] alt panel role/aria <div class="tl-alts"><div class="tl-alth">Alternatives</div><button class="tl-opt" type="button" data-id="388205"><span class="tl-optn">Gaffney Outlet Marketplace MB.HPC</span><span class="tl-optm">de
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 10,
+ "net_tesla_seen": 10,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 1,
+  "POST /send": 2
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send","POST /send"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2

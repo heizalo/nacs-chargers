@@ -1,0 +1,24 @@
+[setup] focus after real tap on Send: BODY#.wide2 haspin | connected=true | POSTs 1
+[setup] focus after real tap on chip: BODY#.wide2 haspin | connected=true
+[setup] focus after real tap on +: BODY#.wide2 haspin | connected=true
+[setup] focus after real tap on ⋯: BODY#.wide2 haspin | connected=true
+[setup] focus after real tap on alt option (swap): BODY#.wide2 haspin | connected=true
+[setup] scroll position preserved? scrollY 1201 plan top 58
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 9,
+ "net_tesla_seen": 9,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 1,
+  "POST /send": 1
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2
