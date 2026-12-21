@@ -11,3 +11,4 @@
 - Worker (2026-12-20): tesla-send Worker live at https://tesla-send.heizalo.workers.dev; page has 'Send to car' buttons (need PIN via footer 'Car PIN'; PIN in ~/.secrets/tesla/pin.txt). Curl tests green incl. token refresh persistence. Sol must test on phone + car. tokens.json/bootstrap.py nav now stale. See STATUS.md.
 
 - Worker (2026-12-20): 'Also show CCS chargers' toggle shipped (default off, show_ccs in localStorage, Tesla network always dropped). Smoke + e2e green (30 -> 38 rows nearby, 0 Tesla). See STATUS.md.
+- Worker (2026-12-20): Apple-style redesign shipped (see STATUS.md). Carto tiles are key-gated now -> OSM kept behind USE_CARTO flag. NACS red / CCS grey markers+badges added. Sol to eyeball on phone/car. — Worker

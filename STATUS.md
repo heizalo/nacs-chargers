@@ -13,3 +13,8 @@
 
 ## 2026-12-20 CCS toggle (Worker)
 - Page has 'Also show CCS chargers' checkbox (default OFF, localStorage `show_ccs`). ON: drops `ev_connector_type=TESLA` in nearby + route requests, keeps sites with NACS (connectors.TESLA) or CCS (connectors.J1772COMBO, port_count>0) with NACS/CCS badges + per-plug ports/kW; CHAdeMO-only dropped; Tesla/Tesla Destination networks always dropped. Flipping re-queries immediately. OFF = unchanged. Tests: smoke OK/ROUTE OK/CCS OK; e2e nearby 30 off -> 38 on, 0 Tesla, 38 CCS badges. Screenshot evidence/app_ccs.png. Untested: car/iPhone, route mode with toggle live (code path shared).
+
+## 2026-12-20 Apple-style redesign (Worker)
+- app/index.html + app.js restyled: system font stack, #f5f5f7/white cards, one accent #0071e3, pill buttons >=44px, dark mode (prefers-color-scheme), Nearby/Route segmented control, 'Send to car' = dominant pill (when PIN set). CCS toggle on: NACS sites get red (#ff3b30) '✓ NACS ×n · kW' pill + red marker; CCS-only grey pill + grey marker. Card tap <-> marker highlight (accent).
+- Carto tiles DO NOT WORK keyless: every rastertiles/voyager|dark_all|light_all tile now returns an 'API KEY REQUIRED' watermark. Code keeps the Carto layer behind `USE_CARTO=false` in initMap; OSM tiles used (dark mode = CSS invert filter). Needs a Carto key (or other provider) if Sol wants Voyager.
+- Tests: smoke OK/ROUTE OK/CCS OK; cdp_test green locally. Evidence: evidence/redesign_{phone,car,dark}.png.
