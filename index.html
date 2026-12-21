@@ -41,9 +41,9 @@ button.sec{background:var(--fill);color:var(--acc);font-weight:500}
 .meta{font-size:13px;color:var(--sec);margin-top:4px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
 .send{order:-1;display:none;flex:1 1 100%;align-items:center;gap:12px}
-body.car .send{display:flex}
+body.haspin .send{display:flex}
 button.car{flex:1;min-height:52px;font-size:17px}
-body.car .row button.nav{background:var(--fill);color:var(--acc);font-weight:500}
+body.haspin .row button.nav{background:var(--fill);color:var(--acc);font-weight:500}
 .sendst{font-size:15px;color:var(--ok)}.sendst.err{color:var(--err)}
 button.add{background:var(--fill);color:var(--acc)}
 #trip,#fallback{display:none;background:var(--card);border-radius:16px;padding:16px 20px;margin:12px 0;box-shadow:var(--shadow)}
@@ -82,7 +82,44 @@ h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8p
 #trip{order:3;position:sticky;bottom:12px;max-height:45vh;overflow-y:auto;z-index:5;box-shadow:0 -2px 16px rgba(0,0,0,.18)}
 footer{order:4;margin-top:auto;padding-bottom:12px}
 }
+
+/* ---- Car mode (Tesla in-car browser): big type, 56px targets. Class body.car; body.haspin = PIN set. ---- */
+#pinbtn{display:none}
+body.car:not(.haspin) #pinbtn{display:block;width:100%;margin:0 0 12px}
+body.car{font-size:20px}
+body.car main{padding:20px 20px 40px}
+body.car button{min-height:56px!important;font-size:20px!important;padding:0 24px}
+body.car input[type=text],body.car input:not([type]),body.car input[type=number]{min-height:56px!important;font-size:20px}
+body.car h1{display:none}
+body.car #msg{font-size:18px;min-height:26px}
+body.car .net{font-size:16px}body.car .name{font-size:24px}body.car .dist{font-size:20px}body.car .addr{font-size:18px}body.car .meta{font-size:16px}
+body.car .badge{font-size:16px;padding:4px 12px}
+body.car .cpct{font-size:40px}body.car .cbar{height:12px}
+body.car .pname{font-size:22px}body.car .pstop,body.car #trip div:not(.name):not(.bar),body.car .sendst,body.car #carcard details,body.car #ccsl{font-size:18px}
+body.car #trip a,body.car #fallback a{font-size:20px;min-height:56px;line-height:56px}
+body.car #carcard summary{min-height:56px;line-height:56px;font-size:18px}
+body.car #carcard label{min-height:56px}
+body.car #ccsl{min-height:56px}body.car #ccsl input{width:30px;height:30px}
+body.car .row button.sec:not(.add),body.car #trip .bar{display:none}
+body.car .send{order:-1}body.car .send button.car{font-size:22px!important;min-height:64px!important;flex:1}
+body.car footer{font-size:18px}body.car footer a{min-height:56px;line-height:56px;margin-right:24px}
+body.car .pin{width:22px;height:22px}
+body.car .leaflet-control-zoom a{width:52px;height:52px;line-height:52px;font-size:30px}
+body.car .leaflet-tooltip{font-size:18px}
+@media(min-width:900px){
+body.car main{width:520px;padding:10px 20px 0}
+body.car #map{left:520px}
+body.car .row{padding:12px 20px 16px;margin:10px 0}
+body.car .row>.net{font-size:16px}
+body.car .bar{margin-top:10px;gap:12px}
+body.car .send{flex:2 1 0}body.car .row button.nav{flex:1 1 0}
+body.car #carcard{padding:10px 20px}
+body.car #carcard>.bar button,body.car #carcard>.bar button{padding:0 20px}
+body.car #plan{padding:12px 20px 16px}
+body.car #trip{padding:12px 20px}
+}
 </style></head><body class="wide2"><main>
+<button id="pinbtn">Enter Car PIN</button>
 <h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
 <div id="carcard"></div>
 <div id="plan"></div>
@@ -94,7 +131,7 @@ footer{order:4;margin-top:auto;padding-bottom:12px}
 <label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
 <div id="trip"></div><div id="fallback"></div>
 <div id="list"></div>
-<footer><a href="#" id="pinlink">Car PIN</a></footer>
+<footer><a href="#" id="pinlink">Car PIN</a><a href="#" id="carlink">Car mode</a></footer>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>

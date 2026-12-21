@@ -107,6 +107,11 @@ function planCharging(routeMiles, chargers, startSoc, o = {}) {
 if (typeof module !== 'undefined') module.exports = {socAfter, planCharging, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
+// Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
+const CAR_MODE = typeof location !== 'undefined' && (new URLSearchParams(location.search).has('car') ||
+  (() => { let v = null; try { v = localStorage.getItem('car_mode'); } catch (e) {} return v === '1' || (v !== '0' && /Tesla/i.test(navigator.userAgent)); })());
+if (typeof document !== 'undefined' && CAR_MODE) document.body.classList.add('car');
+let posSrc = null;
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
 let map, layer, tiles, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
@@ -128,9 +133,9 @@ function initMap() {
   const fit = () => map.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
 }
 const ACC = '#0071e3';
-const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: [20, 20], iconAnchor: [10, 10]});
+const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: CAR_MODE ? [28, 28] : [20, 20], iconAnchor: CAR_MODE ? [14, 14] : [10, 10]});
 function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId;
-  m.setStyle({radius: sel ? 10 : 7, color: '#fff', weight: 2.5, fillColor: sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: 1}); if (sel) m.bringToFront(); }
+  m.setStyle({radius: CAR_MODE ? (sel ? 17 : 14) : (sel ? 10 : 7), color: '#fff', weight: 2.5, fillColor: sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: 1}); if (sel) m.bringToFront(); }
 function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -144,7 +149,7 @@ function drawMap(stations, line) {
   if (me) { if (!meMarker) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
   if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 5, opacity: .85}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
-    const m = L.circleMarker([s.latitude, s.longitude], {radius: 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
+    const m = L.circleMarker([s.latitude, s.longitude], {radius: CAR_MODE ? 14 : 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
     m.bindTooltip(s.station_name); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
   });
   if (pts.length > 1) map.fitBounds(pts, {padding: [20, 20]}); else if (pts.length) map.setView(pts[0], 11);
@@ -171,12 +176,12 @@ function plugText(s) { // CCS mode only: 'NACS 4 · 250 kW  CCS 2 · 150 kW'
 }
 const TESLA_SEND_URL = 'https://tesla-send.heizalo.workers.dev/send';
 function hasPin() { try { return !!localStorage.getItem('tesla_pin'); } catch (e) { return false; } }
-function syncPin() { if (typeof document !== 'undefined') document.body.classList.toggle('car', hasPin()); }
+function syncPin() { if (typeof document !== 'undefined') document.body.classList.toggle('haspin', hasPin()); }
 function setPin() {
   const cur = hasPin() ? ' (a PIN is set; leave empty and OK to clear)' : '';
   const v = prompt('Car PIN' + cur, ''); if (v === null) return;
   if (v.trim()) localStorage.setItem('tesla_pin', v.trim()); else localStorage.removeItem('tesla_pin');
-  syncPin(); renderCar(); if (hasPin()) fetchCar(false); renderPlan();
+  syncPin(); if (CAR_MODE) { location.reload(); return; } renderCar(); if (hasPin()) fetchCar(false); renderPlan();
 }
 function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car. text=null -> caller sets onclick
   const w = document.createElement('span'); w.className = 'send';
@@ -256,7 +261,7 @@ function updateTrip() {
 // ---- Tesla battery card + charging plan (UI) ----
 const CAR_URL = 'https://tesla-send.heizalo.workers.dev/car';
 const SET_DEF = {car_whmi: 280, car_kwh: 75, car_reserve: 10};
-let carData = null, carMsg = '', carBusy = false, sentN = 0;
+let carT = 0, carData = null, carMsg = '', carBusy = false, sentN = 0;
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const setting = k => { const v = parseFloat(lsGet(k)); return v > 0 ? v : SET_DEF[k]; };
 function manualBatt() { const v = parseFloat(lsGet('car_batt')); return v >= 0 && v <= 100 ? v : null; }
@@ -269,7 +274,7 @@ function startSoc() { // car data if fresh (<15 min), else manual override, else
 }
 const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
 async function fetchCar(wake) {
-  if (!hasPin() || carBusy) return; carBusy = true; carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
+  if (!hasPin() || carBusy) return; carBusy = true; carT = Date.now(); carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
   try {
     const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}});
     const j = await r.json().catch(() => ({}));
@@ -371,6 +376,7 @@ async function runRoute(fromText, destText) {
   } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
 }
 
+const posNote = () => CAR_MODE && posSrc ? ' · Position: ' + posSrc : '';
 async function run(loc) {
   if (window.showSeg) showSeg(false);
   const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none'; renderPlan();
@@ -378,13 +384,13 @@ async function run(loc) {
   try {
     const l = loc.location ? await geocode(loc.location) : loc; if (loc.location) me = l;
     const st = await search(l);
-    msg.textContent = st.length ? `${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 50 mi` : 'None found within 50 mi.';
+    msg.textContent = st.length ? `${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 50 mi` + posNote() : 'None found within 50 mi.' + posNote();
     render(st);
   } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 if (typeof document !== 'undefined') {
-  initMap(); syncPin(); renderCar(); fetchCar(false);
+  initMap(); syncPin(); renderCar();
   const seg = r => { $('segn').classList.toggle('on', !r); $('segr').classList.toggle('on', r); $('f').classList.toggle('hide', r); $('rf').classList.toggle('hide', !r); };
   $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
   window.showSeg = seg;
@@ -394,20 +400,35 @@ if (typeof document !== 'undefined') {
     else if (me) run(me); else { const q = $('q').value.trim(); if (q) run({location: q}); } }; $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
   $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
+  $('pinbtn').onclick = setPin;
+  const cl = $('carlink'); cl.textContent = 'Car mode: ' + (CAR_MODE ? 'on' : 'off');
+  cl.onclick = e => { e.preventDefault(); try { localStorage.setItem('car_mode', CAR_MODE ? '0' : '1'); } catch (x) {}
+    location.href = location.pathname + location.search.replace(/([?&])car(=[^&]*)?(&|$)/, (m, p, v, n) => n ? p : '').replace(/[?&]$/, ''); };
   const msg = $('msg');
-  if (!navigator.geolocation) msg.textContent = 'No geolocation. Enter ZIP or city, state.';
-  else {
-    // Live tracking: first fix runs the search; later fixes move the "You" dot, refresh distances,
-    // and re-search nearby once the car has moved > 2 mi since the last search (at most every 60 s).
-    let last = null, lastT = 0;
-    navigator.geolocation.watchPosition(p => {
-      me = {latitude: p.coords.latitude, longitude: p.coords.longitude};
-      if (!last) { last = me; lastT = Date.now(); run(me); return; }
-      if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(map); } }
-      const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]);
-      if (mode === 'nearby' && moved > 2 && Date.now() - lastT > 60000) { last = me; lastT = Date.now(); run(me); }
-      else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
-    }, e => { if (!last) msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
-    {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
-  }
+  // One position pipeline: every fix (car or browser) moves the You dot and re-sorts distances; the first runs the search,
+  // and nearby re-queries AFDC once the car has moved > 2 mi and > 60 s since the last query.
+  let last = null, lastT = 0;
+  const onFix = l => {
+    me = {latitude: l.latitude, longitude: l.longitude};
+    if (!last) { last = me; lastT = Date.now(); run(me); return; }
+    if (map) { if (meMarker) meMarker.setLatLng([me.latitude, me.longitude]); else { meMarker = L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(map); } }
+    const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]);
+    if (mode === 'nearby' && moved > 2 && Date.now() - lastT > 60000) { last = me; lastT = Date.now(); run(me); }
+    else if (mode === 'nearby' && cur.length) { cur.forEach(s => s.distance = hav([me.longitude, me.latitude], [s.longitude, s.latitude])); cur.sort((a, b) => a.distance - b.distance); render(cur); }
+  };
+  const browserGeo = () => {
+    if (!navigator.geolocation) { msg.textContent = 'No geolocation. Enter ZIP or city, state.'; return; }
+    posSrc = 'browser';
+    navigator.geolocation.watchPosition(p => onFix(p.coords), e => { if (!last) msg.textContent = 'Location unavailable (' + e.message + '). Enter ZIP or city, state.'; },
+      {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
+  };
+  // Car position: numeric lat/lon from the Worker with gps_ts < 10 min old.
+  const carFix = () => { const d = carData; return d && typeof d.lat === 'number' && typeof d.lon === 'number' && typeof d.gps_ts === 'number' && Date.now() - d.gps_ts < 600000 ? {latitude: d.lat, longitude: d.lon} : null; };
+  if (CAR_MODE && hasPin()) {
+    msg.textContent = 'Reading car position…';
+    fetchCar(false).then(() => { const f = carFix(); if (f) { posSrc = 'car'; onFix(f); } else browserGeo(); });
+    // Auto-refresh every 5 min, only while the page is visible (never while hidden); catch up when it becomes visible again.
+    const tick = () => { if (document.visibilityState === 'visible' && Date.now() - carT >= 300000 - 1000) fetchCar(false).then(() => { const f = posSrc === 'car' && carFix(); if (f) onFix(f); }); };
+    setInterval(tick, 30000); document.addEventListener('visibilitychange', tick);
+  } else { fetchCar(false); browserGeo(); }
 }
