@@ -1,0 +1,42 @@
+[plan] plan 404766:Target Greenvi | 470688:Salisbury, NC  | 391195:Henderson, NC | 460083:TA Lewistown R
+[a-trustloss] status req params [{"t":1797836987936,"step":"a-trustloss","network":"IONNA","id":"953eb9ef-5663-4ace-83d3-92380dd5c43c","lat":"35.631112","lon":"-80.488256","afdc_status":"E","afdc_confirmed":"2026-12-20","afdc_open":"2026-09-30","dc_count":"4"}] n 1
+[a-trustloss] banner Stop 2 is no longer verified — Replan role=alert
+[a-trustloss] plan unchanged? 404766:Target Greenvi | 470688:Salisbury, NC  | 391195:Henderson, NC | 460083:TA Lewistown R
+[a-trustloss] row2 pill Unverified
+[a-trustloss] banner focus/position {"top":331.703125,"h":85,"parentFirst":true,"replanH":36}
+[a-trustloss] after Replan 404766:Target Greenvi | 446637:Concord, NC Re | 391195:Henderson, NC | 460083:TA Lewistown R | banner null
+[a-trustloss] excluded [470688] statMap for excluded {"state":"unknown","ports_total":6,"ports_available":3,"ports_dc":6,"dc_available":3,"checked_at":"2026-12-21T07:09:47.936Z","source":null,"trusted":false,"reason":"no live source; no afdc fields"}
+[b-two] after offline s1 banner Stop 1 went offline — Replan role=alert
+[b-two] after + trustloss s3 banner Stop 1, Stop 3 need attention — Replan role=alert
+[c-flap] s1 recovered online -> banner Stop 1, Stop 3 need attention — Replan role=alert
+[c-flap] s3 recovered -> banner Stop 1, Stop 3 need attention — Replan role=alert
+[d-sticky] after replan s1 excluded 461067:Greer, SC Rech | 446637:Concord, NC Re | 416893:Shops at Erwin | 472161:South Hill, VA | 163740:Spotsylvania T
+[d-sticky] re-submit route (status all online now)
+[d-sticky] plan after resubmit 461067:Greer, SC Rech | 446637:Concord, NC Re | 416893:Shops at Erwin | 472161:South Hill, VA | 163740:Spotsylvania T | excluded [] | statMap offline entries ["470688:unknown","404766:offline","391195:unknown"]
+[e-auto] auto re-check requests seen: 16 | banner null
+[f-sent] sent stop1 now offline: banner Stop 1 went offline — Replan role=alert | row1 sent text ✓ Sent 2:10 am
+[f-sent] after replan 461067:Greer, SC Rech | 470688:Salisbury, NC  | 391195:Henderson, NC | 460083:TA Lewistown R | rows ["1:unsent","2:unsent","3:unsent","4:unsent",":unsent"] | next 0:461067
+[g-fail] 500: banner null plan 461067:Greer, SC Rech | 470688:Salisbury, NC  | 391195:Henderson, NC | 460083:TA Lewistown R
+[g-fail] hang 8s: banner null rck disabled? true
+{
+ "errors": [],
+ "console": [
+  "[g-fail] log-error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=84b3ff"
+ ],
+ "tesla_total": 40,
+ "net_tesla_seen": 40,
+ "tesla_by_path": {
+  "OPTIONS /prices": 4,
+  "POST /prices": 7,
+  "OPTIONS /car": 3,
+  "GET /car": 3,
+  "GET /status": 21,
+  "OPTIONS /send": 1,
+  "POST /send": 1
+ },
+ "loads": 2
+}
+statusReqs total 1
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","GET /status","GET /status","GET /status","OPTIONS /car","GET /car","OPTIONS /prices","POST /prices","POST /prices","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","GET /status","OPTIONS /car","GET /car","OPTIONS /prices","POST /prices","POST /prices","OPTIONS /send","POST /send","GET /status","GET /status"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=953eb9ef-5663-4ace-83d3-92380dd5c43c&lat=35.631112&lon=-8"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L5734501248498362119&lat=36.3344838&lon"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=953eb9ef-5663-4ace-83d3-92380dd5c43c&lat=35.631112&lon=-8"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L5734501248498362119&lat=36.3344838&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=BP_PULSE&id=c1eaa0e3-d620-4a14-a58a-36faa7f243b4&lat=37.723145&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=953eb9ef-5663-4ace-83d3-92380dd5c43c&lat=35.631112&lon=-8"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L5734501248498362119&lat=36.3344838&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=BP_PULSE&id=c1eaa0e3-d620-4a14-a58a-36faa7f243b4&lat=37.723145&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=953eb9ef-5663-4ace-83d3-92380dd5c43c&lat=35.631112&lon=-8"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L5734501248498362119&lat=36.3344838&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=BP_PULSE&id=c1eaa0e3-d620-4a14-a58a-36faa7f243b4&lat=37.723145&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=953eb9ef-5663-4ace-83d3-92380dd5c43c&lat=35.631112&lon=-8"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L5734501248498362119&lat=36.3344838&lon"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=BP_PULSE&id=c1eaa0e3-d620-4a14-a58a-36faa7f243b4&lat=37.723145&lon"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=eVgo+Network&id=81286&lat=34.8299915&lon=-82.3072549&afdc_status=E"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/status?network=IONNA&id=84b3ff1d-1102-4072-8518-5643dd0ca1cf&lat=34.888105&lon=-8"}]
+live third-party fetches: 0 page loads: 2

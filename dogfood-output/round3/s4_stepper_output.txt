@@ -1,0 +1,42 @@
+[plan] base {"stops":[{"n":1,"arr":34.9,"to":70.6,"min":14,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":73.9,"min":19,"ed":false,"ok":true},{"n":3,"arr":22,"to":69.4,"min":17,"ed":false,"ok":true},{"n":4,"arr":22,"to":67.9,"min":16,"ed":false,"ok":true}],"totals":"Total 13 h 57 min · 667 mi · 4 charging stops · 136 kWh · $61","dest":["Arrive 4:09 pm · 22%"]}
+[down] stepper open Charge to 74% | aria <button class="sec" type="button" aria-label="Lower charge level">−</button><span class="tl-stepv">Charge to 74%</span><button class="sec" type="button" aria-label="Raise charge level">+</button>
+[down]   − press 1 Charge to 69% | chip Recommended: charge 17 min → 69%
+[down]   − press 2 Charge to 64% | chip Recommended: charge 14 min → 64%
+[down]   − press 3 Charge to 59% | chip Recommended: charge 11 min → 59%
+[down]   − press 7 Charge to 39% | chip Recommended: charge 0 min → 39%
+[down]   − press 8 Charge to 34% | chip Recommended: charge 0 min → 34%
+[down]   − press 9 Charge to 29% | chip Recommended: charge 0 min → 29%
+[down]   − press 10 Charge to 24% | chip Recommended: charge 0 min → 24%
+[down]   − press 11 Charge to 22% | chip Recommended: charge 0 min → 22%
+[down]   − press 12 Charge to 22% | chip Recommended: charge 0 min → 22%
+[down] after lowering stop 2 to min {"stops":[{"n":1,"arr":34.9,"to":70.6,"min":14,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":22,"min":0,"ed":true,"ok":true}],"gap":"No verified charger within range after mile 278. Try “Also show CCS chargers”.","dest":[]}
+[down] chip text when edited: Recommended: charge 0 min → 22% | class tl-chip edited
+[down] next rows ["1:Arrive 5:03 am · 35% · detour 0.2 mi | Recommended: charge 14 min → 71%","2:Arrive 7:47 am · 22% · detour 0.2 mi | Recommended: charge 0 min → 22%"]
+[auto] after Auto {"stops":[{"n":1,"arr":34.9,"to":70.6,"min":14,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":73.9,"min":19,"ed":false,"ok":true},{"n":3,"arr":22,"to":69.4,"min":17,"ed":false,"ok":true},{"n":4,"arr":22,"to":67.9,"min":16,"ed":false,"ok":true}],"totals":"Total 13 h 57 min · 667 mi · 4 charging stops · 136 kWh · $61","dest":["Arrive 4:09 pm · 22%"]}
+[up] stop1 value after 9 + Charge to 100%
+[up] 3 more + Charge to 100% | upDisabled? false
+[up] snap {"stops":[{"n":1,"arr":34.9,"to":70.6,"min":14,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":100,"min":51,"ed":true,"ok":true},{"n":3,"arr":35.6,"to":72.2,"min":15,"ed":false,"ok":true},{"n":4,"arr":21.9,"to":52.7,"min":9,"ed":false,"ok":true}],"totals":"Total 14 h 19 min · 667 mi · 4 charging stops · 136 kWh · $61","dest":["Arrive 4:31 pm · 22%"]}
+[down1] stop1 min: Charge to 22% {"stops":[{"n":1,"arr":34.9,"to":70.6,"min":14,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":22,"min":0,"ed":true,"ok":true}],"gap":"No verified charger within range after mile 278. Try “Also show CCS chargers”.","dest":[]}
+[persist] after renderPlan false:70.6,true:22
+[persist] after 31 s timer false:70.6,true:22
+[persist] after reload: plan visible? none departEd 0 ls keys tesla_pin,adv_open,car_open,sort_mode,car_batt
+[swap] stop1 edited to Charge to 81%
+[swap] after swapping edited stop 1 {"stops":[{"n":1,"arr":31.2,"to":67,"min":13,"ed":false,"ok":true},{"n":2,"arr":21.9,"to":73.9,"min":19,"ed":false,"ok":true},{"n":3,"arr":22,"to":69.4,"min":17,"ed":false,"ok":true},{"n":4,"arr":22,"to":67.9,"min":16,"ed":false,"ok":true}],"totals":"Total 13 h 56 min · 667 mi · 4 charging stops · 136 kWh · $61","dest":["Arrive 4:08 pm · 22%"]} departEd [[404766,81]]
+[resubmit] after resubmit departEd 0 swaps 0
+[targets-phone] phone sizes ["tl-adjust/Adjust 52x36","rck/Re-check 82x32","tl-chip/Recommende 69x74","tl-alt/⋯ 44x34","tl-send/Send 70x34","tl-send/Send 69x34","sec/− 44x44","sec/+ 44x44","sec/Auto 60x44","tl-chip/Recommende 69x90"]
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 12,
+ "net_tesla_seen": 12,
+ "tesla_by_path": {
+  "OPTIONS /prices": 3,
+  "POST /prices": 5,
+  "OPTIONS /car": 2,
+  "GET /car": 2
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","OPTIONS /prices","POST /prices","POST /prices"]
+net-level tesla requests seen: [{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"}]
+live third-party fetches: 0 page loads: 2

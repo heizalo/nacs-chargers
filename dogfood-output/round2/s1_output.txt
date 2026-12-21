@@ -1,0 +1,6 @@
+Warning: Detected unsettled top-level await at file:///Users/sol/nacs-chargers/dogfood-output/round2/s1_planner_ui.mjs:16
+  S('load'); await goto('', 3000); await ev("localStorage.tesla_pin='000000';localStorage.car_open='1';localStorage.adv_open='1';localStorage.car_batt='90'"); await goto('', 3500);
+                                   ^
+
+
+

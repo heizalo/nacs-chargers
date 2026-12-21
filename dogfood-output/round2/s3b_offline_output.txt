@@ -1,0 +1,17 @@
+[setup] query ids ["81286","953eb9ef-5663-4ace-83d3-92380dd5c43c","US-RIV-L5734501248498362119","c1eaa0e3-d620-4a14-a58a-36faa7f243b4"]
+[setup] plan ["1. Target Greenville #T1182 [online · 3/6 free]","2. Salisbury, NC Rechargery Rela [online · 3/6 free]","3. Henderson, NC [online · 3/6 free]","4. TA Lewistown Road, Ashland, V [online · 3/6 free]"]
+[offline1] banner: Stop 2 went offline — Replan | list ["1. Target Greenville #T1182 [online · 3/6 free]","2. Salisbury, NC Rechargery Rela [offline]","3. Henderson, NC [online · 3/6 free]","4. TA Lewistown Road, Ashland, V [online · 3/6 free]"]
+[offline1] offban role alert focusable replan BUTTON
+[offline1] banner after re-render: Stop 2 went offline — Replan
+[offline1] after Replan: ["1. Target Greenville #T1182 [online · 3/6 free]","2. Concord, NC Rechargery Relay  [online · 3/6 free]","3. Henderson, NC [online · 3/6 free]","4. TA Lewistown Road, Ashland, V [online · 3/6 free]"] | banner null | excluded [470688]
+[offline1] exclusion undo UI present? false | text hints false
+[offline2] two offline banner: Stop 1, Stop 2 went offline — Replan | #offban 1
+[offline2] after replan: ["1. Greer, SC Rechargery Relay -  [online · 3/6 free]","2. Walmart EV Charging [online · 3/6 free]","3. Shops at Erwin Mill [online · 3/6 free]","4. South Hill, VA Rechargery @ W [online · 3/6 free]","5. Spotsylvania Town Center MB.H [online · 3/6 free]"] | banner null
+[flap] flap offline banner Stop 3 went offline — Replan
+[flap] after back online: banner null | pill ["1. Greer, SC Rechargery Relay -  [online · 3/6 free]","2. Walmart EV Charging [online · 3/6 free]","3. Shops at Erwin Mill [online · 3/6 free]","4. South Hill, VA Rechargery @ W [online · 3/6 free]","5. Spotsylvania Town Center MB.H [online · 3/6 free]"]
+[unplanned] rck buttons in list rows 25
+[pill] online + ports_available null: ["1. Greer, SC Rechargery Relay -  [online · 3/6 free]","2. Walmart EV Charging [online · 3/6 free]","3. Shops at Erwin Mill [online · 3/6 free]","4. South Hill, VA Rechargery @ W [online · 3/6 free]","5. Spotsylvania Town Center MB.H [online · 3/6 free]"]
+[pill] online + 0 free: ["1. Greer, SC Rechargery Relay -  [online · 3/6 free]","2. Walmart EV Charging [online · 3/6 free]","3. Shops at Erwin Mill [online · 3/6 free]","4. South Hill, VA Rechargery @ W [online · 3/6 free]","5. Spotsylvania Town Center MB.H [online · 3/6 free]"]
+[pill] online + ports_total 0: ["1. Greer, SC Rechargery Relay -  [online · 3/6 free]","2. Walmart EV Charging [online · 3/6 free]","3. Shops at Erwin Mill [online · 3/6 free]","4. South Hill, VA Rechargery @ W [online · 3/6 free]","5. Spotsylvania Town Center MB.H [online · 3/6 free]"]
+{"errors":[],"console":[],"tesla_total":12,"tesla_by_path":{"OPTIONS /prices":2,"POST /prices":3,"OPTIONS /car":1,"GET /car":1,"GET /status":5},"loads":2}
+live third-party fetches: 0

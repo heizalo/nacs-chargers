@@ -1,0 +1,68 @@
+[setup] PLAN(afdc-only trust): Charging plan | Start ~90% (manual) · 280 Wh/mi · 75 kWh · floor 20% · ceiling 80% · 667 mi. All numbers are estimates (no elevation, weather or speed). | 1. Target Greenville #T1182 | mile 147 · NACS · 350 kW · detour 0.2 mi | arrive 35% → leave % · 14 min · $12 | arrive ~3:49 am · +27 kWh · ~$11.51 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | AFDC confirmed Dec 2026 | Re-check | Add stop | 2. Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr | mile 278 · NACS · 400 kW · detour 0.2 mi | arrive 31% → leave % · 17 min · $14 | arrive ~6:33 am · +32 kWh · ~$13.72 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | AFDC co
+[setup] stops [{"n":"1. Target Greenville #T1182","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"2. Salisbury, NC Rechargery Relay @ Circ","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"3. Henderson, NC","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"4. TA Lewistown Road, Ashland, VA","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false}]
+[recheck-afdc] statusReqs params: [{"t":1797832721446,"step":"recheck-afdc","network":"eVgo Network","id":"81286","lat":"34.8299915","lon":"-82.3072549"}]
+[recheck-afdc] after recheck stops [{"n":"1. Greer, SC Rechargery Relay - SC-101","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"2. Salisbury, NC Rechargery Relay @ Circ","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"3. Henderson, NC","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false},{"n":"4. TA Lewistown Road, Ashland, VA","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":false}]
+[recheck-afdc] PLAN after: Charging plan | Start ~90% (manual) · 280 Wh/mi · 75 kWh · floor 20% · ceiling 80% · 667 mi. All numbers are estimates (no elevation, weather or speed). | 1. Greer, SC Rechargery Relay - SC-101 | mile 157 · NACS · 400 kW · detour 0.4 mi | arrive 31% → leave % · 13 min · $12 | arrive ~4:00 am · +27 kWh · ~$11.53 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | AFDC confirmed Dec 2026 | Re-check | Add stop | 2. Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit
+[lock] 3 rapid clicks -> /status reqs: 1 | disabled now: true
+[lock] button re-enabled after ~s: 30.9
+[lock2] lock after re-render (stop3 clicked, stop 2 should be enabled again, 3 disabled): [false,false,true,false] reqs 1
+[offline1] planned ids [461067,470688,391195,460083]
+[offline1] offline banner: null
+[offline1] stop pills now ["AFDC confirmed Dec 2026","online · 3/6 free","online · 3/6 free","AFDC confirmed Dec 2026"]
+[offline1] plan list unchanged? true
+[offline1] after Replan ["1. Greer, SC Rechargery Relay - SC-101","2. Salisbury, NC Rechargery Relay @ Circ","3. Henderson, NC","4. TA Lewistown Road, Ashland, VA"] banner: null excluded []
+[offline2] ids2 [461067,470688,391195,460083]
+[offline2] two-offline banner: null | #offban count 0
+[offline2] after replan(2): ["1. Greenville, SC / AFDC confirmed Dec 2026","2. Salisbury, NC Rechargery Relay @ Circ / online · 3/6 free","3. Henderson, NC / online · 3/6 free","4. TA Lewistown Road, Ashland, VA / AFDC confirmed Dec 2026"] null
+[status-fail] 500 -> pill: {"n":"1. Greenville, SC","pill":"AFDC confirmed Dec 2026","cls":"spill afdc","rck":true} btn disabled (30s lock even on failure): true
+[status-hang] hang -> aborted after 8 s? pill {"n":"2. Salisbury, NC Rechargery Relay @ Circ","pill":"online · 3/6 free","cls":"spill on","rck":true}
+[noid] status params for station w/o network id: [{"t":1797832823610,"step":"noid","network":"RIVIAN_ADVENTURE","id":"US-RIV-L5734501248498362119","lat":"36.3344838","lon":"-78.43552"}]
+[hidden] auto re-check timer (4 s): requests while hidden 0 | after visible (5.5s) 4 steps ["81286","953eb9ef-5663-4ace-83d3-92380dd5c43c","US-RIV-L5734501248498362119","c1eaa0e3-d620-4a14-a58a-36faa7f243b4"]
+[settings] migration reserve=15 -> {"floor":"15","shown":"15"}
+[settings] reserve=150 -> {"shown":"20"}
+[settings] reserve=5 with floor=30 -> {"floor":"30"}
+[settings] reserve=abc -> {"shown":"20"}
+[settings] adv set: {"ls":"{\"maxDetour\":1.5,\"priority\":\"cheap\",\"minStalls\":3,\"minKw\":150,\"allowUnverified\":true,\"buffer\":5}","md":"1.5","ms":"3","kw":"150","buf":"5","pri":["adv_pri_cheap"],"unv":true}
+[settings] adv after reload: {"ls":"{\"maxDetour\":1.5,\"priority\":\"cheap\",\"minStalls\":3,\"minKw\":150,\"allowUnverified\":true,\"buffer\":5}","md":"1.5","ms":"3","kw":"150","buf":"5","pri":["adv_pri_cheap"],"unv":true}
+[settings]   adv_maxDetour=-1 -> shown/stored 1.5 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_maxDetour=99 -> shown/stored 1.5 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_maxDetour="abc" -> shown/stored 1.5 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_maxDetour="" -> shown/stored 1.5 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_minKw=5000 -> shown/stored 150 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_buffer=51 -> shown/stored 5 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":5} | hint? 0
+[settings]   adv_buffer=0 -> shown/stored 0 / {"maxDetour":1.5,"priority":"cheap","minStalls":3,"minKw":150,"allowUnverified":true,"buffer":0} | hint? 0
+[settings]   adv_minStalls=2.5 -> shown/stored 2.5 / {"maxDetour":1.5,"priority":"cheap","minStalls":2.5,"minKw":150,"allowUnverified":true,"buffer":0} | hint? 0
+[settings] after Reset: {"md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} | battery settings kept? {}
+[settings] corrupt plan_adv_v1 {bad -> {"ls":"{bad","md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} errs 0
+[settings] corrupt plan_adv_v1 {"maxDetour":"3","priority":"zzz","allowUnverified":"yes","minKw":-5} -> {"ls":"{\"maxDetour\":\"3\",\"priority\":\"zzz\",\"allowUnverified\":\"yes\",\"minKw\":-5}","md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} errs 0
+[settings] corrupt plan_adv_v1 null -> {"ls":"null","md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} errs 0
+[settings] corrupt plan_adv_v1 [] -> {"ls":"[]","md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} errs 0
+[settings] corrupt plan_adv_v1 {"maxDetour":1e999} -> {"ls":"{\"maxDetour\":1e999}","md":"3","ms":"1","kw":"100","buf":"2","pri":["adv_pri_stops"],"unv":false} errs 0
+[settings]   car_floor=90 -> 90 stored=90 | hint: null
+[settings]   car_ceil=10 -> 10 stored=10 | hint: null
+[settings]   car_ceil=0 -> 10 stored=10 | hint: Charge up to %: enter 1–100; keeping previous value.
+[settings]   car_floor=100 -> 90 stored=90 | hint: Arrive with at least %: enter 0–99; keeping previous value.
+[settings]   car_dest=-5 -> 20 stored=undefined | hint: Arrive at destination with %: enter 0–99; keeping previous value.
+[settings]   car_batt=101 ->  stored=undefined | hint: Battery now %: enter 0–100; keeping previous value.
+[settings]   car_batt=1000 ->  stored=undefined | hint: Battery now %: enter 0–100; keeping previous value.
+[settings]   car_kwh=0.5 -> 75 stored=undefined | hint: Usable kWh: enter 1–300; keeping previous value.
+[precond] car-mode plan: Charging plan | Start ~90% (car) · 280 Wh/mi · 75 kWh · floor 20% · ceiling 80% · 667 mi. All numbers are estimates (no elevation, weather or speed). | 1. Target Greenville #T1182 | mile 147 · NACS · 350 kW · detour 0.2 mi | arrive 35% → leave % · 14 min · $12 | arrive ~3:51 am · +27 kWh · ~$11.51 a
+[precond] stop1/2 Target Greenville #T1182 | Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr avg mph 51.9
+[precond] car 40mi (~58 min) away | banner: null | eta1 57.85342383206215 | shown []
+[precond] car 12mi (~17 min) away | banner: Approaching stop 1 (~17 min) — Send to car now Send to car Dismiss | eta1 17.356027149618285 | shown []
+[precond] car closer, banner still once? | banner: Approaching stop 1 (~16 min) — Send to car now Send to car Dismiss | eta1 15.909691553816819 | shown []
+[precond] banner count 1
+[precond] moving away again (banner should vanish) | banner: null | eta1 57.85342383206215 | shown []
+[precond] back inside 20 min (banner reappears?) | banner: Approaching stop 1 (~12 min) — Send to car now Send to car Dismiss | eta1 11.570684766412427 | shown []
+[precond] car near STOP 2 -> banner: Approaching stop 2 (~9 min) — Send to car now
+Send to car
+Dismiss
+[precond] SENT on banner click: ["{\"text\":\"Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607\"}"]
+[precond] GPS 11 min stale (no banner expected) | banner: null | eta1 null | shown []
+[precond] car GPS null | banner: null | eta1 null | shown []
+[precond] gps_ts string | banner: null | eta1 null | shown []
+{"errors":[],"console":["[status-fail] log-error: Failed to load resource: the server responded with a status of 500 (Internal Server Error) https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTUR"],"tesla_total":4,"tesla_by_path":{"GET /car":3,"OPTIONS /car":1},"loads":15}
+bad http [{"step":"status-fail","status":500,"url":"https://tesla-send.heizalo.workers.dev/status?network=RIVIAN_ADVENTURE&id=US-RIV-L7953531635816439930&lat=34.8593931&lon=-82.2687474"}]
+errors []
+live third-party fetches: 0
+TESLA /send+/car host calls: {"GET /car":3,"OPTIONS /car":1}

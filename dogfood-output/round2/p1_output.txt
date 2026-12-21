@@ -1,0 +1,77 @@
+1a untrusted, no allow, 300mi soc90: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=true
+1b untrusted, allowUnverified: feas=true need=true stops=[2@180U 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+1c mix: T@100 U@230 T@330, 450mi, no allow: feas=false need=true stops=[1@100 53→80 0m] arrive=null gapFrom=100 gapUnv=true
+1d mix: same + allow: feas=true need=true stops=[1@100 53→71 9m, 2@230U 31→59 10m, 3@330 43→67 10m] arrive=22.0 gapFrom=- gapUnv=undefined
+1e trusted gap then untrusted ok: T@100, U@200 only, 330mi allow: feas=true need=true stops=[1@100 43→59 6m, 2@200U 43→71 12m] arrive=22.0 gapFrom=- gapUnv=undefined
+1f trusted:"true" string / undefined: feas=true need=true stops=[1@150U 34→78 20m] arrive=22.0 gapFrom=- gapUnv=undefined
+2a all > maxDetour(3): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+2b detour exactly = maxDetour (3.0): feas=true need=true stops=[1@150 33→78 20m] arrive=22.0 gapFrom=- gapUnv=undefined
+2c maxDetour 0 and off 0.01: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+2d detour eats reach: reach 100mi, station mile 99 off 3: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+3a ceiling 25 floor 20 (reach 13mi at 280): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+3b ceiling 21 floor 20 soc 80, stations every 60: feas=false need=true stops=[2@120 35→21 0m] arrive=null gapFrom=120 gapUnv=false  <<< BAD NUMBER
+3c ceiling 30, 280Wh: feas=false need=true stops=[2@120 35→30 0m] arrive=null gapFrom=120 gapUnv=false  <<< BAD NUMBER
+4a floor 90 ceiling 80: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+4b floor 85 ceiling 80 soc 70 (below floor): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+4c floor=ceiling=50: feas=false need=true stops=[1@60 58→50 0m] arrive=null gapFrom=60 gapUnv=false  <<< BAD NUMBER
+5a Wh/mi 100, 600mi, soc 60: feas=true need=true stops=[4@240 28→70 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+5b Wh/mi 600, 300mi, soc 90: feas=true need=true stops=[1@60 42→70 12m, 2@120 32→70 15m, 3@180 32→70 15m, 4@240 32→70 15m] arrive=22.0 gapFrom=- gapUnv=undefined
+5c Wh/mi 2000 (max allowed): feas=false need=true stops=[1@25 33→80 0m] arrive=null gapFrom=25 gapUnv=false
+5d Wh/mi 0 (direct call): feas=true need=false stops=[] arrive=50.0 gapFrom=- gapUnv=undefined
+6a kWh 1: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+6b kWh 300: feas=true need=true stops=[13@780 27→43 21m] arrive=22.0 gapFrom=- gapUnv=undefined
+6c kWh 0 (direct): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+7a soc 0: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+7b soc 0 stn at mile 0.04 (<pos+0.05 filter): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+7c soc 100 trip 100: feas=true need=false stops=[] arrive=62.7 gapFrom=- gapUnv=undefined
+7d soc 100 floor 0 ceiling 100 dest 0, 280mi: feas=true need=true stops=[5@250 7→13 2m] arrive=2.0 gapFrom=- gapUnv=undefined
+7e soc 150 (clamp?): feas=true need=false stops=[] arrive=38.0 gapFrom=- gapUnv=undefined
+7f soc -10: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+7g miles 0: feas=true need=false stops=[] arrive=50.0 gapFrom=- gapUnv=undefined
+8a dest unreachable at 100%: 900mi, single station at 10: feas=false need=true stops=[1@10 96→80 0m] arrive=null gapFrom=10 gapUnv=false  <<< BAD NUMBER
+8b 900mi, stations every 150 (reach@80/20 = ~214mi): feas=true need=true stops=[1@150 44→78 16m, 2@300 24→78 23m, 3@450 24→78 23m, 4@600 24→78 23m, 5@750 24→78 23m] arrive=22.0 gapFrom=- gapUnv=undefined
+8c 1500mi hits the 12-iteration cap?: feas=false need=true stops=[4@200 25→82 25m, 8@400 25→82 25m, 12@600 25→82 25m, 16@800 25→82 25m, 20@1000 25→82 25m, 24@1200 25→82 25m, 28@1400 25→82 25m, 32@1600 25→82 25m, 36@1800 25→82 25m, 40@2000 25→82 25m, 44@2200 25→82 25m, 48@2400 25→100 0m] arrive=null gapFrom=2400 gapUnv=undefined
+8d dest floor 99: feas=false need=true stops=[3@75 72→80 0m] arrive=null gapFrom=75 gapUnv=false
+9a identical-score tie (same mile): feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+9b identical score diff mile? (posS plateau 70-95%) : feas=true need=true stops=[2@170 27→71 18m] arrive=22.0 gapFrom=- gapUnv=undefined
+9c duplicate ids at different miles: feas=false need=true stops=[1@150 34→80 0m] arrive=null gapFrom=150 gapUnv=false
+10a ports 0 vs null: feas=true need=true stops=[2@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10b ports 0 only: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10c ports 0 trusted vs ports 4 trusted far detour 2.9: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10d price null vs 0.9: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10e price NaN: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined  <<< BAD NUMBER
+10f price negative / 0: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10g kw 0 (unknown) / kw null: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+10h minKw 100 filter: kw 50 dropped, kw 0 kept: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+10i minKw 1000: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+10j minStalls 50, ports 8: feas=true need=true stops=[1@180 23→67 17m] arrive=22.0 gapFrom=- gapUnv=undefined
+11 priority stops: feas=true need=true stops=[1@140 38→80 20m, 4@300 20→78 24m] arrive=22.0 gapFrom=- gapUnv=undefined
+11 priority cheap: feas=true need=true stops=[1@140 38→80 20m, 4@300 20→78 24m] arrive=22.0 gapFrom=- gapUnv=undefined
+11 priority detour: feas=true need=true stops=[1@140 38→80 20m, 4@300 20→78 24m] arrive=22.0 gapFrom=- gapUnv=undefined
+11 priority bogus: feas=true need=true stops=[1@140 38→80 20m, 4@300 20→78 24m] arrive=22.0 gapFrom=- gapUnv=undefined
+12a exclude all: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+12b depart override 5 (<arrive): feas=false need=true stops=[3@180 23→23 0m] arrive=null gapFrom=180 gapUnv=false
+12c depart override 100 on first stop: feas=true need=true stops=[1@140 38→100 47m, 2@300 40→78 18m] arrive=22.0 gapFrom=- gapUnv=undefined
+12d depart override on station not picked + NaN: feas=false need=true stops=[1@140 38→NaN 0m] arrive=null gapFrom=140 gapUnv=false  <<< BAD NUMBER
+13a station past dest: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+13b negative mile / off: feas=false need=true stops=[] arrive=null gapFrom=0 gapUnv=false
+chargeMinutes(0,100,150,75) = 60.00188121233328
+chargeMinutes(50,50,150,75) = 0
+chargeMinutes(80,20,150,75) = 0
+chargeMinutes(0,100,0,75) = 60.00188121233328
+chargeMinutes(0,100,-5,75) = 60.00188121233328
+chargeMinutes(0,100,NaN,75) = 60.00188121233328
+chargeMinutes(0,100,150,0) = 0
+chargeMinutes(0,100,150,-1) = -0.8000250828311101
+chargeMinutes(10,100,1,75) = 4602.272727272727
+costForStop kwh normal: {"cost":13.5,"rate":0.45,"kind":"kwh","park":0,"parkCost":0,"minutes":20}
+costForStop kwh 0 + parking: {"cost":2,"rate":0,"kind":"park","park":6,"parkCost":2,"minutes":20}
+costForStop per-minute tiers: {"cost":16,"rate":0.8,"kind":"min","minutes":20,"park":0,"parkCost":0}
+costForStop per-minute kw 0: {"cost":0,"rate":0.8,"kind":"min","minutes":0,"park":0,"parkCost":0}
+costForStop null info: {"cost":null,"rate":null,"kind":"unknown"}
+costForStop kwh NaN: {"cost":null,"rate":0.45,"kind":"kwh","park":0,"parkCost":0,"minutes":null}
+costForStop kwh 0 stops no minutes: {"cost":0,"rate":0.45,"kind":"kwh","park":0,"parkCost":0,"minutes":0}
+costForStop parking steps: {"cost":4.25,"rate":0,"kind":"park","park":5,"parkCost":4.25,"minutes":30}
+costForStop min tier empty label: {"cost":7.5,"rate":0.5,"kind":"min","minutes":15,"park":0,"parkCost":0}
+(node:51586) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)

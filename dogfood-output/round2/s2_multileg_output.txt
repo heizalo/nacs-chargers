@@ -1,0 +1,57 @@
+[plan3] 0.0s msg: Finding Atlanta, GA…
+[plan3] 0.5s msg: Finding Columbia, MD…
+[plan3] 1.5s msg: Finding Augusta, GA…
+[plan3] 3.5s msg: Finding Orlando, FL…
+[plan3] 4.5s msg: Routing leg 2 of 3…
+[plan3] 7.6s msg: Routing leg 3 of 3…
+[plan3] 8.6s msg: 3-leg trip · 1642 mi · 70 non-Tesla NACS fast chargers along the way
+[plan3] time to plan (s): 8.6 price POSTs 116 heap before/after 3 MB heap, 2914 nodes / 16 MB heap, 5061 nodes
+[plan3] third-party calls: [{"dt":-5.3,"live":false,"h":"developer","p":"nearest.json","len":237},{"dt":-3,"live":false,"h":"developer","p":"nearest.json","len":237},{"dt":0,"live":false,"h":"nominatim","p":"search","len":96},{"dt":1.3,"live":false,"h":"nominatim","p":"search","len":97},{"dt":3.1,"live":true,"h":"nominatim","p":"search","len":96},{"dt":4.3,"live":true,"h":"nominatim","p":"search","len":96},{"dt":4.3,"live":false,"h":"router","p":"-84.38982,33.75447;-76.86461,39.19384","len":119},{"dt":4.3,"live":false,"h":"developer","p":"nearby-route.json","len":2191},{"dt":4.3,"live":false,"h":"developer","p":"nearby-route.json","len":2231},{"dt":4.3,"live":false,"h":"developer","p":"nearby-route.json","len":2231},{"dt":6.3,"live":true,"h":"router","p":"-76.86461,39.19384;-81.97484,33.47097","len":119},{"dt":7,"live":true,"h":"developer","p":"nearby-route.json","len":2231},{"dt":7.5,"live":true,"h":"developer","p":"nearby-route.json","len":2211},{"dt":7.9,"live":true,"h":"router","p":"-81.97484,33.47097;-81.37905,28.54212","len":119},{"dt":8.4,"live":true,"h":"developer","p":"nearby-route.json","len":2211}]
+[plan3] tripsum: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 116 kWh · ~$50 · arrive ~2:45 pm | Overnight in Columbia (charge to 80%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 0 stops · arrive ~1:46 am · no feasible plan | Overnight in Augusta (charge to 80%) | 3. Augusta → Orlando | 394 mi · 7h 33m drive · not planned | Total: 1642 mi · 31h 24m drive · 4 charge stops · 116 kWh · ~$50 | Est. charging cost ~$50 (4 stops, 116 kWh) | Some leg has no feasible plan — see the Charging plan card. | Overnight charge to | % | Next: Target Greenville #T1182 | Send next stop to car | All stops verified
+[plan3] plan: Charging plan | Start ~90% (manual) · 280 Wh/mi · 75 kWh · floor 20% · ceiling 80% · 667 mi. All numbers are estimates (no elevation, weather or speed). | Leg 1: Atlanta → Columbia | 1. Target Greenville #T1182 | mile 147 · NACS · 350 kW · detour 0.2 mi | arrive 35% → leave % · 14 min · $12 | arrive ~3:44 am · +27 kWh · ~$11.51 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 2. Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr | mile 278 · NACS · 400 kW · detour 0.2 mi | arrive 31% → leave % · 17 min · $14 | arrive ~6:29 am · +32 kWh · ~$13.72 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 3. Henderson, NC | mile 417 · NACS · 300 kW · detour 0.0 mi | arrive 28% → leave % · 15 min · $13 | arrive ~9:27 am · +31 kWh · ~$13.34 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 4. TA Lewistown Road, Ashland, VA | mile 544 · NACS · 400 kW · detour 0.1 mi | arrive 33% → leave % · 13 min · $11 | arrive ~12:09 pm · +27 kWh · ~$11.41 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | Arrive Columbia ~22% · ~2:45 pm | Leg 2: Columbia → Augusta | Leg 2: Gap: no trusted charger within range after the start (~22% there, floor 20%, ceiling 80%). Try “Also show CCS chargers”. | Leg 3: Augusta → Orlando | Not planned: an earlier leg has 
+[overnight] ovn boxes 2
+[overnight] after ovn#1: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 116 kWh · ~$50 · arrive ~2:45 pm | Overnight in Columbia (charge to 80%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 4 stops · 77 kWh · ~$33 · arrive ~7:43 pm | Overnight in Augusta (charge to 80%) | 3. Augusta → Orlando | 394 mi · 7h 33m drive · 0 stops · arrive ~3:16 am · no feasible plan | Total: 1642 mi · 31h 24m drive · 8 charge stops · 193 kWh · ~$83 | Est. charging cost ~$83 (8 stops, 193 kWh) | Some leg has no feasible plan — see the Charging plan card. | Overnight charge to | % | Next: Target Greenville #T1182 | Send next stop to car | All stops verified
+[overnight] stored {"from":"Atlanta, GA","dests":["Columbia, MD","Augusta, GA","Orlando, FL"],"ov":[true],"sent":0}
+[overnight] after ovn#1+#2: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 116 kWh · ~$50 · arrive ~2:45 pm | Overnight in Columbia (charge to 80%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 4 stops · 77 kWh · ~$33 · arrive ~7:43 pm | Overnight in Augusta (charge to 80%) | 3. Augusta → Orlando | 394 mi · 7h 33m drive · 2 stops · 59 kWh · ~$25 · arrive ~4:05 pm | Total: 1642 mi · 31h 24m drive · 10 charge stops · 252 kWh · ~$108 | Est. charging cost ~$108 (10 stops, 252 kWh) | Overnight charge to | % | Next: Target Greenville #T1182 | Send next stop to car | All stops verified
+[overnight] ovpct 100: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 116 kWh · ~$50 · arrive ~2:45 pm | Overnight in Columbia (charge to 100%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 4 stops · 62 kWh · ~$27 · arrive ~7:36 pm | Overnight in Augusta (charge to 100%) | 3. Augusta → Orlando | 394 mi · 7h 33m drive · 2 stops · 49 kWh · ~$21 · arrive ~3:57 pm | Total: 1642 mi · 31h 24m drive · 10 charge stops · 227 kWh · ~$98 | Est. charging cost ~$98 (10 stops, 227 kWh) | Overnight charge to | % | Next: Target Greenville #T1182 | Send next stop to car | All stops verified
+[overnight] ovpct 0 -> 100 / 100
+[overnight] plan card for leg2 (click leg):
+[overnight] Charging plan | Start ~90% (manual) · 280 Wh/mi · 75 kWh · floor 20% · ceiling 80% · 581 mi. All numbers are estimates (no elevation, weather or speed). | Leg 1: Atlanta → Columbia | 1. Target Greenville #T1182 | mile 147 · NACS · 350 kW · detour 0.2 mi | arrive 35% → leave % · 14 min · $12 | arrive ~3:45 am · +27 kWh · ~$11.51 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 2. Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr | mile 278 · NACS · 400 kW · detour 0.2 mi | arrive 31% → leave % · 17 min · $14 | arrive ~6:29 am · +32 kWh · ~$13.72 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 3. Henderson, NC | mile 417 · NACS · 300 kW · detour 0.0 mi | arrive 28% → leave % · 15 min · $13 | arrive ~9:27 am · +31 kWh · ~$13.34 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 4. TA Lewistown Road, Ashland, VA | mile 544 · NACS · 400 kW · detour 0.1 mi | arrive 33% → leave % · 13 min · $11 | arrive ~12:09 pm · +27 kWh · ~$11.41 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | Arrive Columbia ~22% · ~2:45 pm | Leg 2: Columbia → Augusta | 5. TA Lewistown Road, Ashland, VA | mile 123 · NACS · 400 kW · detour 0.1 mi | arrive 34% → leave % · 20 min · $15 | arrive ~10:19 am · +34 kWh · ~$14.67 at $0.43/kWh | Send to car ≥15 min before arrival so the battery preconditions | online · 3/6 free | Re-check | 6. Wilson, NC Recharger
+[send] SEND SEQ:
+Send next stop to car | Next: Target Greenville #T1182 | posted={"text":"Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607"}
+Send next stop to car | Next: Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr | posted={"text":"Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr, 115 Rowan Summit Dr, Salisbury, NC 28146"}
+Send next stop to car | Next: Henderson, NC | posted={"text":"Henderson, NC, 1520 Dabney Dr., Henderson, NC 27536"}
+Send next stop to car | Next: TA Lewistown Road, Ashland, VA | posted={"text":"TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005"}
+Send destination to car | Next: Columbia, MD | posted={"text":"Columbia, MD"}
+Send next stop to car | Next: TA Lewistown Road, Ashland, VA | posted={"text":"TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005"}
+Send next stop to car | Next: Wilson, NC Rechargery Relay @ Circle K - Raleigh Road Parkway W | posted={"text":"Wilson, NC Rechargery Relay @ Circle K - Raleigh Road Parkway W, 4940 Raleigh Road Parkway W, Wilson, NC 27893"}
+Send next stop to car | Next: Hope Mills, NC Rechargery Relay @ Circle K - Chicken Foot Road | posted={"text":"Hope Mills, NC Rechargery Relay @ Circle K - Chicken Foot Road, 674 Chicken Foot Road, Hope Mills, NC 28348"}
+Send next stop to car | Next: Florence, SC Rechargery Relay - David H McLeod Blvd | posted={"text":"Florence, SC Rechargery Relay - David H McLeod Blvd, 2417 David H McLeod Blvd, Florence, SC 29501"}
+Send destination to car | Next: Augusta, GA | posted={"text":"Augusta, GA"}
+Send next stop to car | Next: GEORGIA POWER RCHMND HILL DC2 | posted={"text":"GEORGIA POWER RCHMND HILL DC2, 3980 US-17, Richmond Hill, GA 31324"}
+Send next stop to car | Next: Jacksonville, FL Rechargery @ Wawa - Gate Pkwy | posted={"text":"Jacksonville, FL Rechargery @ Wawa - Gate Pkwy, 7790 Gate Pkwy, Jacksonville, FL 32256"}
+Send destination to car | Next: Orlando, FL | posted={"text":"Orlando, FL"}
+END Trip complete
+[send] trip_v1 after sends {"from":"Atlanta, GA","dests":["Columbia, MD","Augusta, GA","Orlando, FL"],"ov":[true,true],"sent":13}
+[reload] after reload tripsum: "" inputs ["Atlanta, GA","Columbia, MD","Augusta, GA","Orlando, FL"] clear btn hidden: false
+[replan] after replan: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 116 kWh · ~$50 · arrive ~2:45 pm | Overnight in Columbia (charge to 80%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 4 stops · 77 kWh · ~$33 · arrive ~7:43 pm | Overnight in Augusta (charge to 80%) | 3. Augusta → Orlando | 394 mi · 7h 33m drive · 2 stops · 59 kWh · ~$25 · arrive ~4:05 pm | Total: 1642 mi · 31h 24m drive · 10 charge stops · 252 kWh · ~$108 | Est. charging cost ~$108 (10 stops, 252 kWh) | Overnight charge to | % | Trip complete | All stops verified
+[replan] sent persisted? Next label Trip complete
+[clear] after clear: msg Trip cleared. | tripsum display none | plan  | ls trip_v1 undefined | legs inputs 0 | from Atlanta, GA | dest  | clear hidden true | markers 1
+[clear] reload after clear: inputs ["","",0]
+[final] heap end 9 MB heap, 3734 nodes
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 38,
+ "tesla_by_path": {
+  "OPTIONS /prices": 5,
+  "POST /prices": 10,
+  "OPTIONS /car": 3,
+  "GET /car": 3,
+  "OPTIONS /send": 4,
+  "POST /send": 13
+ },
+ "loads": 4
+}
+bad http []
+live third-party fetches: 7

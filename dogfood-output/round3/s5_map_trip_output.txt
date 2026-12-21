@@ -1,0 +1,56 @@
+[single] stats {"layers":38,"planLayer":6,"stopMarkers":4,"destPins":1,"icons":7,"tiles":2,"planNow":4,"items":5,"hasOldLayerOnMap":2}
+[single] tap row 3: centre now {"lat":36.3344838,"lng":-78.43552} stop3 ll [36.3344838,-78.43552] dist(deg) 0.0000 zoom 5 -> 12 | sel class rows 1 | marker .on [ '3' ]
+[single] tap marker 1: sel rows [ 'tl_0:404766' ] | on [ '1' ]
+[single] tap dest row: centre {"lat":39.1938429,"lng":-76.8646092} dest ll [39.1938429,-76.8646092] dest pin .on 1
+[leaks] heap/nodes/listeners after 1 plan {"heapMB":14.3,"nodes":4737,"listeners":1233} map {"layers":38,"planLayer":6,"stopMarkers":4,"destPins":1,"icons":7,"tiles":6,"planNow":4,"items":5,"hasOldLayerOnMap":2}
+   plan#1 {"i":1,"heapMB":21.7,"nodes":5852,"listeners":1540,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#2 {"i":2,"heapMB":5.3,"nodes":1363,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#3 {"i":3,"heapMB":13.4,"nodes":2474,"listeners":625,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#4 {"i":4,"heapMB":5.4,"nodes":1359,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#5 {"i":5,"heapMB":15.2,"nodes":2470,"listeners":625,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#6 {"i":6,"heapMB":5.4,"nodes":1359,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#7 {"i":7,"heapMB":5.4,"nodes":1363,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#8 {"i":8,"heapMB":5.5,"nodes":1359,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#9 {"i":9,"heapMB":9.7,"nodes":2470,"listeners":625,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+   plan#10 {"i":10,"heapMB":5.5,"nodes":1363,"listeners":326,"layers":38,"stopMarkers":4,"icons":7,"planLayer":6,"groups":2}
+[rerender] 30 renderPlan(): layers 38 -> 38 heap 5.5 -> 9.3 nodes 1363 -> 6351 listeners 326 -> 1676
+[trip] trip stats {"layers":39,"planLayer":6,"stopMarkers":4,"destPins":1,"icons":7,"tiles":2,"planNow":4,"items":6,"hasOldLayerOnMap":2}
+[trip] tripsum: Trip summary | 1. Atlanta → Columbia | 667 mi · 12h 50m drive · 4 stops · 136 kWh · ~$72 · arrive ~4:19 pm | Overnight in Columbia (charge to 80%) | 2. Columbia → Augusta | 581 mi · 11h 01m drive · 0 stops · arrive ~3:20 am · no feasible plan | Total: 1248 mi · 23h 51m drive · 4 charge stops · 136 kWh · ~$72 | Est. charging cost ~$72 (4 stops, 136 kWh) | Some leg has no feasible plan — see the Tri
+[trip] rows ["1:eVgo · Target Greenvil","2:IONNA · Salisbury, NC ","3:RIVIAN_ADVENTURE · Hen","4:BP_PULSE · TA Lewistow",":Leg 1 destination · Co"]
+[trip] marker numbers [ '1', '2', '3', '4' ] tooltips [
+  'Target Greenville ',
+  'Salisbury, NC Rech',
+  'Henderson, NC',
+  'TA Lewistown Road,',
+  'Columbia'
+]
+[trip-send] keys ["0:404766","0:470688","0:391195","0:460083","0:dest"]
+[trip-send] row send 0:404766 + 1 {"text":"Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607"} | #tripsend label: Send next stop to car | Next: Next: Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr | plansend 0:470688
+[trip-send] row send 0:470688 + 1 {"text":"Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr, 115 Rowan Summit Dr, Salisbury, NC 28146"} | #tripsend label: Send next stop to car | Next: Next: Henderson, NC | plansend 0:391195
+[trip-send] row send 0:391195 + 1 {"text":"Henderson, NC, 1520 Dabney Dr., Henderson, NC 27536"} | #tripsend label: Send next stop to car | Next: Next: TA Lewistown Road, Ashland, VA | plansend 0:460083
+[trip-send] tripsend sends {"text":"TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005"} + 1 | plansend now 0:460083 | sent rows ["1:S","2:S","3:S","4:-",":-"]
+[trip-send] out of order leg2 send undefined + 0 | tripSent 4 | tripsend label Send destination to car | plansend 0:dest
+[trip-send] trip_v1 ls {"from":"Atlanta, GA","dests":["Columbia, MD","Augusta, GA"],"ov":[],"sent":4}
+[leg2] after select leg 2: stats {"layers":25,"planLayer":6,"stopMarkers":4,"destPins":1,"icons":7,"tiles":2,"planNow":4,"items":6,"hasOldLayerOnMap":2} plan rows 5
+[reload] RELOAD: plan display none | plan text  | tripsum none  | inputs ["Atlanta, GA","Columbia, MD",["Augusta, GA"]] | clear btn hidden false | mode nearby | msg 27 non-Tesla NACS fast chargers within 50 mi | markers 0
+[reload] RESUBMIT after reload: rows sent state ["1:✓ Sent","2:✓ Sent","3:✓ Sent","4:✓ Sent",":-"] | tripSent 4 | sentAt 0
+[clear] after Clear: stats {"layers":5,"planLayer":0,"stopMarkers":0,"destPins":0,"icons":1,"tiles":4,"planNow":0,"items":0,"hasOldLayerOnMap":2} | plan display none | trip_v1 undefined | planIds 0 | tripsum none
+[tabs] after switching to Nearby: stats {"layers":38,"planLayer":6,"stopMarkers":4,"destPins":1,"icons":7,"tiles":2,"planNow":4,"items":5,"hasOldLayerOnMap":2} | plan display block
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 21,
+ "net_tesla_seen": 21,
+ "tesla_by_path": {
+  "OPTIONS /prices": 5,
+  "POST /prices": 7,
+  "OPTIONS /car": 2,
+  "GET /car": 2,
+  "OPTIONS /send": 1,
+  "POST /send": 4
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send","POST /send","POST /send","POST /send","OPTIONS /car","GET /car","OPTIONS /prices","POST /prices","OPTIONS /prices","POST /prices","POST /prices"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"}]
+live third-party fetches: 0 page loads: 2

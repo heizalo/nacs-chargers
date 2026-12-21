@@ -71,3 +71,12 @@ assert 'COST OK' in out, out
 print('COST OK')
 assert 'PLAN2 OK' in out, out
 print('PLAN2 OK')
+
+# Display-name cleaning (pure fn): raw AFDC names -> short readable names.
+cases = [('Orlando, FL Rechargery @ Wawa - Futures Dr', 'Rechargery', 'Rechargery at Wawa · Futures Dr'), ('7Charge - Stuart 41164', '7CHARGE', '7Charge · Stuart'),
+         ('Tampa, FL Electrify America - Walmart #1234', 'Electrify America', 'Electrify America · Walmart'), ('Wawa 5002', 'EVgo', 'Wawa'),
+         ('Publix @ 5th Ave', None, 'Publix at 5th Ave'), ('Walmart Supercenter - 1200 S Main St Suite 4', None, 'Walmart Supercenter · 1200 S Main St Suite 4')]
+js = "const a=require('./app/app.js');console.log(JSON.stringify(%s.map(c=>a.displayName(c[0],c[1]))))" % json.dumps(cases)
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
+assert got == [c[2] for c in cases], got
+print('NAME OK')

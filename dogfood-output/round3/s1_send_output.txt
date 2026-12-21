@@ -1,0 +1,42 @@
+[plan] rows 5 state: NEXT#plansend sec sec sec sec
+[1a] after 1 tap POSTs: 1 state: SENT NEXT#plansend sec sec sec
+[1a] payload {"text":"Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607"}
+[1a] expected Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607
+[1a] row0 sent label: ✓ Sent 1:57 am
+[1b] after re-render via row tap: SENT NEXT#plansend sec sec sec
+[1b] after 31s interval re-render: SENT NEXT#plansend sec sec sec
+[1c] out-of-order tap stop4 POSTs + 1 payload {"text":"TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005"}
+[1c] expected TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005
+[1c] state SENT NEXT#plansend sec SENT sec
+[1d] triple tap same tick stop2 POSTs + 1 payload {"text":"Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr, 115 Rowan Summit Dr, Salisbury, NC 28146"}
+[1d] expected Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr, 115 Rowan Summit Dr, Salisbury, NC 28146
+[1d] state SENT SENT NEXT#plansend SENT sec
+[1e] sent 0:391195 + 1 payload: {"text":"Henderson, NC, 1520 Dabney Dr., Henderson, NC 27536"} | exp Henderson, NC, 1520 Dabney Dr., Henderson, NC 27536
+[1e] sent 0:dest + 1 payload: {"text":"Columbia, MD"} | exp null
+[1e] final state SENT SENT SENT SENT SENT
+[1e] all payload texts ["Target Greenville #T1182, 1112 Woodruff Rd, Greenville, SC 29607","TA Lewistown Road, Ashland, VA, 10134 Lewistown Road, Ashland, VA 23005","Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr, 115 Rowan Summit Dr, Salisbury, NC 28146","Henderson, NC, 1520 Dabney Dr., Henderson, NC 27536","Columbia, MD"]
+[1f] in-flight + re-render + tap again: POSTs + 2 | new button state before 2nd tap: false Send
+[1f] state SENT NEXT#plansend sec sec sec
+[1g] 401: POSTs + 1 state NEXT#plansend sec sec sec sec | status text: Wrong PIN
+[1g] retry ok: state SENT NEXT#plansend sec sec sec
+[1g] sent rows have button? [ false ]
+{
+ "errors": [],
+ "console": [
+  "[1g] log-error: Failed to load resource: the server responded with a status of 401 (Unauthorized) https://tesla-send.heizalo.workers.dev/send"
+ ],
+ "tesla_total": 20,
+ "net_tesla_seen": 20,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 4,
+  "POST /send": 9
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send","OPTIONS /send","POST /send","POST /send","POST /send","POST /send","OPTIONS /send","POST /send","POST /send","OPTIONS /send","POST /send","POST /send"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2

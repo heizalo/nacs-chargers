@@ -1,0 +1,8 @@
+allowUnverified false feasible false gapUnv true gapFrom 0
+allowUnverified true feasible true gapUnv undefined gapFrom undefined
+  mile 120 arrive 45.2 (expected 45.2) chargeTo 51.9 min 2.4 kwh 5.0 unv true
+  mile 200 arrive 50.1 (expected 22.0) chargeTo 51.9 min 0.6 kwh 1.3 unv true
+  mile 280 arrive 50.1 (expected 22.0) chargeTo 51.9 min 0.6 kwh 1.3 unv true
+  mile 360 arrive 50.1 (expected 22.0) chargeTo 51.9 min 0.6 kwh 1.3 unv true
+  mile 440 arrive 50.1 (expected 22.0) chargeTo 51.9 min 0.6 kwh 1.3 unv true
+  mile 520 arrive 50.1 (expected 22.0) chargeTo 76.9 min 13.4 kwh 20.1 unv true

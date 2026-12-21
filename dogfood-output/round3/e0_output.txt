@@ -1,0 +1,24 @@
+msg 667 mi route · 25 non-Tesla NACS fast chargers within 3 mi of it
+{"key":"0:404766","dest":false,"dot":"1","name":"eVgo · Target Greenville #T1182","sub":"Arrive 4:43 am · 35% · detour 0.2 mi","chip":"Recommended: charge 14 min → 71%","cost":"$12.04","send":{"txt":"Send","cls":"tl-send next","id":"plansend","dis":false,"key":"0:404766"},"sent":null,"pill":"Online · 3 free"}
+{"key":"0:470688","dest":false,"dot":"2","name":"IONNA · Salisbury, NC Rechargery Relay @ Circle K -Rowan Summit Dr","sub":"Arrive 7:28 am · 22% · detour 0.2 mi","chip":"Recommended: charge 19 min → 74%","cost":"$17.54","send":{"txt":"Send","cls":"tl-send sec","id":"","dis":false,"key":"0:470688"},"sent":null,"pill":"Online · 3 free"}
+{"key":"0:391195","dest":false,"dot":"3","name":"RIVIAN_ADVENTURE · Henderson, NC","sub":"Arrive 10:28 am · 22% · on route","chip":"Recommended: charge 17 min → 69%","cost":"$16.02","send":{"txt":"Send","cls":"tl-send sec","id":"","dis":false,"key":"0:391195"},"sent":null,"pill":"Online · 3 free"}
+{"key":"0:460083","dest":false,"dot":"4","name":"BP_PULSE · TA Lewistown Road, Ashland, VA","sub":"Arrive 1:12 pm · 22% · detour 0.1 mi","chip":"Recommended: charge 16 min → 68%","cost":"$15.50","send":{"txt":"Send","cls":"tl-send sec","id":"","dis":false,"key":"0:460083"},"sent":null,"pill":"Online · 3 free"}
+{"key":"0:dest","dest":true,"dot":"","name":"Destination · Columbia","sub":"Arrive 3:50 pm · 22%","send":{"txt":"Send","cls":"tl-send sec","id":"","dis":false,"key":"0:dest"},"sent":null}
+Total 13 h 57 min · 667 mi · 4 charging stops · 136 kWh · $61
+markers 4 dest 1
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 7,
+ "net_tesla_seen": 7,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"}]
+live third-party fetches: 0 page loads: 2

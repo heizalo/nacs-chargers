@@ -1,0 +1,45 @@
+[plan] body class wide2 car haspin CAR_MODE true
+[stop1] open Charge to 71%
+[stop1] stop1 after 9 + Charge to 100% {"stops":[{"n":1,"arr":34.9,"to":100,"min":48,"ed":true,"ok":true},{"n":2,"arr":51.3,"to":73.9,"min":11,"ed":false,"ok":true},{"n":3,"arr":22,"to":69.4,"min":17,"ed":false,"ok":true},{"n":4,"arr":22,"to":67.9,"min":16,"ed":false,"ok":true}],"dest":["Arrive 4:35 pm · 22%"]}
+[stop1] stop1 after 20 - Charge to 35% {"stops":[{"n":1,"arr":34.9,"to":35,"min":0,"ed":true,"ok":true},{"n":2,"arr":26.6,"to":62.4,"min":12,"ed":false,"ok":true},{"n":3,"arr":21.9,"to":73.9,"min":19,"ed":false,"ok":true},{"n":4,"arr":22,"to":69.4,"min":17,"ed":false,"ok":true},{"n":5,"arr":22,"to":67.9,"min":16,"ed":false,"ok":true}],"dest":["Arrive 4:08 pm · 22%"]}
+[mid] stop1 +3 from min Charge to 50% {"stops":[{"n":1,"arr":34.9,"to":50,"min":5,"ed":true,"ok":true},{"n":2,"arr":22.5,"to":80,"min":23,"ed":false,"ok":true},{"n":3,"arr":20.4,"to":48.3,"min":8,"ed":false,"ok":true},{"n":4,"arr":21.9,"to":72.2,"min":18,"ed":false,"ok":true},{"n":5,"arr":21.9,"to":52.7,"min":9,"ed":false,"ok":true}],"dest":["Arrive 4:07 pm · 22%"]}
+[sizes] car-mode button sizes (<56 in height flagged)
+    sec/Refresh 108x56 
+    sec/Wake car 121x56 
+    on/Fewer stops 145x56 
+    /Cheaper 145x56 
+    /Shorter deto 145x56 
+    sec/Reset to def 196x56 
+    tl-adjust/Adjust 104x56 
+    rck/Re-check 133x56 
+    tl-chip/Recommended: 93x82 
+    tl-alt/⋯ 67x56 
+    tl-send/Send 72x56 
+    tl-opt/Greer, SC Re 392x56 
+    tl-opt/Greenville,  392x56 
+    tl-opt/Spartanburg, 392x80 
+    sec/− 60x56 
+    sec/+ 60x56 
+    sec/Auto 89x56 
+    tl-send/Send 71x56 
+[sizes] row heights [551,56,56]
+[sizes] sent-row (after Send) size
+[sizes] sent label height 20 next send btn 72x56
+{
+ "errors": [],
+ "console": [],
+ "tesla_total": 9,
+ "net_tesla_seen": 9,
+ "tesla_by_path": {
+  "OPTIONS /prices": 2,
+  "POST /prices": 3,
+  "OPTIONS /car": 1,
+  "GET /car": 1,
+  "OPTIONS /send": 1,
+  "POST /send": 1
+ },
+ "loads": 2
+}
+TESLA LOG (method path): ["OPTIONS /prices","POST /prices","OPTIONS /car","GET /car","POST /prices","OPTIONS /prices","POST /prices","OPTIONS /send","POST /send"]
+net-level tesla requests seen: [{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"GET","u":"https://tesla-send.heizalo.workers.dev/car"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/prices"},{"m":"POST","u":"https://tesla-send.heizalo.workers.dev/send"},{"m":"OPTIONS","u":"https://tesla-send.heizalo.workers.dev/send"}]
+live third-party fetches: 0 page loads: 2

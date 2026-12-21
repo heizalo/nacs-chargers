@@ -1,0 +1,2 @@
+{"ok":true,"status":{"state":"unknown","ports_total":null,"ports_available":null,"ports_dc":null,"dc_available":null,"checked_at":null,"source":null,"trusted":false,"reason":"no live source for ea; no afdc fields"}}
+HTTP 200

@@ -1,0 +1,2 @@
+{"ok":true,"status":{"state":"unknown","ports_total":null,"ports_available":null,"ports_dc":4,"dc_available":null,"checked_at":null,"source":null,"trusted":true,"reason":"afdc-confirmed 2026-11-01"}}
+HTTP 200
