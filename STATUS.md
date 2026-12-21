@@ -108,3 +108,7 @@
 - One control scale via CSS vars: buttons 44 (car 56), secondary 36 (44), pills 22 (26); radius 10/999/16. Refresh/Wake car are text buttons in the battery card header.
 - Map: 28px (car 34) numbered markers, flag destination pin, 6px grey dots for unplanned chargers, 4px route + 10px glow, fit padding 40. Motion 150ms ease-out, reduced-motion respected.
 - Test updates: CAR minBtn ≥44 (was 56), WIDE CARD ≤150px (was 110), TL/TRIP regexes follow new copy. Smoke + e2e markers all green. Evidence: evidence/polish_car.png, polish_phone.png.
+
+## 2026-12-21 Worker /terrain
+- `GET /terrain?points=lat,lon|...(2-60)&depart_ts=` (public, CORS, PRICE_RL) -> per-hop `{i,dist_mi,climb_ft,descent_ft,temp_f,wind_head_mph,precip,factor}`, `total_factor`, `sources`, `fetched_at`. Open-Meteo elevation + forecast, KV `terrain:` cache. Model/contract: `docs/TERRAIN.md`. Tests `node worker/terrain_test.mjs` (+ robust/sessions still OK). Live: Orlando->Jax 1.05, 3-pt Asheville climb 1.354 / descent 0.951, 61 pts -> 400.
+- Page not wired yet (app worker task). Limits: elevation from hop endpoints only; 10 m wind; no weather past 3 days.

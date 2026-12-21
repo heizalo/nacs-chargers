@@ -1,6 +1,7 @@
 import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
 import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, VERSION} from './robust.js';
+import {terrain} from './terrain.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -158,6 +159,12 @@ export default {
         if (url.pathname === '/samples') return json({ok: true, samples: await samplesList(env, Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 60))}, 200, origin);
         return json({ok: true, ...await logStatus(env)}, 200, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/terrain') {
+      if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+      if (await rateLimited(env, req.headers.get('CF-Connecting-IP') || 'anon')) return json({ok: false, error: 'rate limited'}, 429, origin);
+      try { const r = await terrain(env, Object.fromEntries(url.searchParams)); return json(r.body, r.status, origin); }
+      catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/price' || url.pathname === '/prices' || url.pathname === '/status') {
       // Public pricing data: no PIN. Per-IP limit ~60 req/min (per-isolate memory; protects free tier).
