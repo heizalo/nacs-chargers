@@ -152,13 +152,15 @@ function pickStops(legProfile, chargers, settings = {}) {
     const reach = reachableMiles(soc, floor, kwh, whPerMi);
     const cand = list.filter(c => c.mile > pos + 0.05 && c.mile < miles && c.mile - pos + offOf(c) <= reach + 1e-9);
     const tr = cand.filter(c => c.trusted === true), un = cand.filter(c => c.trusted !== true);
-    let pick = best(tr, pos, reach), unv = false;
+    const pin = settings.pin && settings.pin[stops.length], pc = pin && cand.find(c => c.id === pin); // user-chosen alternative for this stop
+    let pick = pc ? best([pc], pos, reach) : best(tr, pos, reach), unv = !!pc && pc.trusted !== true;
     if (!pick && allowUnverified && un.length) { pick = best(un, pos, reach); unv = true; }
     if (!pick) return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc, gapUnv: un.length > 0};
-    const arrive = soc - cons(pick.mile - pos + offOf(pick)); // the detour is driven too
-    if (last) fin(last, pick.mile);
+    const alts = tr.filter(c => c.id !== pick.id).map(c => ({...c, ...scoreOf(c, c.mile - pos, reach)})).sort((a, b) => b.score - a.score).slice(0, 3); // other trusted chargers in range, best first
+    if (last) fin(last, pick.mile); // trim the previous stop first: the car really leaves it at chargeTo, not at the ceiling
+    const arrive = (last ? last.chargeTo : soc) - cons(pick.mile - pos + offOf(pick)); // the detour is driven too
     const dep = ov[pick.id] != null ? Math.max(arrive, Math.min(100, ov[pick.id])) : ceiling;
-    stops.push({...pick, arrive, chargeTo: dep, minutes: 0, kwhAdded: 0, unverified: unv, edited: ov[pick.id] != null});
+    stops.push({...pick, alts, arrive, chargeTo: dep, minutes: 0, kwhAdded: 0, unverified: unv, edited: ov[pick.id] != null});
     pos = pick.mile; soc = dep;
   }
   return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc};
@@ -277,10 +279,10 @@ function initMap() {
   layer = L.layerGroup().addTo(map);
   const fit = () => map.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
 }
-const ACC = '#0071e3';
+const ACC = '#2997ff';
 const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: CAR_MODE ? [28, 28] : [20, 20], iconAnchor: CAR_MODE ? [14, 14] : [10, 10]});
-function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId;
-  m.setStyle({radius: CAR_MODE ? (sel ? 17 : 14) : (sel ? 10 : 7), color: '#fff', weight: 2.5, fillColor: sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: 1}); if (sel) m.bringToFront(); }
+function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId, planned = planIds.has(id), dim = planIds.size > 0 && !planned && !sel && !stops.has(id); // planned chargers are the numbered markers; the rest recede
+  m.setStyle({radius: CAR_MODE ? (sel ? 17 : dim ? 9 : 14) : (sel ? 10 : dim ? 4 : 7), color: '#fff', weight: dim ? 1 : 2.5, opacity: planned ? 0 : dim ? .5 : 1, fillColor: sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: planned ? 0 : dim ? .45 : 1}); if (sel) m.bringToFront(); }
 function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -293,12 +295,12 @@ function drawMap(stations, line, extra) {
   layer.clearLayers(); markers.clear(); const pts = [];
   if (me) { if (!meMarker) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
   (extra || []).forEach(l => { L.polyline(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}).addTo(layer); l.forEach(p => pts.push([p[1], p[0]])); });
-  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 5, opacity: .85}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
+  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 13, opacity: .18, interactive: false}).addTo(layer); L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 5, opacity: .95}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
     const m = L.circleMarker([s.latitude, s.longitude], {radius: CAR_MODE ? 14 : 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
     m.bindTooltip(s.station_name); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
   });
-  if (pts.length > 1) map.fitBounds(pts, {padding: [20, 20]}); else if (pts.length) map.setView(pts[0], 11);
+  if (pts.length > 1) map.fitBounds(pts, {padding: [36, 36]}); else if (pts.length) map.setView(pts[0], 11);
 }
 
 async function share(title, text, url, s) { // s: station for fallback panel, or null for trip
@@ -499,7 +501,7 @@ function setSort(m) {
 // ---- Tesla battery card + charging plan (UI) ----
 const CAR_URL = 'https://tesla-send.heizalo.workers.dev/car';
 const SET_DEF = {car_whmi: 280, car_kwh: 75, car_floor: 20, car_dest: 20, car_ceil: 80};
-let carT = 0, carData = null, carMsg = '', carBusy = false, sentN = 0;
+let carT = 0, carData = null, carMsg = '', carBusy = false;
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 if (typeof document !== 'undefined') try { // v1 'Reserve %' -> v2 'Arrive with at least' (floor)
   const rv = parseFloat(localStorage.getItem('car_reserve'));
@@ -577,6 +579,9 @@ function renderCar() {
 const NOSTAT = {state: 'unknown', trusted: false, reason: 'no status'};
 const statMap = new Map(), pendingOff = new Map(), rcUntil = new Map(); // statMap: re-checked status the planner uses; pendingOff: planned stop that just went offline (waits for Replan)
 const departEd = new Map(); // stop id -> user-edited depart %
+let planChanged = false; // set when a swap / replan / charge edit changes the stop sequence
+const swaps = new Map(); // 'leg:stopIndex' -> charger id the user picked instead of the recommendation
+const pinFor = leg => { const o = {}; swaps.forEach((id, k) => { const [l, i] = k.split(':'); if (+l === leg) o[+i] = id; }); return o; };
 const excluded = new Set(); let allowUnv = false, planNow = [];
 const statusOf = s => statMap.get(s.id) || (priceCache.get(s.id) && priceCache.get(s.id).status) || NOSTAT;
 const isTrusted = s => { const st = statusOf(s); return st.trusted === true && st.state !== 'offline'; };
@@ -606,7 +611,7 @@ const MON = d => { const t = new Date(String(d).slice(0, 10) + 'T12:00:00'); ret
 function pillInfo(s) {
   const st = pendingOff.get(s.id) || statusOf(s), tr = st.trusted === true;
   if (st.state === 'offline') return {cls: 'off', text: 'offline', title: st.reason || ''};
-  if (tr && st.state === 'online') return {cls: 'on', text: 'online' + (st.ports_total > 0 ? ` · ${st.ports_available}/${st.ports_total} free` : ''), title: st.reason || ''};
+  if (tr && st.state === 'online') return {cls: 'on', text: 'online' + (st.ports_total > 0 ? (st.ports_available != null ? ` · ${st.ports_available}/${st.ports_total} free` : ` · ${st.ports_total} stalls`) : ''), title: st.reason || ''};
   if (tr) { const m = MON(s.date_last_confirmed); return {cls: 'afdc', text: m ? 'AFDC confirmed ' + m : 'verified', title: st.reason || ''}; }
   return {cls: 'unv', text: 'unverified', title: st.reason || 'no status'};
 }
@@ -620,12 +625,12 @@ function paintPill(row, s) { const h = row.querySelector && row.querySelector('.
 const STATUS_URL = 'https://tesla-send.heizalo.workers.dev/status';
 async function recheck(s) { // GET /status; never throws. Planned stop that came back offline waits for the Replan banner.
   if ((rcUntil.get(s.id) || 0) > Date.now()) return; rcUntil.set(s.id, Date.now() + 30000);
-  const q = priceQuery(s), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+  const q = priceQuery(s), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000), was = isTrusted(s); // same fields as /prices so AFDC-only stops stay trusted
   try {
-    const r = await fetch(STATUS_URL + '?' + new URLSearchParams({network: q.network, id: q.id, lat: q.lat, lon: q.lon}), {signal: ac.signal});
+    const r = await fetch(STATUS_URL + '?' + new URLSearchParams({network: q.network, id: q.id, lat: q.lat, lon: q.lon, afdc_status: q.afdc_status, afdc_confirmed: q.afdc_confirmed, afdc_open: q.afdc_open, dc_count: q.dc_count == null ? '' : q.dc_count}), {signal: ac.signal});
     const j = r.ok ? await r.json() : null, st = j && (j.status || j);
-    if (st && typeof st.state === 'string') {
-      if (st.state === 'offline' && planNow.some(c => c.id === s.id)) pendingOff.set(s.id, st); else { statMap.set(s.id, st); pendingOff.delete(s.id); }
+    if (st && typeof st.state === 'string') { // offline or lost trust on a planned stop waits for the Replan banner; anything else updates the status
+      if (planNow.some(c => c.id === s.id) && (st.state === 'offline' || (was && st.trusted !== true))) pendingOff.set(s.id, st); else { statMap.set(s.id, st); pendingOff.delete(s.id); }
     }
   } catch (e) {} finally { clearTimeout(to); }
   if (typeof document !== 'undefined') { cur.forEach(x => { const row = $('st' + x.id); if (row) paintPill(row, x); }); renderPlan(); }
@@ -634,7 +639,7 @@ async function recheck(s) { // GET /status; never throws. Planned stop that came
 const RC_MS = (() => { const v = parseFloat(lsGet('__rc_ms')); return v > 0 ? v : 600000; })(); // test hook: localStorage.__rc_ms
 function recheckPlanned() { if (document.visibilityState === 'visible' && planNow.length && $('plan').style.display !== 'none') planNow.forEach(c => { rcUntil.delete(c.id); recheck(c.s); }); }
 if (typeof document !== 'undefined') setInterval(recheckPlanned, RC_MS);
-function replan() { pendingOff.forEach((st, id) => { statMap.set(id, st); excluded.add(id); }); pendingOff.clear(); renderPlan(); }
+function replan() { planChanged = true; pendingOff.forEach((st, id) => { statMap.set(id, st); excluded.add(id); }); pendingOff.clear(); renderPlan(); }
 function costText(c) {
   if (c.pending) return 'pricing…';
   const k = c.cost; if (!k || k.kind === 'unknown') return 'cost unknown';
@@ -649,66 +654,117 @@ function costSummary(t) { // t: {stops, kwh, cost, unknown, pending}
   if (t.unknown >= t.stops) return `Est. charging cost unknown (${n})`;
   return `Est. charging cost ~$${N0(t.cost)} (${n})` + (t.unknown ? ` + ${t.unknown} stop${t.unknown === 1 ? '' : 's'} unpriced` : '');
 }
-function stopBlock(c, i, addBtn) {
-  const d = document.createElement('div'); d.className = 'pstop' + (c.unverified ? ' unvstop' : '');
-  const mk = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); return e; };
-  mk('pname', `${i + 1}. ${c.unverified ? '⚠️ ' : ''}${c.name}`);
-  mk('dist', `mile ${c.mile.toFixed(0)} · ${c.nacs ? 'NACS' : 'CCS'}${c.kw ? ' · ' + c.kw + ' kW' : ''}${c.detour_mi != null ? ' · detour ' + c.detour_mi.toFixed(1) + ' mi' : ''}`);
-  const ln = mk('dist dep', `arrive ${N0(c.arrive)}% → leave `); // 'arrive 14% → leave 68% · 27 min · $18'; depart % editable
-  const di = document.createElement('input'); di.type = 'number'; di.className = 'depin'; di.id = 'dep_' + c.id; di.min = Math.ceil(c.arrive); di.max = 100; di.inputMode = 'numeric'; di.value = N0(c.chargeTo); di.setAttribute('aria-label', 'Leave with %');
-  di.onchange = () => { const v = parseFloat(di.value); if (v >= 0 && v <= 100) departEd.set(c.id, v); else departEd.delete(c.id); renderPlan(); };
-  ln.append(di, `% · ${N0(c.minutes)} min` + (c.minutes ? ` · ${c.cost && c.cost.cost != null ? '$' + N0(c.cost.cost) : 'cost unknown'}` : ''));
-  if (c.edited) { const rs = btn('auto', () => { departEd.delete(c.id); renderPlan(); }); rs.className = 'rck'; rs.title = 'Back to automatic'; ln.append(rs); }
-  if (c.arriveAt) mk('dist pcost', `arrive ~${fmtTime(c.arriveAt)}${c.minutes ? ` · +${N0(c.kwhAdded)} kWh · ${costText(c)}` : ''}`);
-  if (c.unverified) mk('meta err', 'Unverified charger — status unknown; used only because no trusted charger covers this gap.');
-  mk('meta pre', `Send to car ≥${PRECONDITION_LEAD_MIN} min before arrival so the battery preconditions`);
-  const sr = document.createElement('div'); sr.className = 'srow'; sr.append(statPill(c.s), rcBtn(c.s)); d.append(sr);
-  if (addBtn) { const b = btn(stops.has(c.id) ? 'Remove stop' : 'Add stop', () => { stops.has(c.id) ? stops.delete(c.id) : stops.set(c.id, c.s); render(cur); updateTrip(); renderPlan(); }); b.className = 'sec add'; d.append(b); }
+// ---- Plan card: Tesla-style vertical timeline (origin, one row per charging stop, destination) + the same plan on the map ----
+const sentAt = new Map(); // row key ('leg:chargerId' | 'leg:dest') -> clock time it was sent to the car
+let planItems = [], planSel = null, planEdit = null, planAlt = null, planLayer = null; // planItems: stop/destination points for drawPlan(); planSel: focused row; planEdit: stop whose charge stepper is open
+const planIds = new Set();
+const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
+function markSent(key) { sentAt.set(key, fmtTime(Date.now())); if (tripLegs) { const q = tripSeq(); let k = tripSent; while (k < q.length && sentAt.has(q[k].key)) k++; tripSent = k; saveTrip(); } }
+const isSent = key => sentAt.has(key) || (!!tripLegs && (k => k >= 0 && k < tripSent)(tripSeq().findIndex(x => x.key === key)));
+function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
+  const i = pillInfo(s), st = pendingOff.get(s.id) || statusOf(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
+  e.append(d, i.cls === 'off' ? 'Offline' : i.cls === 'on' ? 'Online' + (st.ports_available != null && st.ports_total > 0 ? ` · ${st.ports_available} free` : st.ports_total > 0 ? ` · ${st.ports_total} stalls` : '') : i.cls === 'afdc' ? 'Verified' : 'Unverified'); return e;
+}
+function tlSend(it, next) { // this row's own Send; the first unsent row is the highlighted one (#plansend)
+  const w = document.createElement('div'); w.className = 'tl-sendw';
+  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e); return w; }
+  const st = document.createElement('span'), b = btn('Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? it.c.id : '';
+  if (next) b.id = 'plansend'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
+  b.onclick = async () => { if (await postSend(b, st, it.text, 'Send')) { markSent(it.key); renderPlan(); } };
+  w.append(b, st); return w;
+}
+function tlItem(it, next, last) {
+  const d = document.createElement('div'), mk = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
+  d.id = 'tl_' + it.key; d.className = 'tl-item tl-row' + (it.kind === 'stop' ? ' pstop' + (it.c.unverified ? ' unvstop' : '') : ' tl-dest') + (last ? ' tl-end' : '') + (planSel === it.key ? ' sel' : '');
+  mk(d, 'div', 'tl-dot' + (it.kind === 'dest' ? ' dest' : ''), it.kind === 'stop' ? String(it.n) : '');
+  const body = mk(d, 'div', 'tl-body'), side = mk(d, 'div', 'tl-side');
+  if (it.kind === 'stop') {
+    const c = it.c, nm = mk(body, 'div', 'pname tl-name'), net = String(c.s.ev_network || '').replace(/ network$/i, '');
+    if (net && !/^non-networked$/i.test(net)) mk(nm, 'span', 'tl-net', net + ' · '); nm.append(c.name);
+    mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%` + (c.detour_mi != null ? (c.detour_mi >= 0.05 ? ` · detour ${c.detour_mi.toFixed(1)} mi` : ' · on route') : '') + (c.nacs ? '' : ' · CCS'));
+    const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s), rcBtn(c.s));
+    if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
+    const chip = mk(side, 'button', 'tl-chip' + (c.edited ? ' edited' : ''), `Recommended: charge ${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); chip.type = 'button'; chip.title = 'Change the charge level'; chip.setAttribute('aria-expanded', planEdit === c.id ? 'true' : 'false');
+    chip.onclick = e => { e.stopPropagation(); planEdit = planEdit === c.id ? null : c.id; renderPlan(); };
+    mk(side, 'div', 'tl-cost', c.pending ? 'Pricing…' : c.cost && c.cost.cost != null ? '$' + c.cost.cost.toFixed(2) : 'Cost unknown').title = costText(c);
+    const alt = mk(side, 'button', 'tl-alt', '⋯'); alt.type = 'button'; alt.title = 'Alternatives'; alt.setAttribute('aria-label', 'Alternatives for ' + c.name); alt.setAttribute('aria-expanded', planAlt === it.key ? 'true' : 'false');
+    alt.onclick = e => { e.stopPropagation(); planAlt = planAlt === it.key ? null : it.key; renderPlan(); };
+    if (planAlt === it.key) { // up to 3 other trusted chargers in range near this position; choosing one replaces the stop and re-plans everything after it
+      const ap = mk(d, 'div', 'tl-alts'); mk(ap, 'div', 'tl-alth', 'Alternatives');
+      if (!(c.alts || []).length) mk(ap, 'div', 'meta', 'No other verified chargers in range.');
+      (c.alts || []).forEach(a => { const o = mk(ap, 'button', 'tl-opt'); o.type = 'button'; o.dataset.id = a.id;
+        mk(o, 'span', 'tl-optn', a.name); mk(o, 'span', 'tl-optm', [a.detour_mi >= 0.05 ? `detour ${a.detour_mi.toFixed(1)} mi` : 'on route', a.ports != null ? `${a.ports} free` : 'free stalls unknown', a.price != null ? `$${a.price.toFixed(2)}/kWh` : 'price unknown'].join(' · '));
+        o.onclick = e => { e.stopPropagation(); swaps.set(`${it.leg}:${it.idx}`, a.id); [...swaps.keys()].forEach(k => { const [l, i] = k.split(':'); if (+l === it.leg && +i > it.idx) swaps.delete(k); }); planAlt = null; planSel = null; planChanged = true; renderPlan(); }; });
+    }
+    if (planEdit === c.id) { // small stepper: tap the chip to open, − / + in 5% steps, Auto restores the planner's choice
+      const sp = mk(d, 'div', 'tl-step'), set = v => { departEd.set(c.id, Math.max(Math.ceil(c.arrive), Math.min(100, v))); renderPlan(); };
+      const dn = mk(sp, 'button', 'sec', '−'), val = mk(sp, 'span', 'tl-stepv', `Charge to ${N0(c.chargeTo)}%`), up = mk(sp, 'button', 'sec', '+'); dn.type = up.type = 'button';
+      dn.setAttribute('aria-label', 'Lower charge level'); up.setAttribute('aria-label', 'Raise charge level'); dn.onclick = () => set(N0(c.chargeTo) - 5); up.onclick = () => set(N0(c.chargeTo) + 5);
+      if (c.edited) { const au = mk(sp, 'button', 'sec', 'Auto'); au.type = 'button'; au.onclick = () => { departEd.delete(c.id); renderPlan(); }; }
+    }
+  } else {
+    const nm = mk(body, 'div', 'tl-name'); mk(nm, 'span', 'tl-net', it.prefix + ' · '); nm.append(it.name);
+    mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(it.at)} · ${N0(it.soc)}%`);
+  }
+  if (hasPin()) side.append(tlSend(it, next));
+  d.onclick = e => { if (e.target.closest('button,input,a,label')) return; planSel = it.key; if (map && it.ll) map.setView(it.ll, Math.max(map.getZoom(), 12)); renderPlan(); };
   return d;
 }
-function renderPlan() { renderPlan0(); finishPlan(); }
+function renderPlan() { renderPlan0(); finishPlan(); drawPlan(); }
 function renderPlan0() {
-  const p = $('plan'); if (!p) return; p.textContent = ''; planNow = [];
+  const p = $('plan'); if (!p) return; p.textContent = ''; planNow = []; planItems = [];
   renderTripSum();
   if (mode !== 'route' || !trip || !trip.miles) { p.style.display = 'none'; return; } p.style.display = 'block';
-  const el = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; p.append(e); return e; };
-  el('name', 'Charging plan');
+  const el = (cls, txt, par = p) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; par.append(e); return e; };
+  const hd = el('tl-head', ''); el('name', 'Trip plan', hd);
   const ss = startSoc();
-  if (!ss) { el('meta', hasPin() ? 'Enter “Battery now %” in Battery settings (or refresh the car) to get a plan.' : 'Set the Car PIN (footer) to enter your battery % and get a charging plan.'); return; }
+  if (!ss) { el('meta', hasPin() ? 'Enter your battery level in Battery settings, or refresh the car, to see a trip plan.' : 'Set the Car PIN (footer) to enter your battery level and see a trip plan.'); return; }
+  if (hasPin()) { const ad = btn('Adjust', () => { const cs = $('carset'), pa = $('planadv'); if (cs) cs.open = true; if (pa) pa.open = true; $('carcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }); ad.className = 'tl-adjust'; ad.id = 'planadjust'; ad.type = 'button'; hd.append(ad); }
   const o = planOpts();
-  const line = (txt, cls) => el('pstop ' + (cls || ''), txt);
-  el('meta', `Start ~${N0(ss.soc)}% (${ss.src}) · ${o.whPerMi} Wh/mi · ${o.kwh} kWh · floor ${o.floor}% · ceiling ${o.ceiling}% · ${N0(trip.miles)} mi. All numbers are estimates (no elevation, weather or speed).`);
-  if (tripLegs) { // multi-leg: every leg's stops, grouped; the summary card above has the totals
-    if (!tripRes) return;
-    tripRes.legs.forEach((r, i) => {
-      const h = el('pleg', `Leg ${i + 1}: ${shortName(r.L.fromText)} → ${shortName(r.L.toText)}`);
-      if (r.blocked) return line('Not planned: an earlier leg has no feasible plan.', 'bad');
-      const pl = r.ev.plan;
-      if (pl.feasible && !pl.needed) line(`No charging needed — arrive ~${N0(pl.arriveSoc)}%`, 'good');
-      else { planNow.push(...pl.stops); pl.stops.forEach((c, k) => p.append(stopBlock(c, planNow.length - pl.stops.length + k, false))); if (pl.feasible) line(`Arrive ${shortName(r.L.toText)} ~${N0(pl.arriveSoc)}% · ~${fmtTime(r.endMs)}`, 'good'); else gapLine(p, pl, o, `Leg ${i + 1}: `); }
-    });
-    return;
+  let ev = null; if (!tripLegs) ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur}, ss.soc, Date.now(), {...o, pin: pinFor(0)}); else if (!tripRes) return;
+  const legs = tripLegs ? tripRes.legs.map((r, i) => ({i, blocked: r.blocked, plan: r.ev && r.ev.plan, endMs: r.endMs, to: r.L.toText, ll: [r.L.dest[1], r.L.dest[0]]}))
+    : [{i: 0, plan: ev.plan, endMs: ev.endMs, to: trip.to || ($('dest') && $('dest').value.trim()) || 'Destination', ll: [trip.dest[1], trip.dest[0]]}];
+  const items = []; let n = 0;
+  legs.forEach(g => {
+    if (g.blocked) return items.push({kind: 'note', text: 'Not planned: an earlier leg has no feasible plan.'});
+    g.plan.stops.forEach((c, k) => items.push({kind: 'stop', c, n: ++n, leg: g.i, idx: k, key: `${g.i}:${c.id}`, label: c.name, text: `${c.name}, ${addrOf(c.s)}`, ll: [c.s.latitude, c.s.longitude]}));
+    if (g.plan.feasible) items.push({kind: 'dest', key: `${g.i}:dest`, name: shortName(g.to), label: shortName(g.to), prefix: g.i === legs.length - 1 ? 'Destination' : `Leg ${g.i + 1} destination`, at: g.endMs, soc: g.plan.arriveSoc, text: g.to, ll: g.ll});
+    else items.push({kind: 'gap', pl: g.plan, pre: tripLegs ? `Leg ${g.i + 1}: ` : ''});
+  });
+  planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c);
+  const T = tripLegs ? tripRes.tot : {miles: trip.miles, secs: trip.secs || 0, stops: ev.stops, kwh: ev.kwh, cost: ev.cost, unknown: ev.unknown, pending: ev.pending, feasible: ev.plan.feasible};
+  if (T.feasible) {
+    const chg = planNow.reduce((a, c) => a + (c.minutes || 0), 0), pr = [`Total ${fmtTot(T.secs / 60 + chg)}`, `${N0(T.miles)} mi`];
+    if (T.stops) pr.push(`${T.stops} charging stop${T.stops === 1 ? '' : 's'}`, `${N0(T.kwh)} kWh`, T.pending ? 'Pricing…' : T.unknown >= T.stops ? 'Cost unknown' : '$' + N0(T.cost) + (T.unknown ? '+' : '')); else pr.push('No charging needed');
+    el('tl-totals', pr.join(' · ')).id = 'plantotals';
   }
-  const ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur}, ss.soc, Date.now(), o), plan = ev.plan;
-  if (plan.feasible && !plan.needed) line(`No charging needed — arrive ~${N0(plan.arriveSoc)}%`, 'good');
-  else {
-    planNow = plan.stops; plan.stops.forEach((c, i) => p.append(stopBlock(c, i, true)));
-    if (plan.feasible) line(`Arrive destination ~${N0(plan.arriveSoc)}%`, 'good');
-    else gapLine(p, plan, o, '');
-    if (ev.stops) line(costSummary(ev), 'ptotal');
-  }
-  if (hasPin() && (plan.feasible || plan.stops.length)) {
-    const planned = plan.stops, nextStop = sentN < planned.length ? planned[sentN] : null;
-    const w = sendBtn(null); const b = w.querySelector('button'), st = w.querySelector('.sendst');
-    b.textContent = nextStop ? 'Send next stop to car' : 'Send destination to car'; b.id = 'plansend';
-    const label = b.textContent;
-    b.onclick = async () => {
-      const text = nextStop ? `${nextStop.name}, ${addrOf(nextStop.s)}` : (($('dest') && $('dest').value.trim()) || '');
-      if (!text) { st.className = 'sendst err'; st.textContent = 'No destination text'; return; }
-      if (await postSend(b, st, text, label)) { if (nextStop) sentN++; renderPlan(); const s2 = $('plan').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; }
-    };
-    w.style.display = 'flex'; p.append(w);
-  }
+  const tl = el('tl', ''), from = tripLegs ? tripLegs[0].fromText : trip.from, start = document.createElement('div');
+  start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
+  el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); el('tl-sub', `Depart ${fmtTime(Date.now())} · ${N0(ss.soc)}% (${ss.src})`, sb); start.append(sd, sb, document.createElement('div')); tl.append(start);
+  const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach(x => { x.sent = isSent(x.key); });
+  const nextIt = sendable.find(x => !x.sent), lastIt = sendable[sendable.length - 1];
+  items.forEach(it => {
+    if (it.kind === 'note') return tl.append(Object.assign(document.createElement('div'), {className: 'pstop bad', textContent: it.text}));
+    if (it.kind === 'gap') { const e = document.createElement('div'); e.className = 'pstop bad gap'; const pl = it.pl;
+      e.textContent = `${it.pre}No verified charger within range after ${pl.gapFrom < 0.5 ? 'the start' : 'mile ' + pl.gapFrom.toFixed(0)}.` + (pl.gapUnv && !o.allowUnverified ? ' Turn on “Allow unverified chargers” under Adjust to include unverified ones.' : '') + (showCcs ? '' : ' Try “Also show CCS chargers”.'); return tl.append(e); }
+    tl.append(tlItem(it, it === nextIt, it === lastIt));
+  });
+  const notes = []; if (hasPin()) notes.push(`Send each stop to the car about ${PRECONDITION_LEAD_MIN} minutes before arrival so the battery preconditions.`, 'Your Tesla accepts one destination at a time. Send each stop when you leave the previous one.');
+  notes.push(`Assumes at least ${o.floor}% at each stop, ${o.destFloor}% at the destination and charging up to ${o.ceiling}%. Times, charge levels and costs are estimates.`);
+  notes.forEach(t => el('tl-note', t));
+}
+function drawPlan() { // numbered stop markers + destination pins on the map; every other charger stays small and dim
+  if (typeof L === 'undefined' || !map) return;
+  if (!planLayer) planLayer = L.layerGroup().addTo(map); planLayer.clearLayers(); planIds.clear();
+  const sz = CAR_MODE ? 40 : 28, show = (it, html, cls, z) => { const m = L.marker(it.ll, {icon: L.divIcon({className: '', html, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2]}), zIndexOffset: z, keyboard: false}).addTo(planLayer); m.bindTooltip(it.kind === 'stop' ? it.c.name : it.name);
+    m.on('click', () => { planSel = it.key; renderPlan(); const r = $('tl_' + it.key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }); };
+  const st0 = tripLegs ? tripLegs[0].start : trip && trip.start;
+  if (planItems.length && st0 && !(me && hav([me.longitude, me.latitude], st0) < 0.3)) L.marker([st0[1], st0[0]], {icon: youIcon(), interactive: false, keyboard: false}).addTo(planLayer);
+  planItems.forEach(it => {
+    if (it.kind === 'stop') { planIds.add(it.c.id); show(it, `<div class="stop-marker${planSel === it.key ? ' on' : ''}">${it.n}</div>`, '', 1000); }
+    else if (it.kind === 'dest') show(it, `<div class="dest-pin${planSel === it.key ? ' on' : ''}"></div>`, '', 900);
+  });
+  markers.forEach((m, id) => styleMarker(id));
 }
 
 const PRECONDITION_LEAD_MIN = 15, PRECOND_BANNER_MIN = 20, precondShown = new Set(); // start ~15 min before the charger; banner once ETA <= 20 min (one-shot per stop)
@@ -719,29 +775,19 @@ function etaToStop(c) { // minutes from the car's live GPS to a planned stop (st
 function precondBanner(p) {
   const hit = planNow.map((c, i) => [c, i + 1, etaToStop(c)]).find(([c, , e]) => e != null && e <= PRECOND_BANNER_MIN && e >= 0 && !precondShown.has(c.id));
   if (!hit) return; const [c, n, e] = hit; const bn = document.createElement('div'); bn.className = 'offban precond'; bn.id = 'precond'; bn.setAttribute('role', 'status');
-  const tx = document.createElement('span'); tx.textContent = `Approaching stop ${n} (~${Math.max(1, Math.round(e))} min) — Send to car now`;
-  const b = btn('Send to car', () => { precondShown.add(c.id); const ps = $('plansend'); if (ps && !ps.disabled) ps.click(); renderPlan(); }); b.id = 'precondsend';
+  const tx = document.createElement('span'); tx.textContent = `Stop ${n} is about ${Math.max(1, Math.round(e))} min away. Send it to the car now.`;
+  const b = btn('Send to car', () => { precondShown.add(c.id); const ps = [...p.querySelectorAll('.tl-send')].find(x => x.dataset.sid === c.id); if (ps && !ps.disabled) ps.click(); bn.remove(); }); b.id = 'precondsend';
   const x = btn('Dismiss', () => { precondShown.add(c.id); renderPlan(); }); x.className = 'sec'; bn.append(tx, b, x); p.prepend(bn);
 }
 if (typeof document !== 'undefined') setInterval(() => { if (document.visibilityState === 'visible' && planNow.length) renderPlan(); }, 30000);
-function gapLine(p, pl, o, pre) {
-  const e = document.createElement('div'); e.className = 'pstop bad gap';
-  e.textContent = `${pre}Gap: no trusted charger within range after ${pl.gapFrom < 0.5 ? 'the start' : 'mile ' + pl.gapFrom.toFixed(0)} (~${N0(pl.soc)}% there, floor ${o.floor}%, ceiling ${o.ceiling}%).${showCcs ? '' : ' Try “Also show CCS chargers”.'}`; p.append(e);
-  if (pl.gapUnv || allowUnv) { const l = document.createElement('label'); l.className = 'ovl'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'allowunv'; cb.checked = allowUnv;
-    cb.onchange = () => { allowUnv = cb.checked; renderPlan(); }; l.append(cb, ' Allow unverified chargers for this gap'); p.append(l); }
-}
-function finishPlan() { // banner for planned stops that went offline + verification summary
-  const p = $('plan'), t = $('tripsum'); if (!p) return;
-  p.querySelectorAll('.verif,.offban,.precond').forEach(e => e.remove()); if (t) t.querySelectorAll('.verif').forEach(e => e.remove());
+function finishPlan() { // banners for stops that are close (precondition) or went offline
+  const p = $('plan'); if (!p) return;
+  p.querySelectorAll('.offban,.precond').forEach(e => e.remove());
   if (p.style.display === 'none') return;
-  if (planNow.length) {
-    const n = planNow.filter(c => c.unverified || !c.trusted).length, v = document.createElement('div'); v.className = 'pstop verif ' + (n ? 'bad' : 'good'); v.textContent = n ? `${n} unverified` : 'All stops verified';
-    p.append(v); if (tripLegs && t && t.style.display !== 'none') { const v2 = v.cloneNode(true); t.append(v2); }
-  }
   precondBanner(p);
   const off = planNow.map((c, i) => [c, i + 1]).filter(([c]) => pendingOff.has(c.id));
   if (off.length) { const bn = document.createElement('div'); bn.className = 'offban'; bn.id = 'offban'; bn.setAttribute('role', 'alert');
-    const tx = document.createElement('span'); tx.textContent = off.map(([, n]) => `Stop ${n}`).join(', ') + (off.length > 1 ? ' went offline — ' : ' went offline — '); bn.append(tx, Object.assign(btn('Replan', replan), {id: 'replan'})); p.prepend(bn); }
+    const tx = document.createElement('span'); tx.textContent = off.map(([c, n]) => `Stop ${n}`).join(', ') + (off.every(([c]) => (pendingOff.get(c.id) || {}).state === 'offline') ? ' went offline' : off.every(([c]) => (pendingOff.get(c.id) || {}).state !== 'offline') ? ' is no longer verified' : ' need attention') + ' — '; bn.append(tx, Object.assign(btn('Replan', replan), {id: 'replan'})); p.prepend(bn); }
 }
 // ---- multi-leg trips: ordered destinations; SoC carried leg to leg (overnight legs charge to trip_ov %) ----
 const shortName = t => String(t || '').split(',')[0].trim() || String(t || '');
@@ -755,7 +801,7 @@ function computeTrip() {
     const r = {L, soc, depart: t};
     if (blocked) r.blocked = true;
     else {
-      const ev = r.ev = evalLeg(L, soc, t, o); r.endMs = ev.endMs;
+      const ev = r.ev = evalLeg(L, soc, t, {...o, pin: pinFor(i)}); r.endMs = ev.endMs;
       tot.stops += ev.stops; tot.kwh += ev.kwh; tot.cost += ev.cost; tot.unknown += ev.unknown; tot.pending += ev.pending;
       if (!ev.plan.feasible) { blocked = true; tot.feasible = false; }
       else {
@@ -769,9 +815,9 @@ function computeTrip() {
 }
 function tripSeq() { // what 'Send next stop to car' walks through: each leg's planned chargers, then the leg destination
   const seq = [];
-  ((tripRes && tripRes.legs) || tripLegs.map(L => ({L}))).forEach(r => {
-    if (r.ev) r.ev.plan.stops.forEach(c => seq.push({text: `${c.name}, ${addrOf(c.s)}`, label: c.name}));
-    seq.push({text: r.L.toText, label: r.L.toText, dest: true});
+  ((tripRes && tripRes.legs) || tripLegs.map(L => ({L}))).forEach((r, i) => {
+    if (r.ev) r.ev.plan.stops.forEach(c => seq.push({key: `${i}:${c.id}`, text: `${c.name}, ${addrOf(c.s)}`, label: c.name}));
+    seq.push({key: `${i}:dest`, text: r.L.toText, label: r.L.toText, dest: true});
   });
   return seq;
 }
@@ -780,6 +826,7 @@ function renderTripSum() {
   const t = $('tripsum'); if (!t) return; t.textContent = '';
   if (!tripLegs) { t.style.display = 'none'; return; } t.style.display = 'block';
   tripRes = computeTrip();
+  if (planChanged && tripRes) { planChanged = false; const q = tripSeq(); let k = 0; while (k < q.length && sentAt.has(q[k].key)) k++; tripSent = k; saveTrip(); } // the sequence changed: next unsent row, so 'Trip complete' cannot stick
   const el = (cls, txt, par = t) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; par.append(e); return e; };
   el('name', 'Trip summary');
   if (!tripRes) el('meta', hasPin() ? 'Enter “Battery now %” in Battery settings (or refresh the car) to plan charging for every leg.' : 'Set the Car PIN (footer) to enter your battery % and plan charging for every leg.');
@@ -799,7 +846,7 @@ function renderTripSum() {
     const T = tripRes.tot;
     el('ttot', `Total: ${N0(T.miles)} mi · ${fmtDur(T.secs)} drive · ${T.stops} charge stop${T.stops === 1 ? '' : 's'} · ${N0(T.kwh)} kWh · ${T.pending ? 'pricing…' : T.stops && T.unknown >= T.stops ? 'cost unknown' : '~$' + N0(T.cost) + (T.unknown ? '+' : '')}`);
     if (T.stops) el('pstop ptotal', costSummary(T));
-    if (!T.feasible) el('pstop bad', 'Some leg has no feasible plan — see the Charging plan card.');
+    if (!T.feasible) el('pstop bad', 'Some leg has no feasible plan — see the Trip plan card.');
   } else el('ttot', `Total: ${N0(tripLegs.reduce((a, L) => a + L.miles, 0))} mi · ${fmtDur(tripLegs.reduce((a, L) => a + (L.secs || 0), 0))} drive`);
   const ol = document.createElement('label'); ol.className = 'ovl'; ol.append('Overnight charge to ');
   const oi = document.createElement('input'); oi.type = 'number'; oi.id = 'ovpct'; oi.min = 1; oi.max = 100; oi.value = ovPct(); oi.setAttribute('aria-label', 'Overnight charge percent');
@@ -810,12 +857,12 @@ function renderTripSum() {
     const w = sendBtn(null), b = w.querySelector('button'), st = w.querySelector('.sendst'); w.style.display = 'flex'; b.id = 'tripsend';
     const label = b.textContent = nx ? (nx.dest ? 'Send destination to car' : 'Send next stop to car') : 'Trip complete';
     if (!nx) b.disabled = true; else el('meta', `Next: ${nx.label}`);
-    b.onclick = async () => { if (!nx) return; if (await postSend(b, st, nx.text, label)) { tripSent++; saveTrip(); renderTripSum(); const s2 = $('tripsum').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; } };
+    b.onclick = async () => { if (!nx) return; if (await postSend(b, st, nx.text, label)) { markSent(nx.key); renderTripSum(); const s2 = $('tripsum').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; } };
     t.append(w);
   }
 }
 function selectLeg(i) {
-  selLeg = i; const L = tripLegs[i]; trip = {start: L.start, dest: L.dest, line: L.line, miles: L.miles, secs: L.secs}; stops.clear(); sentN = 0;
+  selLeg = i; const L = tripLegs[i]; trip = {start: L.start, dest: L.dest, line: L.line, miles: L.miles, secs: L.secs, from: L.fromText, to: L.toText}; stops.clear();
   render(L.stations); drawMap(L.stations, L.line, tripLegs.filter((_, k) => k !== i).map(x => x.line)); updateTrip(); renderPlan();
 }
 const otherLines = () => tripLegs ? tripLegs.filter((_, k) => k !== selLeg).map(x => x.line) : [];
@@ -833,7 +880,7 @@ async function runTrip(fromText, dests) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning trip…';
   try {
-    mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
+    mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
     const gc = new Map(); let lastGeo = 0, lastRoute = 0;
     const geo = async q => { const k = q.toLowerCase(); if (gc.has(k)) return gc.get(k); const w = lastGeo + 1100 - Date.now(); if (w > 0) await sleep(w); lastGeo = Date.now(); const g = await geocode(q); gc.set(k, g); return g; }; // Nominatim ~1 req/s
     let o = me; if (fromText) { msg.textContent = `Finding ${fromText}…`; o = await geo(fromText); if (my !== reqSeq) return; }
@@ -869,7 +916,7 @@ async function runRoute(fromText, destText) {
     const start = [o.longitude, o.latitude], dest = [d.longitude, d.latitude];
     const r = await osrm([start, dest]); if (my !== reqSeq) return;
     const st = await routeStations(r.line); if (my !== reqSeq) return;
-    trip = {start, dest, line: r.line, miles: r.miles, secs: r.secs}; sentN = 0;
+    trip = {start, dest, line: r.line, miles: r.miles, secs: r.secs, from: fromText, to: destText}; sentAt.clear(); swaps.clear(); planSel = planEdit = null;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
     render(st); drawMap(st, r.line); updateTrip(); renderPlan();
   } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }

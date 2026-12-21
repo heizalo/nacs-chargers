@@ -28,8 +28,8 @@ const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
  const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
  const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
-  if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const off=localStorage.getItem('__stm')==='offline';
-   return Promise.resolve(new Response(JSON.stringify({status:{state:off?'offline':'online',trusted:true,ports_total:4,ports_available:off?0:3,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock re-check'}}),{status:200,headers:{'Content-Type':'application/json'}}));}
+  if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const off=localStorage.getItem('__stm')==='offline',un=localStorage.getItem('__stm')==='untrusted';
+   return Promise.resolve(new Response(JSON.stringify({status:{state:off?'offline':un?'unknown':'online',trusted:!un,ports_total:4,ports_available:off?0:un?null:3,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock re-check'}}),{status:200,headers:{'Content-Type':'application/json'}}));}
   if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm');
    if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
    if(m==='mock'||m==='slow'){const r=new Response(JSON.stringify(body.map((_,i)=>mi(i))),{status:200,headers:{'Content-Type':'application/json'}});return m==='slow'?new Promise(res=>setTimeout(()=>res(r),3000)):Promise.resolve(r);}
@@ -124,7 +124,7 @@ try {
   const p30 = await ev("document.getElementById('plan').innerText"), n30 = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan @30%:', JSON.stringify(p30));
   const lastKnown = await ev("document.getElementById('carcard').innerText.includes('last known')");
-  console.log(`PLAN E2E 30%: stops=${n30} offline-last-known=${lastKnown} |`, n30 >= 1 && /Charging plan/.test(p30) && /estimates/.test(p30) && lastKnown ? 'PLAN30 OK' : 'PLAN30 FAIL');
+  console.log(`PLAN E2E 30%: stops=${n30} offline-last-known=${lastKnown} |`, n30 >= 1 && /Trip plan/.test(p30) && /estimates/.test(p30) && lastKnown ? 'PLAN30 OK' : 'PLAN30 FAIL');
   await ev("document.getElementById('carset').open=false");
   await planShot('evidence/plan_car.png', 1200, 800, false);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -132,12 +132,12 @@ try {
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
   await planShot('evidence/plan_phone.png', 390, 844, true);
   await ev("document.getElementById('plansend').click()"); await sleep(1500);
-  console.log('sent texts:', JSON.stringify(await ev("window.__sent")), '| button now:', await ev("document.getElementById('plansend').textContent"));
-  await ev("[...document.querySelectorAll('#plan button')].find(b=>b.textContent==='Add stop').click()"); await sleep(1500);
+  console.log('sent texts:', JSON.stringify(await ev("window.__sent")), '| sent marks:', await ev("[...document.querySelectorAll('#plan .tl-sent')].map(e=>e.textContent).join('|')"));
+  await ev("[...document.querySelectorAll('#list .row button')].find(b=>b.textContent==='Add stop').click()"); await sleep(1500);
   console.log('trip after plan Add stop:', JSON.stringify(await ev("document.getElementById('trip').innerText.slice(0,60)")));
   await ev("const i=document.getElementById('car_batt'); i.value='90'; i.dispatchEvent(new Event('change'))"); await sleep(1500);
   const p90 = await ev("document.getElementById('plan').innerText");
-  console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed — arrive ~\d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
+  console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed/.test(p90) && /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open'); localStorage.removeItem('__pm')");
 
   // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
@@ -172,7 +172,7 @@ try {
   await ev("localStorage.__carmock='low'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
   const cp = await ev("document.getElementById('plan').innerText"); console.log('CAR plan:', JSON.stringify(cp.slice(0, 160)));
-  const planOk = /Charging plan/.test(cp) && /\(car\)/.test(cp);
+  const planOk = /Trip plan/.test(cp) && /\(car\)/.test(cp);
   await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(1200);
   fs.writeFileSync('evidence/car_mode_plan.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   console.log(`CAR flags: online=${onOk} offline=${offOk} plainNotCar=${!plain} plan=${planOk} |`, onOk && offOk && !plain && planOk ? 'CAR OK' : 'CAR FAIL');
@@ -215,7 +215,7 @@ try {
   await ev("document.getElementById('carset').open=true"); 
   const setIn = async (k, v) => ev(`(()=>{const i=document.getElementById('${k}');i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change'))})()`);
   await setIn('car_floor', '0'); await sleep(300);
-  const r0 = await ev("localStorage.car_floor + '|' + /floor 0%/.test(document.getElementById('plan').innerText)");
+  const r0 = await ev("localStorage.car_floor + '|' + /at least 0% at each stop/.test(document.getElementById('plan').innerText)");
   await setIn('car_batt', '150'); await sleep(300);
   const hint = await ev("(document.getElementById('hint_car_batt')||{}).textContent + '|' + localStorage.getItem('car_batt')");
   await setIn('car_whmi', '-50'); await sleep(300);
@@ -281,7 +281,7 @@ try {
   await sleep(17000);
   const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
-  const costFlags = { stops: nst >= 1, arrive: /arrive ~\d{1,2}:\d\d (am|pm)/.test(pc), perStop: /\+\d+ kWh · (~\$\d+\.\d\d (at \$0\.\d\d\/kWh|\(\d+ min × \$0\.\d\d\/min\))|cost unknown)/.test(pc), total: /Est\. charging cost ~\$\d+ \(\d+ stops?, \d+ kWh\)/.test(pc), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /Recommended: charge \d+ min → \d+%/.test(pc) && /\$\d+\.\d\d|Cost unknown/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
   console.log('plan cost flags:', JSON.stringify(costFlags));
   await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
   let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
@@ -291,7 +291,7 @@ try {
   console.log('trip summary:', JSON.stringify(ts)); console.log('trip plan:', JSON.stringify(pl2.slice(0, 600)));
   const tm = parseInt((ts.match(/Total: (\d+) mi/) || [])[1]);
   const tripFlags = { twoLegs: tripUp, miles: tm >= 140 && tm <= 210, names: /1\. Orlando → Tampa/.test(ts) && /2\. Tampa → Orlando/.test(ts), cost: /Est\. charging cost ~\$\d+ \(\d+ stops?, \d+ kWh\)/.test(ts) && /\d+ charge stops?/.test(ts) && /\d+h \d\dm drive/.test(ts),
-    planLegs: /Leg 1: Orlando → Tampa/.test(pl2) && /Leg 2: Tampa → Orlando/.test(pl2), saved: (await ev("localStorage.getItem('trip_v1')")) !== null, rows: (await ev("document.querySelectorAll('.row').length")) > 0 };
+    planLegs: /Leg 1 destination · Tampa/i.test(pl2) && /Destination · Orlando/i.test(pl2), saved: (await ev("localStorage.getItem('trip_v1')")) !== null, rows: (await ev("document.querySelectorAll('.row').length")) > 0 };
   await ev("window.__sent=[]"); const sn0 = await ev("window.__rgSends"); const lab0 = await ev("document.getElementById('tripsend').textContent");
   await ev("document.getElementById('tripsend').click()"); await sleep(3000);
   const sent1 = Array(await ev("window.__rgSends") - sn0).fill(1),   // outermost REGRESS mock swallows /send and counts it (never reaches the network)
@@ -318,16 +318,16 @@ try {
     await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(17000); };
   await goRoute(url);
   const tr = await ev(`(()=>({stops:[...document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname')].length, planPills:[...document.querySelectorAll('#plan .pstop .spill')].map(e=>e.className+'|'+e.textContent),
-    listUnv:[...document.querySelectorAll('.row .spill.unv')].length, listPills:[...document.querySelectorAll('.row .spill')].length, verif:(document.querySelector('#plan .verif')||{}).textContent||'', gap:!!document.querySelector('#plan .gap'),
-    detour:/detour \\d+\\.\\d mi/.test(document.getElementById('plan').innerText), unvStops:[...document.querySelectorAll('#plan .unvstop')].length}))()`);
+    listUnv:[...document.querySelectorAll('.row .spill.unv')].length, listPills:[...document.querySelectorAll('.row .spill')].length, gap:!!document.querySelector('#plan .gap'),
+    detour:/detour \\d+\\.\\d mi|on route/.test(document.getElementById('plan').innerText), unvStops:[...document.querySelectorAll('#plan .unvstop')].length}))()`);
   console.log('TRUST plan:', JSON.stringify(tr));
-  const trustOnly = tr.stops >= 1 && tr.unvStops === 0 && tr.planPills.length >= 1 && tr.planPills.every(x => !/unv/.test(x.split('|')[0])) && /All stops verified/.test(tr.verif) && tr.detour;
+  const trustOnly = tr.stops >= 1 && tr.unvStops === 0 && tr.planPills.length >= 1 && tr.planPills.every(x => !/unv/.test(x.split('|')[0])) && tr.planPills.every(x => /Online|Verified/.test(x.split('|')[1])) && tr.detour;
   const unvTag = tr.listUnv >= 1 && await ev("[...document.querySelectorAll('.row .spill.unv')].every(e=>e.textContent==='unverified')");
   // Re-check on a plan stop: pill updates to the mocked 3/4 free, button disabled for 30 s
   await ev("window.__sreq=[]; document.querySelector('#plan .pstop .rck').click()"); await sleep(1500);
   const rc = await ev(`(()=>{const p=document.querySelector('#plan .pstop .spill'),b=document.querySelector('#plan .pstop .rck');return {req:(window.__sreq||[]).length,url:(window.__sreq||[])[0]||'',pill:p&&p.textContent,dis:b&&b.disabled}})()`);
   console.log('TRUST re-check:', JSON.stringify(rc));
-  const rcOk = rc.req === 1 && /network=/.test(rc.url) && /id=/.test(rc.url) && /3\/4 free/.test(rc.pill) && rc.dis === true;
+  const rcOk = rc.req === 1 && /network=/.test(rc.url) && /id=/.test(rc.url) && /afdc_status=/.test(rc.url) && /dc_count=/.test(rc.url) && /Online · 3 free/.test(rc.pill) && rc.dis === true;
   // Offline re-check -> banner + Replan removes the stop
   await goRoute(url);
   const before = await ev("[...document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname')].map(e=>e.textContent).join('|')");
@@ -340,16 +340,23 @@ try {
   const gone = !(await ev("document.getElementById('offban')")), replanOk = gone && after !== before;
   console.log('TRUST replan:', JSON.stringify(after), gone);
   console.log(`TRUST flags: trustOnly=${trustOnly} unvTag=${unvTag} recheck=${rcOk} banner=${banOk} replan=${replanOk} |`, trustOnly && unvTag && rcOk && banOk && replanOk ? 'TRUST OK' : 'TRUST FAIL');
+  { // round-2 #2: a stop that loses trust on re-check is NOT silently swapped: banner + Replan, stop stays until the user decides
+    await goRoute(url); const b4 = await ev("[...document.querySelectorAll('#plan .pstop .pname')].map(e=>e.textContent).join('|')");
+    await ev("localStorage.__stm='untrusted'; document.querySelector('#plan .pstop .rck').click()"); await sleep(1800);
+    const bn2 = await ev("(document.getElementById('offban')||{innerText:''}).innerText"), kept = await ev("[...document.querySelectorAll('#plan .pstop .pname')].map(e=>e.textContent).join('|')");
+    console.log('TRUST2:', JSON.stringify(bn2), b4 === kept ? 'stop kept' : 'STOP CHANGED');
+    console.log(/Stop 1 is no longer verified/.test(bn2) && b4 === kept ? 'TRUST2 OK' : 'TRUST2 FAIL');
+  }
   await ev("localStorage.removeItem('__stm')");
   { // precondition hint + one-shot banner: put the (mock) car ~8 mi from stop 1 -> ETA <= 20 min
     await goRoute(url);
-    const hint = await ev("/Send to car ≥15 min before arrival/.test(document.querySelector('#plan .pstop').innerText)");
+    const hint = await ev("/about 15 minutes before arrival/.test(document.getElementById('plan').innerText)");
     const far = await ev("document.getElementById('precond')===null");
     await ev("(()=>{const c=planNow[0],s=c.s;carData={lat:s.latitude+0.1,lon:s.longitude,gps_ts:Date.now(),ok:true};renderPlan()})()"); await sleep(500);
     const bt = await ev("(document.getElementById('precond')||{innerText:''}).innerText");
     await ev("document.getElementById('precond').querySelector('.sec').click()"); await sleep(400);
     const once = await ev("document.getElementById('precond')===null");
-    console.log('PRECOND:', hint, far, JSON.stringify(bt), once, '|', hint && /Approaching stop 1 \(~\d+ min\) — Send to car now/.test(bt) && once ? 'PRECOND OK' : 'PRECOND FAIL');
+    console.log('PRECOND:', hint, far, JSON.stringify(bt), once, '|', hint && /Stop 1 is about \d+ min away\. Send it to the car now\./.test(bt) && once ? 'PRECOND OK' : 'PRECOND FAIL');
     await ev("carData=null");
   }
 
@@ -376,12 +383,37 @@ try {
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(18000);
   console.log('plan2 phone stops:', await ev("document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname').length"));
   await ev("document.getElementById('carset').open=false; document.getElementById('plan').scrollIntoView()"); await sleep(1200);
-  fs0.writeFileSync('evidence/plan2_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  fs0.writeFileSync('evidence/timeline_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: url + '?car=1' }); await sleep(6000);
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(18000);
   await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(1000);
-  fs0.writeFileSync('evidence/plan2_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  fs0.writeFileSync('evidence/timeline_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  // ---- TL: timeline structure, one pill per stop, per-row Send posts once (mocked), numbered map markers, tap a row -> map moves ----
+  const tl = await ev(`(()=>({stops:document.querySelectorAll('#plan .tl-row.pstop').length,rows:document.querySelectorAll('#plan .tl-row').length,dest:document.querySelectorAll('#plan .tl-row.tl-dest').length,
+    pills:[...document.querySelectorAll('#plan .tl-row.pstop')].map(r=>r.querySelectorAll('.spill').length).join(''),chips:document.querySelectorAll('#plan .tl-chip').length,sends:document.querySelectorAll('#plan .tl-send').length,
+    totals:(document.getElementById('plantotals')||{}).innerText||'',markers:document.querySelectorAll('.stop-marker').length,dpin:document.querySelectorAll('.dest-pin').length,carBig:document.querySelector('.stop-marker')&&document.querySelector('.stop-marker').getBoundingClientRect().width,
+    odd:/@|~/.test([...document.querySelectorAll('#plan .tl-sub,#plan .tl-note,#plan .tl-chip,#plan .tl-cost,#plan #plantotals')].map(e=>e.innerText).join(' ')),notes:document.querySelectorAll('#plan .tl-note').length,perStopNote:(document.getElementById('plan').innerText.match(/Send to car/g)||[]).length}))()`);
+  console.log('TL:', JSON.stringify(tl));
+  const c0 = JSON.parse(await ev("JSON.stringify(map.getCenter())")); await ev("document.querySelectorAll('#plan .tl-row.pstop')[0].click()"); await sleep(1500);
+  const c1 = JSON.parse(await ev("JSON.stringify(map.getCenter())")), onMk = await ev("document.querySelectorAll('.stop-marker.on').length");
+  const sn = await ev("window.__rgSends||0"); await ev("document.querySelector('#plan .tl-send.next').click()"); await sleep(3000);
+  const sn2 = await ev("window.__rgSends||0"), sentTxt = await ev("[...document.querySelectorAll('#plan .tl-sent')].map(e=>e.textContent).join('|')"), nextKey = await ev("(document.querySelector('#plan .tl-send.next')||{dataset:{}}).dataset.key");
+  await ev("document.querySelector('#plan .tl-row.tl-dest .tl-send').click()"); await sleep(3000);
+  const sn3 = await ev("window.__rgSends||0"), sent2 = await ev("document.querySelectorAll('#plan .tl-sent').length");
+  const tlFlags = { rows: tl.stops >= 1 && tl.dest >= 1 && tl.rows === tl.stops + tl.dest, pill1: tl.pills === '1'.repeat(tl.stops), chips: tl.chips === tl.stops, sends: tl.sends === tl.rows, totals: /^Total .* · \d+ mi · \d+ charging stops? · \d+ kWh · /.test(tl.totals),
+    markers: tl.markers === tl.stops && tl.dpin === tl.dest, copy: !tl.odd && tl.perStopNote === 0 && tl.notes === 3, pan: c0.lat !== c1.lat || c0.lng !== c1.lng, hl: onMk === 1, send1: sn2 - sn === 1 && /^✓ Sent \d{1,2}:\d\d (am|pm)$/.test(sentTxt) && !!nextKey && nextKey !== '0:' + (await ev("planNow[0].id")), sendDest: sn3 - sn2 === 1 && sent2 === 2 };
+  console.log('TL flags:', JSON.stringify(tlFlags), '| center', JSON.stringify(c0), '->', JSON.stringify(c1), '| sent:', sentTxt, '| next:', nextKey);
+  console.log(Object.values(tlFlags).every(Boolean) ? 'TL OK' : 'TL FAIL ' + Object.entries(tlFlags).filter(([, v]) => !v).map(([k]) => k).join(','));
+
+  // ---- SWAP: row overflow lists up to 3 alternatives; choosing one replaces that stop and re-plans the rest ----
+  const id0 = await ev("planNow[0].id"); await ev("document.querySelector('#plan .tl-row.pstop .tl-alt').click()"); await sleep(600);
+  const opts = await ev("[...document.querySelectorAll('#plan .tl-opt')].map(o=>o.dataset.id+'|'+o.innerText.replace(/\\n/g,' / '))"), nOpt = opts.length;
+  if (nOpt) await ev("document.querySelector('#plan .tl-opt').click()"); await sleep(1200);
+  const id1 = await ev("planNow[0].id"), nAfter = await ev("document.querySelectorAll('#plan .tl-row').length"), rowsOk = await ev("document.querySelectorAll('#plan .tl-row.pstop').length+document.querySelectorAll('#plan .tl-row.tl-dest').length===document.querySelectorAll('#plan .tl-row').length&&document.querySelectorAll('.stop-marker').length===document.querySelectorAll('#plan .tl-row.pstop').length");
+  const swapFlags = { opts: nOpt >= 1 && nOpt <= 3 && opts.every(o => /detour|on route/.test(o) && /free/.test(o) && /\$|price unknown/.test(o)), replaced: nOpt >= 1 && String(id1) === opts[0].split('|')[0] && id1 !== id0, consistent: rowsOk, closed: (await ev("document.querySelectorAll('#plan .tl-opt').length")) === 0 };
+  console.log('SWAP:', JSON.stringify(opts), id0, '->', id1, JSON.stringify(swapFlags));
+  console.log(Object.values(swapFlags).every(Boolean) ? 'SWAP OK' : 'SWAP FAIL ' + Object.entries(swapFlags).filter(([, v]) => !v).map(([k]) => k).join(','));
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
   await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','__pm','__fixdate','sort_mode']) localStorage.removeItem(k)");
 } finally { ws.close(); chrome.kill(); }

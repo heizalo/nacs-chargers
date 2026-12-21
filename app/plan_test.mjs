@@ -131,3 +131,13 @@ q = pickStops({ miles: 100, soc: 50 }, [T(60)], { ...S, destFloor: 20 }); assert
 q = pickStops({ miles: 260, soc: 80 }, [T(100), T(140)], S); const q1 = pickStops({ miles: 260, soc: 80 }, [T(100), T(140)], { ...S, depart: { c140: 45 } });
 assert.equal(q.stops[0].id, 'c140'); near(q1.stops[0].chargeTo, 45, 1e-9); assert.equal(q1.stops[0].edited, true); assert.ok(!q1.feasible || q1.stops.length > q.stops.length || q1.stops[1].arrive !== q.stops[1].arrive);
 console.log('PLAN2 OK');
+// round-2 #1: stop n+1 arrives with leave(n) (trimmed charge-to) minus hop consumption, not with the ceiling
+{ const r = pickStops({ miles: 620, soc: 80 }, [60, 150, 240, 330, 420, 510].map(m => T(m)), { whPerMi: 280, kwh: 75 }), cons = m => m * 280 / 75000 * 100;
+  assert.ok(r.feasible && r.stops.length >= 3); r.stops.forEach((s, i) => { if (i) near(s.arrive, r.stops[i - 1].chargeTo - cons(s.mile - r.stops[i - 1].mile - 0) - cons(s.off || 0), 1e-9); assert.ok(s.chargeTo >= s.arrive); });
+  assert.ok(r.stops[1].chargeTo < 80); } // trimmed below the ceiling for a short next hop
+// swap: pin picks the user's alternative at that stop index; alts lists up to 3 other trusted chargers; later stops re-plan
+{ const L = { miles: 260, soc: 80 }, cs = [T(100), T(110, { tag: 'x' }), T(140), T(150, { tag: 'y' })], base = pickStops(L, cs, S);
+  assert.ok(base.stops[0].alts.length >= 1 && base.stops[0].alts.length <= 3 && base.stops[0].alts.every(a => a.id !== base.stops[0].id && a.trusted));
+  const alt = base.stops[0].alts[0], sw = pickStops(L, cs, { ...S, pin: { 0: alt.id } }); assert.equal(sw.stops[0].id, alt.id);
+  const un = pickStops(L, [T(100), T(130, { tag: 'u', trusted: false })], { ...S, pin: { 0: 'c130u' } }); assert.equal(un.stops[0].unverified, true); }
+console.log('PLAN3 OK');
