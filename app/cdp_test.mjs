@@ -41,6 +41,18 @@ try {
   fs0.writeFileSync('evidence/app_ccs.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   await ev("document.getElementById('ccs').click()"); await sleep(6000);
   console.log('toggle off again rows:', await ev("document.querySelectorAll('.row').length"), '| badges:', await ev("document.querySelectorAll('.badge').length"), '| stored:', await ev("localStorage.getItem('show_ccs')"));
+  // Wide (car) layout: two panes side by side, map tall, tiles render, >=3 cards visible; PIN + CCS on; screenshots.
+  await ev("localStorage.tesla_pin='000000'; localStorage.show_ccs='1'");
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url }); await sleep(9000);
+  await ev("window.scrollTo(0,0)");
+  const wide = await ev(`(()=>{const m=document.getElementById('map').getBoundingClientRect(),l=document.querySelector('main').getBoundingClientRect();
+    const vis=[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length;
+    return {mapLeft:m.left,listRight:l.right,mapH:m.height,mapW:m.width,tiles:document.querySelectorAll('.leaflet-tile').length,vis,rows:document.querySelectorAll('.row').length}})()`);
+  console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft >= wide.listRight && wide.mapH >= 600 && wide.tiles > 0 && wide.vis >= 3 ? 'WIDE OK' : 'WIDE FAIL');
+  fs0.writeFileSync('evidence/redesign_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('show_ccs')");
+  await send('Emulation.clearDeviceMetricsOverride');
   // Route mode: Orlando -> Tampa, then Add stop, Share fallback, screenshots at phone and car sizes.
   const fs = await import('node:fs');
   const shot = async (f, w, h, mobile) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -60,6 +72,6 @@ try {
   await ev("[...document.querySelectorAll('.row button')].find(b=>b.textContent==='Share').click()"); await sleep(1000);
   console.log('share fallback:', JSON.stringify(await ev("document.getElementById('fallback').innerText")), await ev("document.querySelectorAll('#fallback a').length + ' links'"));
   await shot('evidence/app_car.png', 1200, 900, false);
-  await shot('evidence/app_phone.png', 390, 844, true);
+  await shot('evidence/app_phone.png', 390, 844, true); fs.writeFileSync('evidence/redesign_phone.png', fs.readFileSync('evidence/app_phone.png'));
   console.log('phone overflow-x:', await ev("document.documentElement.scrollWidth > innerWidth"), '| min button height:', await ev("Math.min(...[...document.querySelectorAll('.row button')].filter(b=>b.offsetHeight).map(b=>b.getBoundingClientRect().height))"));
 } finally { ws.close(); chrome.kill(); }

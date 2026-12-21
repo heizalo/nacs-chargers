@@ -98,6 +98,7 @@ function initMap() {
     tiles.addTo(map); tiles.bringToBack(); };
   setTiles(); if (mq && mq.addEventListener) mq.addEventListener('change', setTiles);
   layer = L.layerGroup().addTo(map);
+  const fit = () => map.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
 }
 const ACC = '#0071e3';
 const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: [20, 20], iconAnchor: [10, 10]});
@@ -107,7 +108,7 @@ function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   styleMarker(prev); styleMarker(id);
-  const m = markers.get(id); if (m && map && !scroll && !map.getBounds().contains(m.getLatLng())) map.panTo(m.getLatLng());
+  const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.getBounds().contains(m.getLatLng()))) map.panTo(m.getLatLng());
 }
 const highlight = id => select(id, true);
 function drawMap(stations, line) {

@@ -18,3 +18,7 @@
 - app/index.html + app.js restyled: system font stack, #f5f5f7/white cards, one accent #0071e3, pill buttons >=44px, dark mode (prefers-color-scheme), Nearby/Route segmented control, 'Send to car' = dominant pill (when PIN set). CCS toggle on: NACS sites get red (#ff3b30) '✓ NACS ×n · kW' pill + red marker; CCS-only grey pill + grey marker. Card tap <-> marker highlight (accent).
 - Carto tiles DO NOT WORK keyless: every rastertiles/voyager|dark_all|light_all tile now returns an 'API KEY REQUIRED' watermark. Code keeps the Carto layer behind `USE_CARTO=false` in initMap; OSM tiles used (dark mode = CSS invert filter). Needs a Carto key (or other provider) if Sol wants Voyager.
 - Tests: smoke OK/ROUTE OK/CCS OK; cdp_test green locally. Evidence: evidence/redesign_{phone,car,dark}.png.
+
+## 2026-12-20 Two-pane layout for car screen (Worker)
+- >=900px (Tesla browser): left column 440px full-height own scroll (status, search, CCS toggle, cards; trip panel sticky at bottom), map fixed right (100vh, tiles OK). Wide CSS is compact so 3 cards fit at 1200x800. <900px phone layout unchanged. app.js: map.invalidateSize on resize/orientation; card tap always pans map to marker on wide. CSS class `wide2` on body.
+- cdp_test.mjs gained a 1200x800 check (WIDE OK: map left>=list right, map h>=600, tiles>0, >=3 cards visible). Evidence: evidence/redesign_car.png, redesign_phone.png. Untested: real car (touch scroll, trip panel in route mode on wide).
