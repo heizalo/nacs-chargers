@@ -59,3 +59,8 @@
 
 ## 2026-12-20 Multi-waypoint spike (Worker)
 - Worker `POST /send_waypoints` (PIN-gated; `{waypoints:[PlaceIDs]}` or `{gps:[{lat,lon,order}]}`), script `tesla/test_waypoints.sh`, findings `spikes/multi_waypoint.md`. Docs: only `navigation_waypoints_request` is single-call multi-stop (Google Place IDs); vehicle-command PR #443 (open) says raw REST returns "Vehicle Command Protocol required" on protocol cars. Live test: car offline (408), 1 command used, test PENDING. Recommendation: stay on sequential send (A).
+
+## 2026-12-20 Worker: station status + trust (`status` in /prices, GET /status)
+- Every `/price` + `/prices` item now has `status {state, ports_total, ports_available, ports_dc, dc_available, checked_at, source, trusted, reason}`; new `GET /status?network=&id=&lat=&lon=&state=&afdc_status=&afdc_confirmed=&afdc_open=&dc_count=` -> `{ok, status}`. Callers add per item `afdc_status`, `afdc_confirmed`, `afdc_open`, `dc_count`. Route planner should auto-pick only `status.trusted === true`.
+- Live per-port: ChargePoint, Blink (rate-limited upstream!), IONNA (station page 'CCS x of y Available'). EA = site snapshot only (never live-trusted). All others AFDC-rule only. Details/table: spikes/charger_pricing.md 'Station status + trust'.
+- Fixed latent bug: Blink rate-limit reply was being negative-cached 7 d as 'no flexible plan'; now an error.

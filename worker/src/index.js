@@ -1,5 +1,5 @@
 import {handleWaypoints} from './waypoints.js';
-import {priceOne, priceBatch, rateLimited} from './price.js';
+import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
 const AUTH = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
@@ -141,10 +141,14 @@ export default {
       try { return json(await car(env, url.searchParams.get('wake') === '1'), 200, origin); }
       catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
-    if (url.pathname === '/price' || url.pathname === '/prices') {
+    if (url.pathname === '/price' || url.pathname === '/prices' || url.pathname === '/status') {
       // Public pricing data: no PIN. Per-IP limit ~60 req/min (per-isolate memory; protects free tier).
       if (await rateLimited(env, req.headers.get('CF-Connecting-IP') || 'anon')) return json({ok: false, error: 'rate limited'}, 429, origin);
       try {
+        if (url.pathname === '/status' && req.method === 'GET') {
+          const q = Object.fromEntries(url.searchParams);
+          return json({ok: true, status: await statusOne(env, q, {n: 44})}, 200, origin);
+        }
         if (url.pathname === '/price' && req.method === 'GET') {
           const q = Object.fromEntries(url.searchParams);
           return json(await priceOne(env, q, {n: 44}), 200, origin);

@@ -126,29 +126,33 @@ function blank(extra) {
 }
 
 // ---- adapter: ChargePoint (live per-station) ----
+const STATUS_TTL = 2 * 60 * 1000;        // live station status / port availability
+const cpInflight = new Map();
+async function cpFetch(env, budget, dev) {
+  const key = 'cp:' + dev;
+  const now = Date.now();
+  const c = mem.get(key);
+  if (c && now - c.t < STATUS_TTL) return {j: c.v, hit: true};
+  if (cpInflight.has(key)) return cpInflight.get(key);
+  const p = (async () => {
+    let j = await kvGet(env, budget, 'price:r:' + key);
+    if (j && j._t && Date.now() - j._t < STATUS_TTL) { mem.set(key, {t: j._t, v: j}); return {j, hit: true}; }
+    const r = await get(budget, 'https://mc.chargepoint.com/map-prod/v3/station/info?deviceId=' + dev, {accept: 'application/json'});
+    j = await r.json();
+    const slim = {_t: Date.now(), stationPrice: j.stationPrice, openCloseStatus: j.openCloseStatus, stationStatus: j.stationStatusV2 || j.stationStatus,
+      portsInfo: {ports: ((j.portsInfo || {}).ports || []).map(p => ({status: p.statusV2 || p.status, level: p.level, dl: p.displayLevel}))}, latitude: j.latitude, longitude: j.longitude};
+    mem.set(key, {t: slim._t, v: slim});
+    await kvPut(env, budget, 'price:r:' + key, slim, 120);
+    return {j: slim, hit: false};
+  })();
+  cpInflight.set(key, p);
+  try { return await p; } finally { cpInflight.delete(key); }
+}
 async function chargepoint(env, budget, q) {
   const m = String(q.id || '').match(/(\d{4,})\s*$/);
   if (!m) return null;
   const dev = m[1];
-  const key = 'cp:' + dev;
-  const now = Date.now();
-  const c = mem.get(key);
-  let j, hit = true;
-  if (c && now - c.t < LIVE_TTL) j = c.v;
-  else {
-    j = await kvGet(env, budget, 'price:r:' + key);
-    if (j && j._t && now - j._t < LIVE_TTL) mem.set(key, {t: j._t, v: j});
-    else {
-      hit = false;
-      const r = await get(budget, 'https://mc.chargepoint.com/map-prod/v3/station/info?deviceId=' + dev, {accept: 'application/json'});
-      j = await r.json();
-      j._t = Date.now();
-      const slim = {_t: j._t, stationPrice: j.stationPrice, portsInfo: {ports: ((j.portsInfo || {}).ports || []).map(p => ({status: p.statusV2 || p.status, level: p.level}))}, latitude: j.latitude, longitude: j.longitude};
-      j = slim;
-      mem.set(key, {t: j._t, v: j});
-      await kvPut(env, budget, 'price:r:' + key, j, 300);
-    }
-  }
+  const {j, hit} = await cpFetch(env, budget, dev);
   const sp = j.stationPrice || {};
   const ef = sp.energyFee && sp.energyFee.fixedFee;
   const pf = sp.parkingFee && sp.parkingFee.chargingBasedFee;
@@ -295,7 +299,7 @@ const ST_TZ = {FL: 'America/New_York', GA: 'America/New_York', SC: 'America/New_
 async function blinkIndex(env, budget) {
   return loadIndex(env, budget, 'blink', async b => {
     const j = await (await get(b, 'https://chargermap.blinknetwork.com/v1/stations', {accept: 'application/json'})).json();
-    const sites = (j.locations || []).filter(x => x.l_id && isFinite(x.lat) && isFinite(x.long)).map(x => [x.l_id, +x.lat.toFixed(6), +x.long.toFixed(6)]);
+    const sites = (j.locations || []).filter(x => x.l_id && isFinite(x.lat) && isFinite(x.long)).map(x => [x.l_id, +x.lat.toFixed(6), +x.long.toFixed(6), x.open === false ? 0 : 1]);
     if (sites.length < 1000) throw new Error('Blink index too small: ' + sites.length);
     return {sites};
   });
@@ -385,6 +389,14 @@ function blinkNow(tiers, state) {
   const hm = s => { const [h, m] = s.split(':'); return +h * 60 + +m; };
   return tiers.find(t => t.days.includes(day) && hm(t.start) <= mins && mins < hm(t.end)) || null;
 }
+async function blinkDetails(budget, id) {   // 2-min memory cache shared by price + status; throws on API errors (e.g. rate limit)
+  const key = 'bld:' + id, c = mem.get(key);
+  if (c && Date.now() - c.t < STATUS_TTL) return c.v;
+  const det = await blinkJson(budget, 'https://apigw.blinknetwork.com/v3/locations/' + id);
+  if (!Array.isArray(det)) throw new Error('blink: ' + String((det && det.message) || 'bad response').slice(0, 60));
+  mem.set(key, {t: Date.now(), v: det});
+  return det;
+}
 async function blinkJson(budget, url) {
   const r = await get(budget, url, {accept: 'application/json'});
   return r.json();
@@ -402,9 +414,7 @@ async function blink(env, budget, q) {
   }
   if (!r) {
     hit = false;
-    const base = 'https://apigw.blinknetwork.com/v3/locations/' + m.id;
-    const det = await blinkJson(budget, base);
-    const groups = Array.isArray(det) ? det : [];
+    const groups = await blinkDetails(budget, m.id);
     const ports = groups.flatMap(g => (g.chargers || []).map(c => ({...c, _lvl: String(c.level || g.level || '')})));
     const dc = ports.find(c => c.serialNumber && /dc|level\s*3|level_3|fast/i.test(c._lvl));
     const pick = dc || ports.find(c => c.serialNumber);
@@ -413,6 +423,7 @@ async function blink(env, budget, q) {
     if (pick && flexi) {
       let fp = null;
       try { fp = await blinkJson(budget, 'https://apigw.blinknetwork.com/pricing/api/index.php/flexi_pricing?serial_number=' + encodeURIComponent(pick.serialNumber)); } catch (e) { if (!e.status || e.status < 500) fp = null; else throw e; }
+      if (fp && /rate limit/i.test(String(fp.message || ''))) throw new Error('blink: rate limited');
       if (fp && Array.isArray(fp.days) && fp.days.length) {
         const sf = bCost(fp.serviceFee);
         r = {_t: Date.now(), id: m.id, none: false, dc: !!dc, serial: pick.serialNumber, tiers: blinkTiers(fp), session_fee: sf && sf.v > 0 ? sf.v : null, bnotes: (fp.notes || []).slice(0, 4), ptype: fp.parkingType, etype: fp.energyType};
@@ -450,8 +461,12 @@ function afdcParse(text) {
   return m ? num(m[1]) : null;
 }
 
-export async function priceOne(env, q, budget) {
-  q = {network: q.network || '', id: q.id == null ? '' : String(q.id), lat: num(q.lat), lon: num(q.lon), state: q.state || '', name: q.name || '', afdc: q.afdc || ''};
+function normQ(q) {
+  return {network: q.network || '', id: q.id == null ? '' : String(q.id), lat: num(q.lat), lon: num(q.lon), state: q.state || '', name: q.name || '', afdc: q.afdc || '',
+    afdc_status: q.afdc_status == null ? '' : String(q.afdc_status), afdc_confirmed: q.afdc_confirmed == null ? '' : String(q.afdc_confirmed),
+    afdc_open: q.afdc_open == null ? '' : String(q.afdc_open), dc_count: num(q.dc_count)};
+}
+async function priceCore(env, q, budget) {
   const key = [q.network, q.id, q.lat, q.lon].join('|');
   const c = mem.get('res:' + key);
   if (c && Date.now() - c.t < LIVE_TTL) return Object.assign({}, c.v, {cached: true});
@@ -486,6 +501,13 @@ export async function priceOne(env, q, budget) {
   return out;
 }
 
+export async function priceOne(env, q0, budget) {
+  const q = normQ(q0 && typeof q0 === 'object' ? q0 : {});
+  const out = await priceCore(env, q, budget);
+  out.status = await statusOne(env, q, budget);
+  return out;
+}
+
 export async function priceBatch(env, list) {
   const budget = {n: MAX_SUBREQ};
   const res = new Array(list.length);
@@ -494,4 +516,153 @@ export async function priceBatch(env, list) {
   const worker = async () => { while (next < list.length) { const i = next++; res[i] = await priceOne(env, list[i], budget); } };
   await Promise.all([worker(), worker(), worker(), worker()]);
   return res;
+}
+
+// =====================================================================================================
+// ---- station status + trust ----
+// status = {state:'online'|'offline'|'unknown', ports_total, ports_available, ports_dc, dc_available, checked_at, source, trusted, reason}
+// Live sources (2-min cache): ChargePoint station/info ports, Blink /v3/locations/{id} port status, IONNA station page
+// ("CCS 8 of 8 Available ... Updated: 2 Minutes Ago"), Electrify America station-cache snapshot (site flag only; NOT live per-port).
+// trusted: live source online + >=1 DC port available (>=1 port if types unknown) checked <=15 min ago; else AFDC E + confirmed <=90 d + open_date.
+const TRUST_LIVE_MAX = 15 * 60 * 1000, AFDC_MAX = 90 * 24 * 3600 * 1000;
+const OFFLINE_RE = /unavail|offline|out[_ ]?of|fault|inoperat|down|broken|error|disabled|unknown/i;
+const isDcLevel = (...v) => v.some(x => /\bdc\b|level\s*3|level_3|fast/i.test(String(x || '')));
+
+function emptyLive(source, extra) {
+  return Object.assign({state: 'unknown', ports_total: null, ports_available: null, ports_dc: null, dc_available: null, checked_at: null, source, note: ''}, extra);
+}
+function fromPorts(source, ports, checked, extra) {   // ports: [{avail:bool, off:bool, dc:bool|null}]
+  const total = ports.length, avail = ports.filter(p => p.avail).length, off = ports.filter(p => p.off).length;
+  const dcKnown = ports.some(p => p.dc != null), dc = ports.filter(p => p.dc).length;
+  return emptyLive(source, Object.assign({state: total === 0 ? 'unknown' : off === total ? 'offline' : 'online', ports_total: total, ports_available: avail,
+    ports_dc: dcKnown ? dc : null, dc_available: dcKnown ? ports.filter(p => p.dc && p.avail).length : null, checked_at: new Date(checked).toISOString()}, extra));
+}
+
+async function liveChargepoint(env, budget, q) {
+  const m = String(q.id || '').match(/(\d{4,})\s*$/);
+  if (!m) return null;
+  const {j} = await cpFetch(env, budget, m[1]);
+  const ports = ((j.portsInfo || {}).ports || []).map(p => {
+    const st = String(p.status || '').toLowerCase();
+    return {avail: st === 'available', off: !st || OFFLINE_RE.test(st), dc: isDcLevel(p.level, p.dl)};
+  });
+  const o = fromPorts('chargepoint', ports, j._t);
+  if (j.openCloseStatus && !/^open/i.test(j.openCloseStatus)) { o.state = 'offline'; o.note = 'ChargePoint openCloseStatus=' + j.openCloseStatus; }
+  return o;
+}
+
+async function liveBlink(env, budget, q) {
+  if (q.lat == null || q.lon == null) return null;
+  const idx = await blinkIndex(env, budget);
+  const m = blinkNearest(idx.sites, q.lat, q.lon, 150);
+  if (!m) return null;
+  const groups = await blinkDetails(budget, m.id);
+  const ports = groups.flatMap(g => (g.chargers || []).map(c => {
+    const st = String(c.status || '').toUpperCase();
+    return {avail: st === 'AVAILABLE', off: !st || OFFLINE_RE.test(st), dc: isDcLevel(c.level, g.level, g.chargingRate) || (+c.maxPower || 0) >= 24000};
+  }));
+  const o = fromPorts('blink', ports, Date.now(), {note: 'Blink location ' + m.id + ' (' + m.dist + ' m match)'});
+  const bi = idx.sites.find(x => x[0] === m.id);
+  if (bi && bi[3] === 0) { o.state = 'offline'; o.note += '; index open=false'; }
+  return o;
+}
+
+function ionnaAge(txt) {
+  const t = String(txt || '').match(/Updated:\s*(just now|(\d+)\s*(second|minute|hour|day)s?\s*ago)/i);
+  if (!t) return null;
+  if (/just/i.test(t[1])) return 0;
+  return +t[2] * {second: 1e3, minute: 6e4, hour: 36e5, day: 864e5}[t[3].toLowerCase()];
+}
+async function liveIonna(env, budget, q) {
+  if (q.lat == null || q.lon == null) return null;
+  const idx = await ionnaIndex(env, budget);
+  const m = nearest(idx.sites, q.lat, q.lon, 150);
+  if (!m || !m.site.link) return null;
+  const r = await get(budget, m.site.link, {accept: 'text/html'});
+  const html = await r.text();
+  const i = html.indexOf('<strong>Connectors</strong>');
+  if (i < 0) return emptyLive('ionna', {note: 'IONNA station page has no connector block', checked_at: null});
+  const blk = html.slice(i, html.indexOf('</div>', i));
+  const conns = [...blk.matchAll(/([A-Za-z0-9]+)\s+(\d+)\s+of\s+(\d+)\s+Available/g)].map(x => ({type: x[1], avail: +x[2], total: +x[3]}));
+  const age = ionnaAge(blk);
+  const open = m.site.status === 'open';
+  if (!conns.length) return emptyLive('ionna', {state: open ? 'unknown' : 'offline', note: 'IONNA page: no "X of Y Available" text; site status=' + m.site.status});
+  // CCS and NACS pins are usually on the same dispensers: use the larger connector group as the port count, not the sum
+  const big = conns.reduce((a, b) => b.total > a.total ? b : a);
+  return emptyLive('ionna', {state: !open ? 'offline' : 'online', ports_total: big.total, ports_available: big.avail, ports_dc: big.total, dc_available: big.avail,
+    checked_at: age == null ? null : new Date(Date.now() - age).toISOString(), note: 'IONNA ' + conns.map(c => c.type + ' ' + c.avail + '/' + c.total).join(', ') + '; site ' + m.site.status});
+}
+
+async function liveEa(env, budget, q) {
+  const sid = String(q.id || '').replace(/\D/g, '');
+  if (!sid) return null;
+  const r = await get(budget, 'https://api-prod.electrifyamerica.com/v2/locations/' + sid, {accept: 'application/json'});
+  const j = await r.json();
+  const lm = Date.parse(r.headers.get('last-modified') || '');
+  const st = String(j.status || '').toUpperCase();
+  const evs = Array.isArray(j.evses) ? j.evses.length : null;
+  // Snapshot only (S3 station-cache; Last-Modified is hours old): site flag + EVSE count, no per-port availability.
+  return emptyLive('ea', {state: st === 'UNAVAILABLE' ? 'offline' : st ? 'online' : 'unknown', ports_total: evs, ports_dc: evs, snapshot: true,
+    checked_at: isFinite(lm) ? new Date(lm).toISOString() : null, note: 'EA station-cache snapshot status=' + (st || '?') + ' (no per-port availability exposed)'});
+}
+
+async function liveStatus(env, budget, q) {
+  const cls = classify(q.network);
+  const key = 'st:' + cls + ':' + (q.id || '') + ':' + (q.lat == null ? '' : q.lat.toFixed(4)) + ',' + (q.lon == null ? '' : q.lon.toFixed(4));
+  const c = mem.get(key);
+  if (c && Date.now() - c.t < STATUS_TTL) return c.v;
+  let v = null;
+  if (cls === 'chargepoint') v = await liveChargepoint(env, budget, q);
+  else if (cls === 'blink') v = await liveBlink(env, budget, q);
+  else if (cls === 'ionna' || cls === 'wawa' || cls === 'circlek') v = await liveIonna(env, budget, q);
+  else if (cls === 'ea') v = await liveEa(env, budget, q);
+  if (v) mem.set(key, {t: Date.now(), v});
+  return v;
+}
+
+function afdcVerdict(q, now) {
+  const st = String(q.afdc_status || '').trim().toUpperCase();
+  if (!st) return {ok: false, why: 'no afdc fields'};
+  if (st !== 'E') return {ok: false, why: 'afdc status ' + st};
+  const d = Date.parse(q.afdc_confirmed);
+  if (!isFinite(d)) return {ok: false, why: 'afdc never confirmed'};
+  const day = new Date(d).toISOString().slice(0, 10);
+  if (now - d > AFDC_MAX) return {ok: false, why: 'afdc confirmation stale ' + day};
+  if (!String(q.afdc_open || '').trim()) return {ok: false, why: 'afdc no open_date'};
+  return {ok: true, day};
+}
+
+export async function statusOne(env, q0, budget) {
+  const q = q0._n ? q0 : Object.assign(normQ(q0 || {}), {_n: 1});
+  const now = Date.now();
+  let live = null, err = null;
+  try { live = await liveStatus(env, budget, q); } catch (e) { err = String(e.message || e).slice(0, 80); }
+  const budgetOut = !!err && /budget/.test(err);
+  const out = {state: 'unknown', ports_total: null, ports_available: null, ports_dc: null, dc_available: null, checked_at: null, source: null, trusted: false, reason: ''};
+  if (live) Object.assign(out, {state: live.state, ports_total: live.ports_total, ports_available: live.ports_available, ports_dc: live.ports_dc, dc_available: live.dc_available, checked_at: live.checked_at, source: live.source});
+  if (out.ports_dc == null && q.dc_count != null && q.dc_count > 0) out.ports_dc = q.dc_count;
+  if (live && live.snapshot) out.snapshot = true;
+  const fresh = live && live.checked_at && now - Date.parse(live.checked_at) <= TRUST_LIVE_MAX;
+  const perPort = live && live.ports_available != null && !live.snapshot;
+  const dcKnown = live && live.dc_available != null;
+  const liveAvail = perPort && (dcKnown ? live.dc_available >= 1 : live.ports_available >= 1);
+  if (live && live.state === 'online' && fresh && liveAvail) {
+    out.trusted = true; out.reason = 'live-available ' + (dcKnown ? live.dc_available + ' DC' : live.ports_available + ' port') + ' free via ' + live.source;
+    return out;
+  }
+  const a = afdcVerdict(q, now);
+  const why = [];
+  if (budgetOut) why.push('budget');
+  else if (err) why.push('live-error: ' + err);
+  else if (!live) why.push('no live source for ' + (classify(q.network) || 'network'));
+  else if (live.state === 'offline') why.push('live-offline' + (live.note ? ' (' + live.note + ')' : ''));
+  else if (live.snapshot) why.push('ea snapshot only, no per-port availability');
+  else if (live.state === 'unknown') why.push('live-unknown' + (live.note ? ' (' + live.note + ')' : ''));
+  else if (!fresh) why.push('live-stale');
+  else why.push(dcKnown && !live.ports_dc ? 'live-no-dc-ports' : 'live-no-free-' + (dcKnown ? 'dc' : 'port'));
+  if (a.ok && !(live && live.state === 'offline')) {
+    out.trusted = true;
+    out.reason = 'afdc-confirmed ' + a.day + (budgetOut ? ' (budget)' : '') + (live && why[0] && !budgetOut ? '; ' + why[0] : '');
+  } else out.reason = why.join('; ') + (a.ok ? '' : '; ' + a.why);
+  return out;
 }
