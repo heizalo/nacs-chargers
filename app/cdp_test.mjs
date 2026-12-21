@@ -19,16 +19,21 @@ const fs0 = await import('node:fs');
 const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
  const fd=localStorage.getItem('__fixdate');
  if(fd){const p=fd.split(':'),real=Date.now.bind(Date),off=new Date(2026,11,21,+p[0],+p[1]).getTime()-real();Date.now=()=>real()+off;}
- const mi=i=>{const t=i%5,b={ok:true,price_kwh:null,currency:'USD',idle_fee:null,session_fee:null,tiers:null,members_price_kwh:null,source:'unknown',source_url:null,fetched_at:new Date(Date.now()-2*60000).toISOString(),live:null,notes:'',cached:false};
+ const mi0=i=>{const t=i%5,b={ok:true,price_kwh:null,currency:'USD',idle_fee:null,session_fee:null,tiers:null,members_price_kwh:null,source:'unknown',source_url:null,fetched_at:new Date(Date.now()-2*60000).toISOString(),live:null,notes:'',cached:false};
   if(t===0)return Object.assign(b,{price_kwh:0.49,source:'live',idle_fee:'$0.40/min after 10 min',session_fee:0.5,live:i%10===0?{ports_available:1,ports_total:1}:{ports_available:0,ports_total:2}});
   if(t===1)return Object.assign(b,{price_kwh:0.39,source:'posted'});
   if(t===2)return Object.assign(b,{source:'posted',tiers:[{days:[0,1,2,3,4,5,6],start:'08:00',end:'22:00',price_kwh:0.30},{days:[0,1,2,3,4,5,6],start:'22:00',end:'08:00',price_kwh:0.25}]});
   if(t===3)return Object.assign(b,{source:'posted',tiers:[{days:[0,1,2,3,4,5,6],start:'00:00',end:'24:00',price_min:0.37,label:'1-90 kW'}]});
   return b;};
+ const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
+ const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
+  if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const off=localStorage.getItem('__stm')==='offline';
+   return Promise.resolve(new Response(JSON.stringify({status:{state:off?'offline':'online',trusted:true,ports_total:4,ports_available:off?0:3,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock re-check'}}),{status:200,headers:{'Content-Type':'application/json'}}));}
   if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm');
    if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
-   if(m==='mock'||m==='slow'){const r=new Response(JSON.stringify(body.map((_,i)=>mi(i))),{status:200,headers:{'Content-Type':'application/json'}});return m==='slow'?new Promise(res=>setTimeout(()=>res(r),3000)):Promise.resolve(r);}}
+   if(m==='mock'||m==='slow'){const r=new Response(JSON.stringify(body.map((_,i)=>mi(i))),{status:200,headers:{'Content-Type':'application/json'}});return m==='slow'?new Promise(res=>setTimeout(()=>res(r),3000)):Promise.resolve(r);}
+   return f.apply(this,arguments).then(async r=>{if(!r.ok)return r;try{const j=await r.clone().json();if(Array.isArray(j)&&localStorage.getItem('__st')!=='none'){j.forEach((x,i)=>{if(x)x.status=stt(i)});return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}});}}catch(e){}return r;});}
   return f.apply(this,arguments)}})()`;
 try {
   await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: new URL(url).origin });
@@ -112,7 +117,7 @@ try {
     await sleep(1500); await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.scrollingElement.scrollTop=0; document.querySelector('main').scrollTop=0"); await sleep(1200);
     fs.writeFileSync(f, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
-  await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.car_open='1'"); await send('Page.navigate', { url }); await sleep(7000);
+  await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.car_open='1'; localStorage.__pm='mock'"); await send('Page.navigate', { url }); await sleep(7000);
   console.log('car card:', JSON.stringify(await ev("document.getElementById('carcard').innerText")));
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit()");
   await sleep(16000);
@@ -133,7 +138,7 @@ try {
   await ev("const i=document.getElementById('car_batt'); i.value='90'; i.dispatchEvent(new Event('change'))"); await sleep(1500);
   const p90 = await ev("document.getElementById('plan').innerText");
   console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed — arrive ~\d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
-  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open')");
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open'); localStorage.removeItem('__pm')");
 
   // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.fetch=function(u,o){const s=String(u);
@@ -209,8 +214,8 @@ try {
   const rgLayout = bb.plan.vis && bb.trip.vis && !ovl;
   await ev("document.getElementById('carset').open=true"); 
   const setIn = async (k, v) => ev(`(()=>{const i=document.getElementById('${k}');i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change'))})()`);
-  await setIn('car_reserve', '0'); await sleep(300);
-  const r0 = await ev("localStorage.car_reserve + '|' + /0% reserve/.test(document.getElementById('plan').innerText)");
+  await setIn('car_floor', '0'); await sleep(300);
+  const r0 = await ev("localStorage.car_floor + '|' + /floor 0%/.test(document.getElementById('plan').innerText)");
   await setIn('car_batt', '150'); await sleep(300);
   const hint = await ev("(document.getElementById('hint_car_batt')||{}).textContent + '|' + localStorage.getItem('car_batt')");
   await setIn('car_whmi', '-50'); await sleep(300);
@@ -220,7 +225,7 @@ try {
   const nanOk = !(await ev("/NaN/.test(document.body.innerText)"));
   const setOk = r0 === '0|true' && /enter 0–100/.test(hint) && /\|null$/.test(hint) && hint2 === 'true|null';
   console.log('REGRESS flags: hang=' + rgHang, 'send=' + rgSend, 'route=' + rgRoute, 'layout=' + rgLayout, 'settings=' + setOk, 'noNaN=' + nanOk, '|', rgHang && rgSend && rgRoute && rgLayout && setOk && nanOk ? 'REGRESS OK' : 'REGRESS FAIL');
-  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__rg'); localStorage.removeItem('__rgdelay'); localStorage.removeItem('car_reserve'); localStorage.removeItem('car_open')");
+  await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__rg'); localStorage.removeItem('__rgdelay'); localStorage.removeItem('car_floor'); localStorage.removeItem('car_open')");
 
   // ---- PRICE: mocked /prices (deterministic) + fixed clock (Mon 21 Dec 2026 12:00). /car and /send stay mocked by the scripts above. ----
   const rowsInfo = () => ev(`[...document.querySelectorAll('.row')].map(r=>({price:r.querySelector('.prc').innerText.replace(/\\n/g,' '),pm:r.querySelector('.pmeta').textContent,ok:r.querySelectorAll('.free.ok').length,bad:r.querySelectorAll('.free.bad').length,ld:r.querySelectorAll('.prc .skel').length}))`);
@@ -306,5 +311,77 @@ try {
   tripFlags.carMode = up2 && (await ev("document.body.classList.contains('car')"));
   console.log('TRIP flags:', JSON.stringify(tripFlags), '| plan-cost flags ok:', Object.values(costFlags).every(Boolean));
   console.log(Object.values(tripFlags).every(Boolean) && Object.values(costFlags).every(Boolean) ? 'TRIP OK' : 'TRIP FAIL ' + [...Object.entries(tripFlags), ...Object.entries(costFlags).map(([k, v]) => ['cost.' + k, v])].filter(([, v]) => !v).map(([k]) => k).join(','));
+  // ---- TRUST: planner v2 with mocked /prices status + mocked /status (every i%7==3 station is unverified) ----
+  await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.car_open='1'; localStorage.__pm='mock'; localStorage.__fixdate='12:00'; localStorage.removeItem('__stm')");
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  const goRoute = async (u) => { await send('Page.navigate', { url: u }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(17000); };
+  await goRoute(url);
+  const tr = await ev(`(()=>({stops:[...document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname')].length, planPills:[...document.querySelectorAll('#plan .pstop .spill')].map(e=>e.className+'|'+e.textContent),
+    listUnv:[...document.querySelectorAll('.row .spill.unv')].length, listPills:[...document.querySelectorAll('.row .spill')].length, verif:(document.querySelector('#plan .verif')||{}).textContent||'', gap:!!document.querySelector('#plan .gap'),
+    detour:/detour \\d+\\.\\d mi/.test(document.getElementById('plan').innerText), unvStops:[...document.querySelectorAll('#plan .unvstop')].length}))()`);
+  console.log('TRUST plan:', JSON.stringify(tr));
+  const trustOnly = tr.stops >= 1 && tr.unvStops === 0 && tr.planPills.length >= 1 && tr.planPills.every(x => !/unv/.test(x.split('|')[0])) && /All stops verified/.test(tr.verif) && tr.detour;
+  const unvTag = tr.listUnv >= 1 && await ev("[...document.querySelectorAll('.row .spill.unv')].every(e=>e.textContent==='unverified')");
+  // Re-check on a plan stop: pill updates to the mocked 3/4 free, button disabled for 30 s
+  await ev("window.__sreq=[]; document.querySelector('#plan .pstop .rck').click()"); await sleep(1500);
+  const rc = await ev(`(()=>{const p=document.querySelector('#plan .pstop .spill'),b=document.querySelector('#plan .pstop .rck');return {req:(window.__sreq||[]).length,url:(window.__sreq||[])[0]||'',pill:p&&p.textContent,dis:b&&b.disabled}})()`);
+  console.log('TRUST re-check:', JSON.stringify(rc));
+  const rcOk = rc.req === 1 && /network=/.test(rc.url) && /id=/.test(rc.url) && /3\/4 free/.test(rc.pill) && rc.dis === true;
+  // Offline re-check -> banner + Replan removes the stop
+  await goRoute(url);
+  const before = await ev("[...document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname')].map(e=>e.textContent).join('|')");
+  await ev("localStorage.__stm='offline'; document.querySelector('#plan .pstop .rck').click()"); await sleep(1800);
+  const ban = await ev(`(()=>{const b=document.getElementById('offban');return b?b.innerText:''})()`);
+  console.log('TRUST banner:', JSON.stringify(ban), '| before:', before);
+  const banOk = /Stop 1 went offline/.test(ban) && !!(await ev("document.getElementById('replan')"));
+  await ev("document.getElementById('replan').click()"); await sleep(1500);
+  const after = await ev("[...document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname')].map(e=>e.textContent).join('|')");
+  const gone = !(await ev("document.getElementById('offban')")), replanOk = gone && after !== before;
+  console.log('TRUST replan:', JSON.stringify(after), gone);
+  console.log(`TRUST flags: trustOnly=${trustOnly} unvTag=${unvTag} recheck=${rcOk} banner=${banOk} replan=${replanOk} |`, trustOnly && unvTag && rcOk && banOk && replanOk ? 'TRUST OK' : 'TRUST FAIL');
+  await ev("localStorage.removeItem('__stm')");
+  { // precondition hint + one-shot banner: put the (mock) car ~8 mi from stop 1 -> ETA <= 20 min
+    await goRoute(url);
+    const hint = await ev("/Send to car ≥15 min before arrival/.test(document.querySelector('#plan .pstop').innerText)");
+    const far = await ev("document.getElementById('precond')===null");
+    await ev("(()=>{const c=planNow[0],s=c.s;carData={lat:s.latitude+0.1,lon:s.longitude,gps_ts:Date.now(),ok:true};renderPlan()})()"); await sleep(500);
+    const bt = await ev("(document.getElementById('precond')||{innerText:''}).innerText");
+    await ev("document.getElementById('precond').querySelector('.sec').click()"); await sleep(400);
+    const once = await ev("document.getElementById('precond')===null");
+    console.log('PRECOND:', hint, far, JSON.stringify(bt), once, '|', hint && /Approaching stop 1 \(~\d+ min\) — Send to car now/.test(bt) && once ? 'PRECOND OK' : 'PRECOND FAIL');
+    await ev("carData=null");
+  }
+
+  // ---- ADV: Advanced disclosure, plan_adv_v1 persistence, Max detour 0.5 drops the off-route candidates ----
+  await send('Page.navigate', { url: url + '?car=1' }); await sleep(6000);
+  await ev("document.getElementById('carset').open=true; document.getElementById('planadv').open=true"); await sleep(500);
+  const closedDefault = !(await ev("(()=>{localStorage.removeItem('adv_open');return false})()"));
+  const cands = "[{id:'near',mile:125,off:2,kw:150,trusted:true},{id:'far',mile:135,off:4,kw:150,trusted:true}]";
+  const dflt = await ev(`(()=>{const q=pickStops({miles:200,soc:80},${cands},{...planOpts(),whPerMi:300,kwh:75});return q.stops.map(s=>s.id).join(',')+'|'+q.feasible})()`);
+  await ev("(()=>{const i=document.getElementById('adv_maxDetour');i.value='0.5';i.dispatchEvent(new Event('change'))})()"); await sleep(600);
+  await ev("document.getElementById('planadv').open=true"); 
+  const adv = await ev(`(()=>{const q=pickStops({miles:200,soc:80},${cands},{...planOpts(),whPerMi:300,kwh:75});return {stops:q.stops.map(s=>s.id).join(','),feasible:q.feasible,ls:JSON.parse(localStorage.plan_adv_v1||'{}'),inp:document.getElementById('adv_maxDetour').value,
+    h:Math.min(...[...document.querySelectorAll('#planadv input,#planadv button,#planadv label')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect().height)),segs:document.querySelectorAll('#adv_priority button').length}})()`);
+  console.log('ADV default:', dflt, '| 0.5:', JSON.stringify(adv));
+  await ev("document.getElementById('adv_reset').click()"); await sleep(500);
+  const reset = await ev("(localStorage.plan_adv_v1||'null')+'|'+planOpts().maxDetour");
+  console.log('ADV reset:', reset);
+  console.log(`ADV flags: dflt=${dflt.startsWith('near')} removed=${adv.stops === '' && adv.feasible === false} stored=${adv.ls.maxDetour === 0.5} reset=${/^null\|3$/.test(reset)} carH=${adv.h} segs=${adv.segs} |`,
+    dflt.startsWith('near') && adv.stops === '' && adv.feasible === false && adv.ls.maxDetour === 0.5 && /^null\|3$/.test(reset) && adv.h >= 56 && adv.segs === 3 ? 'ADV OK' : 'ADV FAIL');
+  // evidence screenshots: 2-stop route (phone), car mode
+  await ev("localStorage.car_batt='45'; localStorage.removeItem('plan_adv_v1')");
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send('Page.navigate', { url }); await sleep(6000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(18000);
+  console.log('plan2 phone stops:', await ev("document.querySelectorAll('#plan .pstop:not(.verif):not(.gap) .pname').length"));
+  await ev("document.getElementById('carset').open=false; document.getElementById('plan').scrollIntoView()"); await sleep(1200);
+  fs0.writeFileSync('evidence/plan2_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: url + '?car=1' }); await sleep(6000);
+  await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(18000);
+  await ev("document.documentElement.style.scrollBehavior='auto'; window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(1000);
+  fs0.writeFileSync('evidence/plan2_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
   await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','__pm','__fixdate','sort_mode']) localStorage.removeItem(k)");
 } finally { ws.close(); chrome.kill(); }

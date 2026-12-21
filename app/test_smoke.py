@@ -69,3 +69,5 @@ assert 'PLAN OK' in out, out
 print('PLAN OK')
 assert 'COST OK' in out, out
 print('COST OK')
+assert 'PLAN2 OK' in out, out
+print('PLAN2 OK')

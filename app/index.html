@@ -76,10 +76,19 @@ button.add{background:var(--fill);color:var(--acc)}
 .cbar{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:4px 0 8px}.cfill{height:100%;background:var(--ok);border-radius:4px}.cfill.low{background:#ff3b30}
 .cst{color:var(--fg)}
 #carcard details{margin-top:8px;font-size:15px}#carcard summary{min-height:44px;line-height:44px;color:var(--acc);cursor:pointer}
+#planadv{margin-left:8px}#planadv .seg{margin:8px 0}#planadv input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}#planadv #adv_reset{margin:8px 0}
 #carcard label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;color:var(--sec)}
 #carcard input[type=number]{flex:0 0 120px;min-height:40px;text-align:right}
 .pstop{padding:10px 0;border-top:1px solid var(--line)}.pname{font-size:17px;font-weight:600}.pstop.good{color:var(--ok);font-weight:600}.pstop.bad{color:var(--err)}
 #plan .bar,#carcard .bar{margin-top:10px}#plan .send{display:flex;margin-top:10px;order:0}
+.srow{display:flex;align-items:center;gap:8px;margin-top:6px;min-height:32px}.srow:empty{display:none}
+.row .srow{margin-top:2px;min-height:0;gap:6px}body:not(.car) .row{position:relative}body:not(.car) .row .srow{position:absolute;top:10px;right:14px;margin:0}.row .spill{font-size:12px;padding:2px 8px}body:not(.car) .row button.rck{min-height:28px;padding:0 10px;font-size:12px}
+.spill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:980px;background:var(--fill);color:var(--sec)}
+.spill.on{background:rgba(48,209,88,.18);color:var(--ok)}.spill.off{background:rgba(255,69,58,.18);color:var(--err)}.spill.afdc{background:rgba(120,150,190,.2);color:#9db4cf}.spill.unv{background:var(--fill);color:var(--sec)}
+button.rck{min-height:32px;padding:0 12px;font-size:13px;font-weight:500;background:var(--fill);color:var(--acc)}button.rck:disabled{opacity:.4}
+.offban{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:rgba(255,69,58,.16);color:var(--err);border-radius:12px;padding:10px 14px;margin:0 0 10px;font-weight:600;font-size:15px}.offban button{min-height:36px}
+.depin{width:64px;min-height:36px;text-align:center;font-size:16px;margin:0 2px}body.car .depin{min-height:56px;width:84px;font-size:22px}body.car button.rck{min-height:56px}body.car #planadv input,body.car #planadv button{min-height:56px}
+.pstop.unvstop .pname{color:var(--err)}.pstop.verif{font-size:15px}
 footer{margin:24px 4px 0;font-size:13px;color:var(--sec)}footer a{color:var(--acc);text-decoration:none;display:inline-block;min-height:44px;line-height:44px}
 .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)}
 .pin{width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:#0071e3;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
@@ -114,6 +123,7 @@ body.car h1{display:none}
 body.car #msg{font-size:18px;min-height:26px}
 body.car .prc{font-size:22px}body.car .prc .tag,body.car .prc .age{font-size:16px}body.car .prc .free{font-size:18px}body.car .prc .sub,body.car .pmeta{font-size:16px}body.car #tripsum .ttot{font-size:20px}body.car .ovl{font-size:18px}body.car #sortseg .sl{font-size:16px}body.car #sortseg button{font-size:18px!important}body.car .net{font-size:16px}body.car .name{font-size:24px}body.car .dist{font-size:20px}body.car .addr{font-size:18px}body.car .meta{font-size:16px}
 body.car .badge{font-size:16px;padding:4px 12px}
+body.car .spill{font-size:16px;padding:4px 12px}body.car .offban{font-size:18px}body.car .row button.rck{display:inline-block}
 body.car .cpct{font-size:40px}body.car .cbar{height:12px}
 body.car .pname{font-size:22px}body.car .pstop,body.car #trip div:not(.name):not(.bar),body.car .sendst,body.car #carcard details,body.car #ccsl{font-size:18px}
 body.car #trip a,body.car #fallback a{font-size:20px;min-height:56px;line-height:56px}

@@ -1,7 +1,7 @@
 // Pure charging-plan math checks. node app/plan_test.mjs  (prints PLAN OK)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
+const { reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, dayMatch, parkCost } = createRequire(import.meta.url)('./app.js');
 const near = (a, b, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} !~ ${b}`);
 const o = { whPerMi: 300, kwh: 75, reserve: 10 };            // 300 Wh/mi * 100 mi = 30 kWh = 40% of 75
 near(socAfter(100, 90, 300, 75), 50);
@@ -78,3 +78,56 @@ k = costForStop(15, TP, at(23), { minutes: 40 }); assert.equal(k.kind, 'min'); n
 k = costForStop(15, TP, at(3), { minutes: 40 }); near(k.cost, 8, 1e-9);
 near(costForStop(5, { price_kwh: null, parking_hr: 2 }, at(12), { minutes: 30 }).cost, 1, 1e-9);                 // parking only, no kWh price
 console.log('COST OK');
+
+// ---- planner v2: pickStops (floor/ceiling, trusted-only, convenience score) ----
+const T = (mile, x = {}) => ({ id: 'c' + mile + (x.tag || ''), name: 'C' + mile, mile, kw: 150, nacs: true, trusted: true, ...x });
+const S = { whPerMi: 300, kwh: 75, floor: 20, ceiling: 80 };   // 40% per 100 mi
+near(reachableMiles(80, 20, 75, 300), 150, 1e-9); near(reachableMiles(15, 20, 75, 300), 0, 1e-9);
+// no stop needed: 100 mi from 90% -> 50%
+let q = pickStops({ miles: 100, soc: 90 }, [T(50)], S); assert.ok(q.feasible && !q.needed && q.stops.length === 0); near(q.arriveSoc, 50);
+// one stop, farthest-in-sweet-spot trusted beats a nearer one: 200 mi from 80% (reach 150): 50 mi (33%) vs 130 mi (87%)
+q = pickStops({ miles: 200, soc: 80 }, [T(50), T(130)], S);
+assert.ok(q.feasible && q.stops.length === 1 && q.stops[0].mile === 130, JSON.stringify(q.stops.map(c => c.mile)));
+near(q.stops[0].chargeTo, Math.min(80, 20 + 2 + 70 / 100 * 40), 1e-9); assert.ok(q.stops[0].range_used_pct >= 80 && q.stops[0].detour_mi === 0 && typeof q.stops[0].score === 'number');
+// untrusted skipped even if farther (and never auto-picked when it is the only option -> gap)
+q = pickStops({ miles: 200, soc: 80 }, [T(100), T(140, { trusted: false })], S);
+assert.ok(q.feasible && q.stops.length === 1 && q.stops[0].mile === 100);
+q = pickStops({ miles: 200, soc: 80 }, [T(140, { trusted: false }), T(100, { trusted: undefined })], S);
+assert.ok(!q.feasible && q.stops.length === 0 && q.gapFrom === 0 && q.gapUnv === true);
+// ...but allowUnverified fills that gap and flags it
+q = pickStops({ miles: 200, soc: 80 }, [T(140, { trusted: false })], { ...S, allowUnverified: true });
+assert.ok(q.feasible && q.stops[0].unverified === true && q.stops[0].mile === 140);
+// ceiling cap -> 2 stops: 300 mi from 80% (reach 150 from 80, ceiling 80 => max hop 150)
+q = pickStops({ miles: 300, soc: 80 }, [T(60), T(140), T(220), T(280)], S);
+assert.ok(q.feasible && q.stops.length === 2, JSON.stringify(q.stops.map(c => c.mile)));
+assert.ok(q.stops.every(c => c.chargeTo <= 80 + 1e-9 && c.chargeTo >= c.arrive)); assert.ok(q.arriveSoc >= 20 - 1e-6);
+assert.ok(q.stops[0].kwhAdded > 0 && q.stops[0].minutes > 0);
+// gap detection: only trusted charger is beyond the reachable distance (from 50%, reach 75 mi) -> infeasible, gapFrom 0
+q = pickStops({ miles: 200, soc: 50 }, [T(90)], S); assert.ok(!q.feasible && q.gapFrom === 0 && q.stops.length === 0);
+// gap after a stop: after charging to ceiling the next trusted charger is > 150 mi away
+q = pickStops({ miles: 400, soc: 80 }, [T(120), T(330)], S); assert.ok(!q.feasible && q.stops.length === 1 && q.gapFrom === 120);
+// excluded ids are skipped (replan)
+q = pickStops({ miles: 200, soc: 80 }, [T(130), T(100)], { ...S, exclude: ['c130'] }); assert.equal(q.stops[0].mile, 100);
+// price tie-break (same spot, same everything else): cheaper wins; then more free ports
+q = pickStops({ miles: 200, soc: 80 }, [T(130, { tag: 'a', price: 0.55 }), T(130, { tag: 'b', price: 0.35 })], S); assert.equal(q.stops[0].id, 'c130b');
+q = pickStops({ miles: 200, soc: 80 }, [T(130, { tag: 'a', ports: 1 }), T(130, { tag: 'b', ports: 4 })], S); assert.equal(q.stops[0].id, 'c130b');
+// convenience: a slightly farther charger 4 mi off-route loses to a closer one 0.3 mi off-route
+q = pickStops({ miles: 200, soc: 80 }, [T(125, { tag: 'near', off: 0.3 }), T(135, { tag: 'far', off: 4 })], S);
+assert.equal(q.stops[0].id, 'c125near'); near(q.stops[0].detour_mi, 0.3, 1e-9);
+// deterministic
+assert.deepEqual(pickStops({ miles: 300, soc: 80 }, [T(60), T(140), T(220), T(280)], S), pickStops({ miles: 300, soc: 80 }, [T(280), T(220), T(140), T(60)], S));
+// advanced settings: maxDetour filters, minKw filters (unknown kw allowed), priority maps to weights, buffer
+q = pickStops({ miles: 200, soc: 80 }, [T(125, { tag: 'near', off: 2 }), T(135, { tag: 'far', off: 2.8 })], { ...S, maxDetour: 0.5 }); assert.ok(!q.feasible && q.stops.length === 0);
+q = pickStops({ miles: 200, soc: 80 }, [T(130, { tag: 'slow', kw: 50 }), T(100, { tag: 'fast', kw: 150 })], { ...S, minKw: 100 }); assert.equal(q.stops[0].id, 'c100fast');
+q = pickStops({ miles: 200, soc: 80 }, [T(130, { tag: 'a', price: 0.6 }), T(95, { tag: 'b', price: 0.2 })], { ...S, priority: 'cheap' }); assert.equal(q.stops[0].id, 'c95b');
+q = pickStops({ miles: 200, soc: 80 }, [T(130, { tag: 'a', off: 0.9 }), T(100, { tag: 'b', off: 0 })], { ...S, priority: 'detour' }); assert.equal(q.stops[0].id, 'c100b');
+q = pickStops({ miles: 200, soc: 80 }, [T(130)], { ...S, buffer: 5 }); near(q.stops[0].chargeTo, 20 + 5 + 70 / 100 * 40, 1e-9);
+// charge curve: 20->60 at 250 kW ~12-18 min; at 50 kW ~40 min
+const m250 = chargeMinutes(20, 60, 250, 75), m50 = chargeMinutes(20, 60, 50, 75); assert.ok(m250 >= 12 && m250 <= 18, m250); assert.ok(m50 >= 36 && m50 <= 45, m50);
+assert.ok(chargeMinutes(60, 80, 250, 75) > chargeMinutes(20, 40, 250, 75)); near(chargeMinutes(50, 50, 150, 75), 0, 1e-9);
+// destination floor separate from stop floor; inline depart override recomputes later stops
+q = pickStops({ miles: 100, soc: 50 }, [T(60)], { ...S, destFloor: 5 }); assert.ok(q.feasible && !q.needed);
+q = pickStops({ miles: 100, soc: 50 }, [T(60)], { ...S, destFloor: 20 }); assert.ok(q.stops.length === 1);
+q = pickStops({ miles: 260, soc: 80 }, [T(100), T(140)], S); const q1 = pickStops({ miles: 260, soc: 80 }, [T(100), T(140)], { ...S, depart: { c140: 45 } });
+assert.equal(q.stops[0].id, 'c140'); near(q1.stops[0].chargeTo, 45, 1e-9); assert.equal(q1.stops[0].edited, true); assert.ok(!q1.feasible || q1.stops.length > q.stops.length || q1.stops[1].arrive !== q.stops[1].arrive);
+console.log('PLAN2 OK');

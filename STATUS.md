@@ -64,3 +64,12 @@
 - Every `/price` + `/prices` item now has `status {state, ports_total, ports_available, ports_dc, dc_available, checked_at, source, trusted, reason}`; new `GET /status?network=&id=&lat=&lon=&state=&afdc_status=&afdc_confirmed=&afdc_open=&dc_count=` -> `{ok, status}`. Callers add per item `afdc_status`, `afdc_confirmed`, `afdc_open`, `dc_count`. Route planner should auto-pick only `status.trusted === true`.
 - Live per-port: ChargePoint, Blink (rate-limited upstream!), IONNA (station page 'CCS x of y Available'). EA = site snapshot only (never live-trusted). All others AFDC-rule only. Details/table: spikes/charger_pricing.md 'Station status + trust'.
 - Fixed latent bug: Blink rate-limit reply was being negative-cached 7 d as 'no flexible plan'; now an error.
+
+## 2026-12-20 Planner v2 (Worker)
+- app.js: `pickStops(leg, chargers, settings)` + `reachableMiles` + `chargeMinutes` (tapered Model Y curve, min(station kW, curve), 1% steps, /0.88 losses) exported. Only `status.trusted===true` chargers are auto-picked; each candidate is scored (range position 70-95%, detour, free stalls, kW, price; weights in `PLAN_W`, defaults in `PLAN_DEFAULTS`/`PRIORITY_W`). Stop = leave at min(ceiling, need for next stop + floor + buffer); gap -> 'Gap: no trusted charger within range after X' + 'Allow unverified chargers for this gap'.
+- Settings: 'Arrive with at least' (floor, migrated from car_reserve), 'Arrive at destination with' (car_dest), 'Charge up to' (ceiling), Advanced disclosure (plan_adv_v1: max detour, priority, min stalls, min kW, buffer, allow unverified, Reset).
+- Cards: status pill + Re-check (GET /status, 30 s lockout); plan stops show pill, detour, 'arrive A% -> leave [edit]% · min · $' (inline edit recomputes later stops), preconditioning hint (PRECONDITION_LEAD_MIN=15) + one-shot 'Approaching stop N' banner when car GPS ETA <= 20 min; planned stops re-checked every 10 min while visible; offline -> 'Stop N went offline - Replan'.
+- Missing/unknown status = untrusted (live Worker currently returns state unknown for many stations -> real plans may show Gap until AFDC-confirmed trust lands).
+- Tests: plan_test PLAN2 OK; cdp_test mocks /prices status + /status (stations i%7==3 unverified): TRUST OK, ADV OK, PRECOND OK. Evidence: evidence/plan2_phone.png, plan2_car.png.
+- FOLLOW-UPS: backup stops, weather/wind/elevation, per-charger real max kW from Worker, trip-leg depart edits keyed per leg.
+
