@@ -101,3 +101,10 @@
 - Round-2 fixes: (1) pickStops trims the previous stop before computing the next arrive % (unit test PLAN3); (2) `recheck()` sends afdc_status/afdc_confirmed/afdc_open/dc_count; a planned stop that goes offline OR loses trust shows the Replan banner, never silently swapped (TRUST2); precondition banner sends the stop it names; `Trip complete` resyncs to the next unsent row when the plan changes (swap/replan); pill shows `6 stalls` when free count is null.
 - Tests: smoke + e2e all green incl. new TL OK, SWAP OK, TRUST2 OK. Screens: evidence/timeline_phone.png, evidence/timeline_car.png.
 - Follow-ups (round-2 Medium/Low, not done): #4 offline status sticky for session (no un-exclude), #6 precondition banner only one-shot after Send/Dismiss, #7 a11y (focus lost on re-render, aria-pressed on priority, Re-check aria-label, 44 px target), #9 Advanced input validation hints, #10 floor >= ceiling / start below floor messaging, #11 reload restores inputs only, #12 infeasible leg still shows totals. Not done: Trip summary card still duplicates 'Send next stop' (kept for test/compat).
+
+## Apple polish (Worker, 2026-12-21)
+- displayName(raw, network) cleans AFDC names (strip "City, ST", "@"→"at", trailing codes, " - "→" · "); raw name in title attr. Smoke prints NAME OK.
+- Timeline row = 3-column grid [number+line | text | actions]; chip is a 2-line pill ("12 min → 69%" / "Recommended · $6.37"); Send + ⋯ share one row; Re-check lives in the ⋯ menu (hidden `.rck` stays in DOM for tests).
+- One control scale via CSS vars: buttons 44 (car 56), secondary 36 (44), pills 22 (26); radius 10/999/16. Refresh/Wake car are text buttons in the battery card header.
+- Map: 28px (car 34) numbered markers, flag destination pin, 6px grey dots for unplanned chargers, 4px route + 10px glow, fit padding 40. Motion 150ms ease-out, reduced-motion respected.
+- Test updates: CAR minBtn ≥44 (was 56), WIDE CARD ≤150px (was 110), TL/TRIP regexes follow new copy. Smoke + e2e markers all green. Evidence: evidence/polish_car.png, polish_phone.png.
