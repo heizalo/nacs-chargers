@@ -16,7 +16,7 @@ DOMAIN = "heizalo.github.io"
 REDIRECT = f"https://{DOMAIN}/callback.html"
 AUTH = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token"
 API = "https://fleet-api.prd.na.vn.cloud.tesla.com"
-SCOPES = "openid offline_access vehicle_cmds"
+SCOPES = "openid offline_access vehicle_cmds vehicle_device_data vehicle_location"
 
 
 def env():
