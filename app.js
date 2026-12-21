@@ -126,7 +126,8 @@ function chargeMinutes(fromSoc, toSoc, stationKw, kWh = 75) {
 // Tunable weights. Score = pos*posScore - det*detourPenalty + ports*freeStalls + kw*power - price*priceNorm. posScore: 1 inside [posLo,posHi] of the reachable range,
 // ramps up from 0 below posLo, falls to `edge` at 100% (never the absolute edge). Detour penalty (per mile off-route): <=1 mi cheap, 1-3 mi medium, >3 mi heavy.
 const SPEED_FACTOR = 1.12; // OSRM demo durations are conservative: real highway pace ~12% faster (shortcut: applied to whole routes, not only highway-dominant segments; upgrade with steps=true class data)
-const PLAN_DEFAULTS = {maxDetour: 3, priority: 'stops', minStalls: 1, minKw: 100, allowUnverified: false, buffer: 2, speed: SPEED_FACTOR}; // the Advanced settings (plan_adv_v1); one place for defaults
+const TIME_VALUE = 15, NATIONAL_RATE = 0.48, MODE_TV = {fastest: 60, cheapest: 3}, MODES = ['fastest', 'balanced', 'cheapest'], BEAM = {k: 4, depth: 5, width: 2}; // $/h of your time per mode (Balanced = the user's Advanced value); $/kWh fallback; beam caps: candidates per slot, stops per plan, survivors per mode per level
+const PLAN_DEFAULTS = {mode: 'balanced', timeValue: TIME_VALUE, maxDetour: 3, priority: 'stops', minStalls: 1, minKw: 100, allowUnverified: false, buffer: 2, speed: SPEED_FACTOR}; // the Advanced settings (plan_adv_v1); one place for defaults
 const PRIORITY_W = {stops: {pos: 4.5}, cheap: {price: 2}, detour: {det: 2.5}}; // 'Fewer stops' | 'Cheaper' | 'Shorter detour' -> weight overrides on PLAN_W
 const PLAN_W = {stalls: 1.5, pos: 3, posLo: 0.7, posHi: 0.95, edge: 0.6, det: 1, detNear: 0.5, detMid: 1.5, detFar: 4, ports: 0.8, kw: 0.6, price: 0.4};
 const reachableMiles = (soc, floor, kwh, whMi) => Math.max(0, soc - floor) / 100 * kwh * 1000 / whMi;
@@ -334,13 +335,55 @@ function pickWhMi({manual, learned, n, useLearned = true, def = 280}) {
   if (useLearned && n >= 10 && learned >= 1 && learned <= 2000) return {v: learned, src: 'learned'};
   return {v: def, src: 'default'};
 }
+// ---- trip optimizer (pure): score = trip $ + trip hours x $/h of your time, over a small beam of trusted candidate plans ----
+// X: {miles, secs, departMs, speed, pace, whPerMi, priceOf(c) -> info, pendingOf(c), typicalOf(c) -> $/kWh|null, pre(plan)}. Detour = out and back (2 x off). Unpriced stop = network typical else NATIONAL_RATE, flagged est.
+function evalPlan(plan, X) {
+  if (X.pre) X.pre(plan);
+  const endMs = scheduleStops(plan, X.miles, X.secs || 0, X.departMs, X.speed || 1, X.pace || null);
+  const ev = {plan, endMs, driveSecs: plan.driveSecs, cost: 0, kwh: 0, unknown: 0, pending: 0, stops: plan.stops.length, est: false};
+  let chg = 0, chgCost = 0, det = 0;
+  plan.stops.forEach(c => {
+    const k = c.kwhAdded || 0, info = X.priceOf(c); c.cost = costForStop(k, info, c.arriveAt, {minutes: c.minutes, kw: c.kw}); c.pending = !info && !!X.pendingOf(c);
+    ev.kwh += k; chg += c.minutes || 0; det += 2 * (c.off > 0 ? c.off : 0);
+    if (c.cost.cost == null) { ev.unknown++; if (c.pending) ev.pending++; ev.est = true; const r = X.typicalOf ? X.typicalOf(c) : null; chgCost += k * (r != null ? r : NATIONAL_RATE); }
+    else { ev.cost += c.cost.cost; chgCost += c.cost.cost; if (info && info.source === 'typical') ev.est = true; }
+  });
+  const avg = ev.kwh > 0 ? chgCost / ev.kwh : NATIONAL_RATE, mph = plan.driveSecs > 0 ? X.miles / (plan.driveSecs / 3600) : 60;
+  ev.detourMi = det; ev.chgMin = chg; ev.tripCost = chgCost + det * X.whPerMi / 1000 * avg; ev.tripMin = plan.driveSecs / 60 + chg + det / mph * 60;
+  return ev;
+}
+const planScore = (ev, tv) => ev.tripCost + ev.tripMin / 60 * tv;
+// Greedy pickStops is the generator: every slot tries its pick + 3 best alternatives (pin), best survivors go one slot deeper. One pool -> best plan per mode. Returns {fastest, balanced, cheapest, stats}.
+function optimizePlans(prof, chargers, o, X) {
+  const up = o.pin || {}, tv = {fastest: MODE_TV.fastest, balanced: o.timeValue != null ? o.timeValue : TIME_VALUE, cheapest: MODE_TV.cheapest}, pool = new Map(), stats = {runs: 1, maxCands: 0};
+  const base = pickStops(prof, chargers, o), add = (p, force) => { if (!p.feasible || (p.stops.length > BEAM.depth && !force)) return null; if (!force && p.stops.some(c => (c.kwhAdded || 0) < 1)) return null; const key = p.stops.map(c => c.id).join(','); if (!pool.has(key)) pool.set(key, evalPlan(p, X)); return pool.get(key); };
+  add(base, true); let front = base.stops.length > BEAM.depth ? [] : [{pre: [], plan: base}]; // shortcut: a trip needing more than 5 stops keeps the greedy plan for every mode; upgrade by raising BEAM.depth
+  for (let d = 0; d < BEAM.depth && front.length; d++) {
+    const next = [];
+    front.forEach(({pre, plan}) => { const slot = plan.stops[d]; if (!slot) return;
+      const cs = up[d] != null ? [slot] : [slot, ...(slot.alts || [])].slice(0, BEAM.k); stats.maxCands = Math.max(stats.maxCands, cs.length);
+      cs.forEach(c => { const ids = [...pre, c.id], pin = {...up}; ids.forEach((id, i) => { if (up[i] == null) pin[i] = id; });
+        const p = pickStops(prof, chargers, {...o, pin}); stats.runs++; const ev = p.stops[d] && p.stops[d].id === c.id ? add(p) : null; if (ev) next.push({pre: ids, plan: p, ev}); }); });
+    const keep = new Map(); MODES.forEach(m => [...next].sort((a, b) => planScore(a.ev, tv[m]) - planScore(b.ev, tv[m])).slice(0, BEAM.width).forEach(x => keep.set(x.pre.join(','), x)));
+    front = [...keep.values()];
+  }
+  const all = [...pool.values()], out = {stats: {...stats, plans: all.length}};
+  MODES.forEach(m => { out[m] = all.length ? all.reduce((b, e) => planScore(e, tv[m]) < planScore(b, tv[m]) - 1e-9 ? e : b) : evalPlan(base, X); });
+  return out;
+}
+// Trade-off line vs the other end: M {fastest|balanced|cheapest: {cost, min, est}} -> 'Cheapest saves $11 and adds 9 min' | 'Fastest saves 9 min and costs $11 more'
+function tradeoffText(mode, M) {
+  const cur = M[mode], oth = mode === 'cheapest' ? 'fastest' : 'cheapest', o = M[oth], nm = oth === 'fastest' ? 'Fastest' : 'Cheapest', dc = Math.round(cur.cost - o.cost), dt = Math.round(o.min - cur.min), good = [], bad = [];
+  if (dc) (dc > 0 ? good : bad).push(dc > 0 ? `saves $${dc}` : `costs $${-dc} more`); if (dt) (dt < 0 ? good : bad).push(dt < 0 ? `saves ${-dt} min` : `adds ${dt} min`);
+  const t = good.length + bad.length ? `${nm} ${[...good, ...bad].join(' and ')}` : `${nm} picks the same plan`; return t + (cur.est || o.est ? ' · estimated prices' : '');
+}
 // Lowest charge-to % at stop `id` (lo..hi) that keeps the leg feasible with that stop still in the plan (pickStops is monotone in it).
 function minDepart(leg, chargers, o, id, lo, hi) {
   const run = v => pickStops(leg, chargers, {...o, depart: {...(o.depart || {}), [id]: v}}), n0 = run(hi).stops.length;
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -667,14 +710,12 @@ function renderCar() {
   const ad = document.createElement('details'); ad.id = 'planadv'; if (lsGet('adv_open') === '1') ad.open = true; ad.ontoggle = () => { try { localStorage.setItem('adv_open', ad.open ? '1' : '0'); } catch (e) {} };
   const as = document.createElement('summary'); as.textContent = 'Advanced'; ad.append(as);
   const A = advGet(), upd = () => { renderCar(); renderPlan(); };
-  [['maxDetour', 'Max detour (mi)'], ['minStalls', 'Prefer stations with ≥ N free stalls'], ['minKw', 'Min charger kW'], ['buffer', 'Charging buffer %'], ['speed', 'Average speed vs. route estimate']].forEach(([k, lab]) => {
+  [['maxDetour', 'Max detour (mi)'], ['minStalls', 'Prefer stations with ≥ N free stalls'], ['minKw', 'Min charger kW'], ['buffer', 'Charging buffer %'], ['speed', 'Average speed vs. route estimate'], ['timeValue', 'Value of your time ($/h)']].forEach(([k, lab]) => {
     const l = document.createElement('label'); l.append(lab + ' '); const i = document.createElement('input'); i.type = 'number'; i.id = 'adv_' + k; i.inputMode = 'decimal'; i.step = k === 'speed' ? 0.01 : 'any'; i.min = k === 'speed' ? 0.9 : 0; if (k === 'speed') i.max = 1.3; i.value = A[k]; i.setAttribute('aria-label', lab);
     const hk = 'adv_' + k; if (setHint[hk]) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', 'hint_' + hk); }
     i.onchange = () => { const v = i.value.trim() === '' ? NaN : Number(i.value); delete setHint[hk];
       if (advOk(k, v)) advSet(k, v); else setHint[hk] = `${lab}: enter ${ADV_INT[k] ? 'a whole number ' : ''}${ADV_RANGE[k][0]}–${ADV_RANGE[k][1]}; keeping ${A[k]}.`; upd(); }; l.append(i); ad.append(l);
     if (setHint[hk]) { const h = document.createElement('div'); h.className = 'meta err hint'; h.id = 'hint_' + hk; h.textContent = setHint[hk]; ad.append(h); } });
-  const pl = document.createElement('div'); pl.className = 'seg'; pl.id = 'adv_priority'; pl.setAttribute('role', 'group'); pl.setAttribute('aria-label', 'Priority');
-  [['stops', 'Fewer stops'], ['cheap', 'Cheaper'], ['detour', 'Shorter detour']].forEach(([k, lab]) => { const b = btn(lab, () => { advSet('priority', k); upd(); }); b.type = 'button'; b.id = 'adv_pri_' + k; if (A.priority === k) b.classList.add('on'); pl.append(b); }); ad.append(pl);
   const ul = document.createElement('label'); const uc = document.createElement('input'); uc.type = 'checkbox'; uc.id = 'adv_allowUnverified'; uc.checked = A.allowUnverified; uc.setAttribute('aria-label', 'Allow unverified chargers');
   uc.onchange = () => { advSet('allowUnverified', uc.checked); upd(); }; ul.append('Allow unverified chargers ', uc); ad.append(ul);
   const rs = btn('Reset to defaults', () => { advSet('*'); upd(); }); rs.className = 'sec'; rs.id = 'adv_reset'; ad.append(rs);
@@ -735,27 +776,27 @@ function planChargers(list = cur) { // chargers from an along-route list, with m
   return list.filter(s => s.along != null).map(s => { const n = plugs(s, 'TESLA'), c = plugs(s, 'J1772COMBO'), st = statusOf(s), info = priceCache.get(s.id), r = info ? rateNow(info, Date.now()) : null;
     return {id: s.id, name: s.station_name, mile: s.along, off: s.off || 0, kw: (n && n.kw) || (c && c.kw) || 0, nacs: !!n, trusted: isTrusted(s), ports: st.ports_available != null ? st.ports_available : null, price: r && r.kind === 'kwh' ? r.rate : null, s}; });
 }
-const ADV_RANGE = {maxDetour: [0, 50], minStalls: [0, 50], minKw: [0, 1000], buffer: [0, 50], speed: [0.9, 1.3]}, ADV_INT = {minStalls: 1};
+const ADV_RANGE = {maxDetour: [0, 50], minStalls: [0, 50], minKw: [0, 1000], buffer: [0, 50], speed: [0.9, 1.3], timeValue: [0, 100]}, ADV_INT = {minStalls: 1};
 const advOk = (k, v) => typeof v === 'number' && v >= ADV_RANGE[k][0] && v <= ADV_RANGE[k][1] && (!ADV_INT[k] || Number.isInteger(v));
 function advGet() { let j = {}; try { j = JSON.parse(lsGet('plan_adv_v1')) || {}; } catch (e) {} const o = {...PLAN_DEFAULTS};
   Object.keys(ADV_RANGE).forEach(k => { if (advOk(k, j[k])) o[k] = j[k]; });
-  if (PRIORITY_W[j.priority]) o.priority = j.priority; if (typeof j.allowUnverified === 'boolean') o.allowUnverified = j.allowUnverified; return o; }
+  if (MODES.includes(j.mode)) o.mode = j.mode; else if (j.priority === 'cheap') o.mode = 'cheapest'; // plan_adv_v1 'priority' (retired) migrates
+  if (typeof j.allowUnverified === 'boolean') o.allowUnverified = j.allowUnverified; return o; }
 function advSet(k, v) { const o = advGet(); if (v === undefined) delete o[k]; else o[k] = v; try { if (k === '*') localStorage.removeItem('plan_adv_v1'); else localStorage.setItem('plan_adv_v1', JSON.stringify(o)); } catch (e) {} }
 const planOpts = () => { const a = advGet(); return {whPerMi: planWhMi(), kwh: setting('car_kwh'), floor: setting('car_floor'), destFloor: setting('car_dest'), ceiling: setting('car_ceil'), depart: Object.fromEntries(departEd), ...a, allowUnverified: allowUnv || a.allowUnverified, exclude: [...excluded]}; };
 // One leg: plan + arrival times + cost per stop. L: {miles, secs, stations}. All estimates.
-function evalLeg(L, soc, departMs, o) {
-  const prof = legProf(L, soc), plan = pickStops(prof, planChargers(L.stations), o);
-  if (o.adapt && o.adapt.dev && plan.feasible) { adaptStops(plan, {whMi: o.adapt.obs, pos: o.adapt.pos, soc: o.adapt.soc}, {kwh: o.kwh, floor: o.floor, ceiling: o.ceiling, buffer: o.buffer, destFloor: o.destFloor, miles: L.miles, factor: prof.factor}); if (plan.adapt.bad) adaptState = {...plan.adapt.bad, obs: o.adapt.obs}; }
-  const endMs = scheduleStops(plan, L.miles, L.secs || 0, departMs, o.speed || 1, o.pace ? {pos: o.pace.pos, nowMs: o.pace.nowMs, speed: o.pace.f} : null);
-  const ev = {plan, endMs, driveSecs: plan.driveSecs, cost: 0, kwh: 0, unknown: 0, pending: 0, stops: plan.stops.length};
-  plan.stops.forEach(c => {
-    const info = priceCache.get(c.id), k = c.kwhAdded || 0;
-    c.cost = costForStop(k, info, c.arriveAt, {minutes: c.minutes, kw: c.kw});
-    c.pending = !info && priceStatus.get(c.id) !== 'fail';
-    ev.kwh += k; if (c.cost.cost == null) { ev.unknown++; if (c.pending) ev.pending++; } else ev.cost += c.cost.cost;
-  });
+function evalLeg(L, soc, departMs, o) { // plans all three modes from one candidate pool; returns the ev of o.mode (+ ev.modes)
+  const prof = legProf(L, soc), chargers = planChargers(L.stations), nets = new Map();
+  L.stations.forEach(s => { const i = priceCache.get(s.id), r = i && rateNow(i, Date.now()); if (r && r.kind === 'kwh') nets.set(s.ev_network, [...(nets.get(s.ev_network) || []), r.rate]); });
+  const X = {miles: L.miles, secs: L.secs || 0, departMs, speed: o.speed || 1, pace: o.pace ? {pos: o.pace.pos, nowMs: o.pace.nowMs, speed: o.pace.f} : null, whPerMi: o.whPerMi || 280, priceOf: c => priceCache.get(c.id), pendingOf: c => priceStatus.get(c.id) !== 'fail',
+    typicalOf: c => { const a = nets.get(c.s.ev_network); return a ? a.reduce((x, y) => x + y, 0) / a.length : null; },
+    pre: plan => { if (o.adapt && o.adapt.dev && plan.feasible) { adaptStops(plan, {whMi: o.adapt.obs, pos: o.adapt.pos, soc: o.adapt.soc}, {kwh: o.kwh, floor: o.floor, ceiling: o.ceiling, buffer: o.buffer, destFloor: o.destFloor, miles: L.miles, factor: prof.factor}); } }};
+  const r = optimizePlans(prof, chargers, o, X), ev = r[o.mode] || r.balanced; ev.modes = r;
+  if (o.leg != null && ev.plan.adapt && ev.plan.adapt.bad) adaptState = {...ev.plan.adapt.bad, obs: o.adapt.obs};
+  if (o.leg != null) evPins.set(o.leg, Object.fromEntries(ev.plan.stops.map((c, i) => [i, c.id]))); // the chosen stops, so minDepart re-runs the SAME plan
   return ev;
 }
+const evPins = new Map(), legPin = leg => evPins.get(leg) || pinFor(leg);
 const MON = d => { const t = new Date(String(d).slice(0, 10) + 'T12:00:00'); return isNaN(t) ? '' : t.toLocaleDateString('en-US', {month: 'short', year: 'numeric'}); };
 function pillInfo(s) {
   const st = latestStat(s), tr = st.trusted === true;
@@ -868,7 +909,7 @@ function tlItem(it, next, last) {
       const t = mk(bd, 'span', 'tl-bkt'); mk(t, 'span', '', 'Backup · '); mk(t, 'span', 'tl-bkn', displayName(k.name, k.net)).title = k.name; mk(t, 'span', '', ` · ${k.detour_mi >= 0.05 ? '+' + k.detour_mi.toFixed(1) + ' mi' : 'on route'}${k.ports_available != null ? ' · ' + k.ports_available + ' free' : ''}`);
       const u = mk(bd, 'button', 'tl-bku', 'Use this stop'); u.type = 'button'; u.onclick = e => { e.stopPropagation(); planBk = null; doSwap(it, k.id); }; }
     if (planEdit === c.id) { // small stepper: tap the chip to open, − / + in 5% steps, Auto restores the planner's choice
-      const lo0 = Math.ceil(c.arrive), cx = legCtx(it.leg), lo = cx ? minDepart(cx.leg, cx.chargers, {...planOpts(), pin: pinFor(it.leg)}, c.id, lo0, Math.min(100, Math.max(lo0, Math.ceil(c.chargeTo)))) : lo0;
+      const lo0 = Math.ceil(c.arrive), cx = legCtx(it.leg), lo = cx ? minDepart(cx.leg, cx.chargers, {...planOpts(), pin: legPin(it.leg)}, c.id, lo0, Math.min(100, Math.max(lo0, Math.ceil(c.chargeTo)))) : lo0;
       const sp = mk(d, 'div', 'tl-step'), set = v => { departEd.set(c.id, Math.max(lo, Math.min(100, v))); focusKey = d.id; renderPlan(); };
       const dn = mk(sp, 'button', 'sec', '−'), val = mk(sp, 'span', 'tl-stepv', `Charge to ${N0(c.chargeTo)}%`), up = mk(sp, 'button', 'sec', '+'); dn.type = up.type = 'button';
       if (N0(c.chargeTo) <= lo) { dn.disabled = true; mk(d, 'div', 'tl-note', 'Minimum for the next stop').id = 'stepmin'; }
@@ -954,14 +995,15 @@ function renderPlan0() {
   if (!planFrozen && !tripBase && ss0 && ss0.src === 'car' && carData && trip) { tripBase = adaptBase(carData); Object.assign(tripBase, {soc0: tripBase.soc, odo0: tripBase.odo, lat0: tripBase.lat, lon0: tripBase.lon, snaps: [snapOf(carData)].filter(Boolean)}); }
   const ss = planStart();
   if (!ss && !planFrozen) { el('meta', hasPin() ? 'Enter your battery level in Battery settings, or refresh the car, to see a trip plan.' : 'Set the Car PIN (footer) to enter your battery level and see a trip plan.'); return; }
+  let sgBox = null; if (!planFrozen) { sgBox = document.createElement('div'); sgBox.className = 'seg'; sgBox.id = 'planmode'; sgBox.setAttribute('role', 'group'); sgBox.setAttribute('aria-label', 'Plan optimizer'); p.append(sgBox); }
   if (hasPin()) { const ad = btn('Adjust', () => { const cs = $('carset'), pa = $('planadv'); if (cs) cs.open = true; if (pa) pa.open = true; $('carcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }); ad.className = 'tl-adjust'; ad.id = 'planadjust'; ad.type = 'button'; hd.append(ad); }
-  const pi = paceInfo(), o = {...planOpts(), adapt: adaptInfo(), pace: pi}; let items, totTxt = '', totLong = '', totTip = '', from, startSub;
+  const pi = paceInfo(), o = {...planOpts(), adapt: adaptInfo(), pace: pi}; let items, trade = '', totTxt = '', totLong = '', totTip = '', from, startSub;
   if (planFrozen) { // saved plan (plan_v1): nothing is recomputed until the user plans again
     items = planFrozen.items.map(x => x.kind === 'stop' ? {...x, c: {...x.c, arriveAt: new Date(x.c.arriveAt), pending: false, alts: []}} : x); totTxt = planFrozen.totals; from = planFrozen.from; startSub = planFrozen.startSub;
     const pr = el('tl-restored', ''); mk0(pr, 'span', 'spill unv', 'Plan restored · re-verify').title = 'Saved ' + fmtTime(planFrozen.ts); const rp = btn('Re-plan', replanFrozen); rp.className = 'sec'; rp.id = 'replanfrozen'; rp.type = 'button'; pr.append(rp);
     if (navigator.onLine === false) { const b = el('savedban', 'Offline — showing saved plan'); b.setAttribute('role', 'status'); }
   } else {
-    let ev = null; if (!tripLegs) ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur, terrain: trip.terrain}, ss.soc, Date.now(), {...o, pin: pinFor(0)}); else if (!tripRes) return;
+    let ev = null; if (!tripLegs) ev = evalLeg({miles: trip.miles, secs: trip.secs || 0, stations: cur, terrain: trip.terrain}, ss.soc, Date.now(), {...o, pin: pinFor(0), leg: 0}); else if (!tripRes) return;
     const legs = tripLegs ? tripRes.legs.map((r, i) => ({i, blocked: r.blocked, plan: r.ev && r.ev.plan, endMs: r.endMs, to: r.L.toText, ll: [r.L.dest[1], r.L.dest[0]]}))
       : [{i: 0, plan: ev.plan, endMs: ev.endMs, to: trip.to || ($('dest') && $('dest').value.trim()) || 'Destination', ll: [trip.dest[1], trip.dest[0]]}];
     items = []; let n = 0;
@@ -971,7 +1013,7 @@ function renderPlan0() {
       if (g.plan.feasible) items.push({kind: 'dest', key: `${g.i}:dest`, name: shortName(g.to), label: shortName(g.to), prefix: g.i === legs.length - 1 ? 'Destination' : `Leg ${g.i + 1} destination`, at: g.endMs, soc: g.plan.arriveSoc, text: g.to, ll: g.ll});
       else items.push({kind: 'gap', pl: g.plan, pre: tripLegs ? `Leg ${g.i + 1}: ` : ''});
     });
-    const T = tripLegs ? tripRes.tot : {miles: trip.miles, secs: ev.driveSecs, stops: ev.stops, kwh: ev.kwh, cost: ev.cost, unknown: ev.unknown, pending: ev.pending, feasible: ev.plan.feasible};
+    const T = tripLegs ? tripRes.tot : {miles: trip.miles, secs: ev.driveSecs, stops: ev.stops, kwh: ev.kwh, cost: ev.cost, unknown: ev.unknown, pending: ev.pending, feasible: ev.plan.feasible, tripCost: ev.tripCost, tripMin: ev.tripMin, est: ev.est};
     if (T.feasible) {
       const chg = items.filter(x => x.kind === 'stop').reduce((a, x) => a + (x.c.minutes || 0), 0), pr = [`Total ${fmtTot(T.secs / 60 + chg)}`, `${N0(T.miles)} mi`];
       if (T.stops) pr.push(`${T.stops} charging stop${T.stops === 1 ? '' : 's'}`, `${N0(T.kwh)} kWh`, T.pending ? 'Pricing…' : T.unknown >= T.stops ? 'Cost unknown' : '$' + N0(T.cost) + (T.unknown ? '+' : '')); else pr.push('No charging needed');
@@ -980,16 +1022,18 @@ function renderPlan0() {
       totLong = `Total ${fmtTot(T.secs / 60 + chg)} (${N0(chg)} min charging) · ${N0(T.miles)} mi` + (T.stops ? ` · ${T.stops} stop${T.stops === 1 ? '' : 's'} · ${N0(T.kwh)} kWh · ${pr[pr.length - 1]}` : '');
       totTip = `Driving ${fmtTot(T.secs / 60)} · Charging ${fmtTot(chg)} · Average driving speed ${N0(T.miles / (T.secs / 3600))} mph${pi2}`;
     }
+    if (T.feasible && T.stops) { const tot = m => m === o.mode ? T : tripLegs ? (computeTrip(m) || {tot: T}).tot : ev.modes[m], M = Object.fromEntries(MODES.map(m => { const t = tot(m); return [m, {cost: t.tripCost, min: t.tripMin, est: t.est}]; })); trade = tradeoffText(o.mode, M); }
     from = tripLegs ? tripLegs[0].fromText : trip.from; startSub = `Depart ${fmtTime(Date.now())} · ${N0(ss.soc)}% (${ss.src})`;
     savePlan(items, totTxt, startSub, from);
   }
+  if (sgBox) [['fastest', 'Fastest'], ['balanced', 'Balanced'], ['cheapest', 'Cheapest']].forEach(([k, lab]) => { const b = btn(lab, () => { if (k === o.mode) return; advSet('mode', k); swaps.clear(); departEd.clear(); evPins.clear(); focusKey = 'pm_' + k; renderPlan(); }); b.type = 'button'; b.id = 'pm_' + k; b.setAttribute('aria-pressed', k === o.mode ? 'true' : 'false'); if (k === o.mode) b.classList.add('on'); sgBox.append(b); });
   planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c);
   const sig = planNow.map(c => c.id).join(',') + (planFrozen ? '|f' : ''); // pre-trip check once per distinct plan
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
   readyLine(p, items);
   if (totTxt) { const tt = el('tl-totals', totTxt); tt.id = 'plantotals'; tt.title = [totTip, /\$\d+\+/.test(totTxt) ? 'Some stops have no price yet; the total excludes them' : ''].filter(Boolean).join('\n');
     if (CAR_MODE && totLong) { tt.textContent = totLong; if (tt.scrollWidth > tt.clientWidth + 1) tt.textContent = totTxt; } // long form only if it fits one line at 15 px
-    const av = avgRateLine(planNow); if (av) el('tl-avg', av).id = 'avgrate'; }
+    const av = avgRateLine(planNow); if (av) el('tl-avg', av).id = 'avgrate'; if (trade) el('tl-avg tl-trade', trade).id = 'tradeoff'; }
   { const tt = planFrozen ? '' : terrainLine(); if (tt) el('tl-terrain', tt).id = 'terrainline'; }
   const tl = el('tl', ''), start = document.createElement('div');
   start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
@@ -1047,17 +1091,17 @@ function finishPlan() { // banners for stops that are close (precondition) or we
 // ---- multi-leg trips: ordered destinations; SoC carried leg to leg (overnight legs charge to trip_ov %) ----
 const shortName = t => String(t || '').split(',')[0].trim() || String(t || '');
 const ovPct = () => { const v = parseFloat(lsGet('trip_ov')); return v >= 1 && v <= 100 ? v : 80; };
-function computeTrip() {
+function computeTrip(mode0) { // mode0: price another mode's chain (trade-off line) without touching the shown plan's pins
   const ss = planStart(); if (!tripLegs || !ss) return null;
-  const o = planOpts(), pi = paceInfo(), ovp = ovPct(), tot = {miles: 0, secs: 0, stops: 0, kwh: 0, cost: 0, unknown: 0, pending: 0, feasible: true};
+  const o = {...planOpts(), ...(mode0 ? {mode: mode0} : {})}, pi = paceInfo(), ovp = ovPct(), tot = {miles: 0, secs: 0, stops: 0, kwh: 0, cost: 0, tripCost: 0, tripMin: 0, est: false, unknown: 0, pending: 0, feasible: true};
   let soc = ss.soc, t = Date.now(), blocked = false; const legs = [];
   tripLegs.forEach((L, i) => {
     tot.miles += L.miles;
     const r = {L, soc, depart: t};
     if (blocked) r.blocked = true;
     else {
-      const ev = r.ev = evalLeg(L, soc, t, {...o, pin: pinFor(i), adapt: i === 0 ? adaptInfo() : null, pace: i === 0 ? pi : null, speed: pi && i > 0 ? pi.f : o.speed}); r.endMs = ev.endMs; tot.secs += ev.driveSecs;
-      tot.stops += ev.stops; tot.kwh += ev.kwh; tot.cost += ev.cost; tot.unknown += ev.unknown; tot.pending += ev.pending;
+      const ev = r.ev = evalLeg(L, soc, t, {...o, pin: pinFor(i), leg: mode0 ? undefined : i, adapt: i === 0 ? adaptInfo() : null, pace: i === 0 ? pi : null, speed: pi && i > 0 ? pi.f : o.speed}); r.endMs = ev.endMs; tot.secs += ev.driveSecs;
+      tot.stops += ev.stops; tot.kwh += ev.kwh; tot.cost += ev.cost; tot.tripCost += ev.tripCost; tot.tripMin += ev.tripMin; tot.est = tot.est || ev.est; tot.unknown += ev.unknown; tot.pending += ev.pending;
       if (!ev.plan.feasible) { blocked = true; tot.feasible = false; }
       else {
         r.arriveSoc = ev.plan.arriveSoc; soc = tripOv[i] ? Math.max(r.arriveSoc, ovp) : r.arriveSoc; t = ev.endMs;
