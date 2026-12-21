@@ -79,6 +79,12 @@ function displayName(raw, network) {
   if (parts.length > 1) n = parts.reduce((a, p, i) => a + (i === 0 ? '' : (parts[0].split(' ').length <= 4 || (net && parts[0].toLowerCase().startsWith(net)) ? ' · ' : ', ')) + p);
   return n || String(raw || '').trim();
 }
+// Raw AFDC network id -> brand name, once. Unknown ids fall back to Title Case with underscores as spaces.
+const NET_LABELS = {RIVIAN_ADVENTURE: 'Rivian', 'EVGO NETWORK': 'EVgo', EVGO: 'EVgo', IONNA: 'IONNA', 'ELECTRIFY AMERICA': 'Electrify America', CHARGEPOINT: 'ChargePoint', 'CHARGEPOINT NETWORK': 'ChargePoint', BP_PULSE: 'bp pulse', SHELL_RECHARGE: 'Shell Recharge', FRANCIS: 'Francis', '7CHARGE': '7Charge', BLINK: 'Blink', 'BLINK NETWORK': 'Blink', MERCEDES: 'Mercedes-Benz'};
+function networkLabel(raw) {
+  const r = String(raw || '').trim(); if (!r) return 'Unknown network';
+  return NET_LABELS[r.toUpperCase()] || r.replace(/_/g, ' ').toLowerCase().replace(/(^|\s)(\S)/g, (m, s, c) => s + c.toUpperCase());
+}
 const gSearch = s => `https://www.google.com/maps/search/?api=1&query=${s.latitude},${s.longitude}`;
 const addrOf = s => `${s.street_address}, ${s.city}, ${s.state} ${s.zip}`;
 function gDir(origin, stops, dest) { // stops ordered; origin/dest are "lat,lng" strings
@@ -383,7 +389,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -394,22 +400,31 @@ let posSrc = null;
 let reqSeq = 0; // monotonically increasing id for nearby/route queries; responses whose id != reqSeq are stale and ignored
 let last = null, lastT = 0, lastSrc = null, pendT = 0, carActive = false; // position pipeline state (see onFix)
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
+// Map camera rules: the map fits ONLY on first load, a new search/plan, selecting a leg, clearing a trip, Re-centre or a row tap.
+// Everything else (car refresh, re-render, resize, price sort) leaves zoom/centre alone. userMoved = the user zoomed/dragged; programmatic moves are animate:false inside mv().
+let fitNext = true, userMoved = false, follow = false, progr = false, carMk = null, recBtn = null;
+const refit = () => { fitNext = true; userMoved = false; };
+const mv = fn => { progr = true; try { fn(); } finally { progr = false; } };
+const syncRec = () => { if (recBtn) recBtn.style.display = CAR_MODE && carMk && !follow ? 'flex' : 'none'; };
+const carIcon = h => L.divIcon({className: '', html: `<div class="carpin">${typeof h === 'number' ? `<i class="arr" style="transform:rotate(${h}deg)"></i>` : ''}<div class="pin"></div></div>`, iconSize: [36, 36], iconAnchor: [18, 18]});
+// Car marker (blue dot + heading arrow) follows the latest /car fix; the map re-centres on it (same zoom) while Follow is on.
+function updateCarOnMap() {
+  const f = carFix(); if (!map || !f) return; const ll = [f.latitude, f.longitude], h = typeof carData.heading === 'number' ? carData.heading : null;
+  if (!carMk) carMk = L.marker(ll, {icon: carIcon(h), interactive: false, keyboard: false, zIndexOffset: 1000}).addTo(map); else { carMk.setLatLng(ll); carMk.setIcon(carIcon(h)); }
+  if (follow) mv(() => map.setView(ll, map.getZoom(), {animate: false})); syncRec();
+}
 let map, layer, tiles, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
 
 function initMap() {
   if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
-  map = L.map('map').setView([28.54, -81.38], 9);
-  const mq = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
-  // Carto Voyager/dark_all now return an "API KEY REQUIRED" watermark tile without a key (checked 2026-12-20),
-  // so they are off by default; OSM is used instead (dark mode = CSS filter in index.html). Set USE_CARTO=true if a key-free Carto returns.
-  const USE_CARTO = false;
-  const setTiles = () => { if (tiles) map.removeLayer(tiles);
-    tiles = USE_CARTO
-      ? L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${mq && mq.matches ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`, {maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO'})
-      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'});
-    tiles.addTo(map); tiles.bringToBack(); };
-  setTiles(); if (mq && mq.addEventListener) mq.addEventListener('change', setTiles);
+  map = L.map('map').setView([28.54, -81.38], 9); follow = CAR_MODE;
+  map.on('zoomstart dragstart', () => { if (progr) return; userMoved = true; follow = false; syncRec(); });
+  if (CAR_MODE) { recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.textContent = 'Re-centre'; recBtn.style.display = 'none';
+    recBtn.onclick = e => { e.stopPropagation(); follow = true; userMoved = false; updateCarOnMap(); syncRec(); }; L.DomEvent.disableClickPropagation(recBtn); $('map').append(recBtn); }
+  // CARTO dark_all/voyager/rastertiles all return one 'API KEY REQUIRED' watermark tile without a key (re-checked 2026-12-21, identical 2513-byte PNG), so: OSM tiles, darkened by CSS (.osm in index.html).
+  // To switch if a key-free CARTO returns: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {subdomains: 'abcd'}) + drop the .osm class.
+  tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map); $('map').classList.add('osm');
   layer = L.layerGroup().addTo(map);
   const fit = () => map.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
 }
@@ -421,20 +436,20 @@ function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   styleMarker(prev); styleMarker(id);
-  const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.getBounds().contains(m.getLatLng()))) map.panTo(m.getLatLng());
+  const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.getBounds().contains(m.getLatLng()))) { follow = false; syncRec(); map.panTo(m.getLatLng()); } // row tap: explicit move
 }
 const highlight = id => select(id, true);
 function drawMap(stations, line, extra) {
   if (!map) return;
   layer.clearLayers(); markers.clear(); const pts = [];
-  if (me) { if (!meMarker) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
+  if (me) { if (!meMarker && !carMk) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
   (extra || []).forEach(l => { L.polyline(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}).addTo(layer); l.forEach(p => pts.push([p[1], p[0]])); });
   if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 10, opacity: .2, interactive: false}).addTo(layer); L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: 1}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
     const m = L.circleMarker([s.latitude, s.longitude], {radius: CAR_MODE ? 14 : 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
-    m.bindTooltip(displayName(s.station_name, s.ev_network)); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
+    m.bindTooltip(networkLabel(s.ev_network) + ' · ' + displayName(s.station_name, s.ev_network)); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
   });
-  if (pts.length > 1) map.fitBounds(pts, {padding: [40, 40]}); else if (pts.length) map.setView(pts[0], 11);
+  if (fitNext && pts.length) mv(() => { if (stations.length || line) { map.fitBounds(pts, {padding: [40, 40], animate: false}); fitNext = false; } else map.setView(pts[0], 11, {animate: false}); });
 }
 
 async function share(title, text, url, s) { // s: station for fallback panel, or null for trip
@@ -451,7 +466,7 @@ function nacs(s) {
   const u = (s.ev_charging_units || []).map(x => x.connectors?.TESLA).filter(c => c && c.port_count);
   if (!u.length) return `${s.ev_dc_fast_num ?? '?'} DC fast stalls`;
   const kw = Math.max(...u.map(c => c.power_kw || 0));
-  return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
+  return `${u.reduce((n, c) => n + c.port_count, 0)} ports` + (kw ? ` · ${kw} kW` : '');
 }
 function plugText(s) { // CCS mode only: 'NACS 4 · 250 kW  CCS 2 · 150 kW'
   return [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].map(([l, k]) => { const p = plugs(s, k); return p && `${l} ${p.n ? p.n + ' ports' : 'yes'}` + (p.kw ? ` · ${p.kw} kW` : ''); }).filter(Boolean).join(' | ');
@@ -498,7 +513,7 @@ function render(stations) {
     const d = document.createElement('div'); d.className = 'row' + (s.id === selId ? ' hl' : ''); d.id = 'st' + s.id;
     d.onclick = e => { if (!e.target.closest('button,a')) select(s.id, false); };
     const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); return e; };
-    line('net', s.ev_network || 'Unknown network');
+    line('net', networkLabel(s.ev_network));
     line('name', displayName(s.station_name, s.ev_network)).title = s.station_name;
     const pt = showCcs ? plugText(s) : nacs(s);
     line('dist', s.along != null ? `mile ${s.along.toFixed(1)} · ${s.off.toFixed(1)} mi off route${showCcs ? '' : ' · ' + pt}` : `${s.distance.toFixed(1)} mi${showCcs ? '' : ' · ' + pt}`);
@@ -664,6 +679,7 @@ function startSoc() { // car data if fresh (<15 min), else manual override, else
   return null;
 }
 const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+const carFix = () => { const d = carData; return d && typeof d.lat === 'number' && typeof d.lon === 'number' && typeof d.gps_ts === 'number' && Date.now() - d.gps_ts < 600000 ? {latitude: d.lat, longitude: d.lon} : null; };
 async function fetchCar(wake) { // 4 s timeout (35 s for wake, which polls the car); carBusy is always cleared
   if (!hasPin() || carBusy) return; carBusy = true; carT = Date.now(); carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), wake ? 35000 : 4000);
@@ -673,7 +689,7 @@ async function fetchCar(wake) { // 4 s timeout (35 s for wake, which polls the c
     if (r.ok && j.ok) { trackBase(carData, j); carData = j; carMsg = ''; } else carMsg = r.status === 401 ? 'Wrong PIN' : 'No data (error ' + r.status + ')';
   } catch (e) { carMsg = 'No data (' + (e.name === 'AbortError' ? 'timed out' : e.message) + ')'; }
   finally { clearTimeout(to); carBusy = false; }
-  renderCar(); renderPlan();
+  if (CAR_MODE) updateCarOnMap(); renderCar(); renderPlan();
 }
 function renderCar() {
   const c = $('carcard'); if (!c) return; c.textContent = '';
@@ -882,6 +898,7 @@ function tlItem(it, next, last) {
   const body = mk(d, 'div', 'tl-body'), side = mk(d, 'div', 'tl-side'); let act = null;
   if (it.kind === 'stop') {
     const c = it.c, dn = displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, ''));
+    mk(body, 'div', 'tl-net', networkLabel(c.s.ev_network));
     mk(body, 'div', 'pname tl-name', dn).title = c.name;
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
@@ -901,12 +918,12 @@ function tlItem(it, next, last) {
     if (planAlt === it.key) { mk(ap, 'div', 'tl-alth', 'Alternatives'); // up to 3 other trusted chargers in range near this position; choosing one replaces the stop and re-plans everything after it
       if (!(c.alts || []).length) mk(ap, 'div', 'meta', 'No other verified chargers in range.');
       (c.alts || []).forEach(a => { const o = mk(ap, 'button', 'tl-opt'); o.type = 'button'; o.dataset.id = a.id;
-        mk(o, 'span', 'tl-optn', displayName(a.name, a.s && a.s.ev_network)); mk(o, 'span', 'tl-optm', [a.detour_mi >= 0.05 ? `detour ${a.detour_mi.toFixed(1)} mi` : 'on route', a.ports != null ? `${a.ports} free` : 'free stalls unknown', a.price != null ? `$${a.price.toFixed(2)}/kWh` : 'price unknown'].join(' · '));
+        mk(o, 'span', 'tl-optn', (a.s && a.s.ev_network ? networkLabel(a.s.ev_network) + ' · ' : '') + displayName(a.name, a.s && a.s.ev_network)); mk(o, 'span', 'tl-optm', [a.detour_mi >= 0.05 ? `detour ${a.detour_mi.toFixed(1)} mi` : 'on route', a.ports != null ? `${a.ports} free` : 'free stalls unknown', a.price != null ? `$${a.price.toFixed(2)}/kWh` : 'price unknown'].join(' · '));
         o.onclick = e => { e.stopPropagation(); doSwap(it, a.id); }; });
     }
     ap.append(rcBtn(c.s));
     if (c.backup && planBk === it.key && !planFrozen) { const bd = mk(d, 'div', 'tl-bkd'), k = c.backup; // one-line disclosure under the row
-      const t = mk(bd, 'span', 'tl-bkt'); mk(t, 'span', '', 'Backup · '); mk(t, 'span', 'tl-bkn', displayName(k.name, k.net)).title = k.name; mk(t, 'span', '', ` · ${k.detour_mi >= 0.05 ? '+' + k.detour_mi.toFixed(1) + ' mi' : 'on route'}${k.ports_available != null ? ' · ' + k.ports_available + ' free' : ''}`);
+      const t = mk(bd, 'span', 'tl-bkt'); mk(t, 'span', '', 'Backup · '); mk(t, 'span', 'tl-bkn', (k.net ? networkLabel(k.net) + ' · ' : '') + displayName(k.name, k.net)).title = k.name; mk(t, 'span', '', ` · ${k.detour_mi >= 0.05 ? '+' + k.detour_mi.toFixed(1) + ' mi' : 'on route'}${k.ports_available != null ? ' · ' + k.ports_available + ' free' : ''}`);
       const u = mk(bd, 'button', 'tl-bku', 'Use this stop'); u.type = 'button'; u.onclick = e => { e.stopPropagation(); planBk = null; doSwap(it, k.id); }; }
     if (planEdit === c.id) { // small stepper: tap the chip to open, − / + in 5% steps, Auto restores the planner's choice
       const lo0 = Math.ceil(c.arrive), cx = legCtx(it.leg), lo = cx ? minDepart(cx.leg, cx.chargers, {...planOpts(), pin: legPin(it.leg)}, c.id, lo0, Math.min(100, Math.max(lo0, Math.ceil(c.chargeTo)))) : lo0;
@@ -921,7 +938,7 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(it.at)} · ${N0(it.soc)}%`);
   }
   if (hasPin() && !act) mk(side, 'div', 'tl-act').append(tlSend(it, next));
-  const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) map.setView(it.ll, Math.max(map.getZoom(), 12)); renderPlan(); };
+  const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) { follow = false; syncRec(); mv(() => map.setView(it.ll, Math.max(map.getZoom(), 12), {animate: false})); } renderPlan(); };
   d.onclick = e => { if (e.target.closest('button,input,a,label')) return; pick(); };
   d.tabIndex = 0; d.onkeydown = e => { if (e.target === d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } };
   return d;
@@ -1161,7 +1178,7 @@ function renderTripSum() {
 }
 function selectLeg(i) {
   selLeg = i; const L = tripLegs[i]; trip = {start: L.start, dest: L.dest, line: L.line, miles: L.miles, secs: L.secs, from: L.fromText, to: L.toText}; stops.clear();
-  render(L.stations); drawMap(L.stations, L.line, tripLegs.filter((_, k) => k !== i).map(x => x.line)); updateTrip(); renderPlan();
+  refit(); render(L.stations); drawMap(L.stations, L.line, tripLegs.filter((_, k) => k !== i).map(x => x.line)); updateTrip(); renderPlan();
 }
 const otherLines = () => tripLegs ? tripLegs.filter((_, k) => k !== selLeg).map(x => x.line) : [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1171,7 +1188,7 @@ function syncClear() { const b = $('cleartrip'); if (b) b.hidden = !(tripLegs ||
 function clearTrip() {
   try { localStorage.removeItem('trip_v1'); } catch (e) {}
   planFrozen = null; try { localStorage.removeItem('plan_v1'); } catch (e) {} const wasTrip = !!tripLegs; tripLegs = null; tripRes = null; tripOv = []; $('legs').textContent = ''; syncClear();
-  if (wasTrip) { reqSeq++; trip = null; stops.clear(); $('trip').style.display = 'none'; render([]); drawMap([], null); $('msg').className = ''; $('msg').textContent = 'Trip cleared.'; $('dest').value = ''; }
+  if (wasTrip) { reqSeq++; trip = null; stops.clear(); $('trip').style.display = 'none'; refit(); render([]); drawMap([], null); $('msg').className = ''; $('msg').textContent = 'Trip cleared.'; $('dest').value = ''; }
   renderPlan();
 }
 async function runTrip(fromText, dests) {
@@ -1216,7 +1233,7 @@ async function runRoute(fromText, destText) {
     const st = await routeStations(r.line); if (my !== reqSeq) return;
     trip = {start, dest, line: r.line, miles: r.miles, secs: r.secs, from: fromText, to: destText}; sentAt.clear(); swaps.clear(); planSel = planEdit = null;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
-    render(st); drawMap(st, r.line); updateTrip(); renderPlan();
+    refit(); render(st); drawMap(st, r.line); updateTrip(); renderPlan();
     loadTerrain(trip, Date.now()).then(() => { if (my === reqSeq) renderPlan(); });
   } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
 }
@@ -1224,6 +1241,7 @@ async function runRoute(fromText, destText) {
 const posNote = () => CAR_MODE && posSrc && posSrc !== 'search' ? ' · Position: ' + posSrc : '';
 async function run(loc) {
   const my = ++reqSeq; if (loc.location) clearTimeout(pendT);
+  if (loc.location || !userMoved) refit();
   if (window.showSeg) showSeg(false);
   const msg = $('msg'); mode = 'nearby'; if (!planFrozen) trip = null; tripLegs = null; tripRes = null; $('trip').style.display = 'none'; renderPlan();
   msg.className = ''; msg.textContent = 'Searching…';
@@ -1281,7 +1299,6 @@ if (typeof document !== 'undefined') {
       {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
   };
   // Car position: numeric lat/lon from the Worker with gps_ts < 10 min old.
-  const carFix = () => { const d = carData; return d && typeof d.lat === 'number' && typeof d.lon === 'number' && typeof d.gps_ts === 'number' && Date.now() - d.gps_ts < 600000 ? {latitude: d.lat, longitude: d.lon} : null; };
   if (CAR_MODE && hasPin()) {
     msg.textContent = 'Reading car position…';
     browserGeo(); // in parallel: the list must not depend on /car (4 s timeout); a fresh car fix then takes over

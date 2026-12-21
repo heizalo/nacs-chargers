@@ -82,7 +82,7 @@ button.add{background:var(--fill);color:var(--acc)}
 .pstop{padding:10px 0;border-top:1px solid var(--line)}.pname{font-size:17px;font-weight:600}.pstop.good{color:var(--ok);font-weight:600}.pstop.bad{color:var(--err)}
 #plan .bar,#carcard .bar{margin-top:10px}#plan .send{display:flex;margin-top:10px;order:0}
 .srow{display:flex;align-items:center;gap:8px;margin-top:6px;min-height:32px}.srow:empty{display:none}
-.row .srow{margin-top:2px;min-height:0;gap:6px}body:not(.car) .row{position:relative}body:not(.car) .row .srow{position:absolute;top:10px;right:14px;margin:0}.row .spill{font-size:12px;padding:0 8px}body:not(.car) .row button.rck{min-height:28px;padding:0 10px;font-size:12px}
+.row .srow{margin-top:2px;min-height:0;gap:6px}.row .spill{font-size:12px;padding:0 8px}
 .spill{display:inline-flex;align-items:center;height:var(--hl);font-size:12px;font-weight:600;padding:0 10px;border-radius:999px;background:var(--fill);color:var(--sec);white-space:nowrap}
 .spill.on{background:rgba(48,209,88,.18);color:var(--ok)}.spill.off{background:rgba(255,69,58,.18);color:var(--err)}.spill.afdc{background:rgba(120,150,190,.2);color:#9db4cf}.spill.unv{background:var(--fill);color:var(--sec)}
 button.rck{min-height:var(--hs);padding:0 12px;font-size:13px;font-weight:500;background:var(--fill);color:var(--acc)}button.rck:disabled{opacity:.4}
@@ -90,7 +90,10 @@ button.rck{min-height:var(--hs);padding:0 12px;font-size:13px;font-weight:500;ba
 .depin{width:64px;min-height:36px;text-align:center;font-size:16px;margin:0 2px}body.car .depin{min-height:56px;width:84px;font-size:22px}body.car #planadv input,body.car #planadv button{min-height:var(--hp)}
 .pstop.unvstop .pname{color:var(--err)}.pstop.verif{font-size:15px}
 footer{margin:24px 4px 0;font-size:13px;color:var(--sec)}footer a{color:var(--acc);text-decoration:none;display:inline-block;min-height:44px;line-height:44px}
-.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)}
+.osm .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.8)} /* dark map = inverted OSM (CARTO needs a key) */
+.tl-net{font-size:12px;font-weight:500;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}body.car .tl-net{font-size:15px}
+.carpin{position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center}.carpin .arr{position:absolute;inset:0}.carpin .arr::before{content:'';position:absolute;left:50%;top:0;margin-left:-8px;border:8px solid transparent;border-bottom:13px solid #0a84ff;border-top:0}
+#recentre{position:absolute;right:16px;bottom:28px;z-index:1000;min-width:56px;min-height:56px;padding:0 20px;border-radius:28px;align-items:center;justify-content:center;background:var(--acc);color:#fff;font-weight:600;font-size:18px;box-shadow:0 2px 12px rgba(0,0,0,.4)}
 .pin{width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:#0071e3;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
 .leaflet-tooltip{border-radius:8px;border:0;box-shadow:0 2px 8px rgba(0,0,0,.2);font:13px -apple-system,system-ui,sans-serif}
 @media(max-width:600px){main{padding:16px 12px 32px}#plan,#tripsum,#carcard{padding:16px}h1{font-size:24px}#map{height:260px}}
@@ -102,13 +105,21 @@ h1{font-size:22px;margin:0 0 10px}h1 span{font-size:14px;margin-top:2px}
 .seg{margin-bottom:6px}#msg{margin:6px 4px 8px;min-height:20px}
 #map{position:fixed;top:0;right:0;left:440px;height:100vh;margin:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line)}
 .row{padding:12px 16px 14px;margin:8px 0}.name{font-size:18px;margin:1px 0 2px}.badges{margin-top:6px}.addr{margin-top:6px}.bar{margin-top:10px;flex-wrap:nowrap}.send{order:0;flex:1 1 auto}button.car{min-height:44px;font-size:15px}.bar button{padding:0 14px}
-h1{display:none}.row{display:flex;flex-wrap:wrap;align-items:baseline;padding:8px 16px 10px;margin:6px 0}.row>*{flex:1 1 100%}.row>.net{order:1;flex:1 1 auto}.row>.dist{order:2;flex:0 1 auto}.row>.prc{order:2;flex:0 0 auto;margin:0 0 0 auto;font-size:16px}.row>.pmeta{order:6}.row>.name{order:3}.row>.badges{order:4}.row>.addr{order:5}.row>.meta{order:6}.row>.bar{order:7}.meta{margin-top:2px}.badges{margin-top:4px}.addr{margin-top:4px}.bar{margin-top:6px}.seg button{min-height:var(--hp)}form{margin-bottom:4px}#ccsl{min-height:32px}#msg{margin:2px 4px 6px}
+h1{display:none}.row{padding:8px 16px 10px;margin:6px 0}.meta{margin-top:2px}.badges{margin-top:4px}.addr{margin-top:4px}.bar{margin-top:6px}.seg button{min-height:var(--hp)}form{margin-bottom:4px}#ccsl{min-height:32px}#msg{margin:2px 4px 6px}
 #carcard{order:-1;margin-bottom:8px}
 #plan,#tripsum{order:-1;margin:0 0 8px}#list{order:1}#fallback{order:2}
 #trip{order:3;position:sticky;bottom:12px;max-height:45vh;overflow-y:auto;z-index:5;box-shadow:0 -2px 16px rgba(0,0,0,.18)}
 footer{order:4;margin-top:auto;padding-bottom:12px}
 #plan[style*="block"]~#trip{order:-1;position:static;max-height:none;margin:0 0 8px}
 }
+
+/* Card header in normal flow: [net | dist] / name / [status pill + Re-check | price] / badges / addr / hours / bar. Nothing absolute. */
+.row{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}.row>*{flex:1 1 100%;min-width:0}
+.row>.net{order:1;flex:1 1 0}.row>.dist{order:2;flex:0 1 auto;font-size:13px;color:var(--sec);text-align:right}.row>.name{order:3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row>.srow{order:4;flex:0 1 auto;flex-wrap:wrap;align-items:center;margin:4px 0 0}.row>.prc{order:5;flex:1 1 auto;justify-content:flex-end;text-align:right;margin:4px 0 0;gap:0 8px}
+.row>.badges{order:6}.row>.addr{order:7}.row>.meta{order:8}.row>.pmeta{order:9}.row>.bar{order:10}
+@media(min-width:900px){body:not(.car) .seg button{min-height:36px}body:not(.car) #f input,body:not(.car) #f button{min-height:40px}}body:not(.car) .row{margin-top:4px;margin-bottom:4px;line-height:1.2;padding-top:6px;padding-bottom:8px}.row>.srow,.row>.prc{margin-top:2px}body:not(.car) .row>.name{font-size:17px}body:not(.car) .row .bar button{min-height:34px}body:not(.car) .row .bar{margin-top:4px}
+.row button.rck{background:none;color:var(--acc);padding:0 6px;min-height:28px;font-size:13px}body.car .row button.rck{min-height:var(--hs);font-size:18px!important;padding:0 8px}body.car .row>.dist{font-size:16px}
 
 /* ---- Car mode (Tesla in-car browser): big type, 56px targets. Class body.car; body.haspin = PIN set. ---- */
 #pinbtn{display:none}
