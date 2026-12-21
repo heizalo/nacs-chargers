@@ -77,7 +77,34 @@ function gDir(origin, stops, dest) { // stops ordered; origin/dest are "lat,lng"
   if (stops.length) u += '&waypoints=' + stops.map(s => `${s.latitude},${s.longitude}`).join('|');
   return u;
 }
-if (typeof module !== 'undefined') module.exports = {plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+
+// ---- charging plan math (pure; tested by plan_test.mjs). All results are ESTIMATES. ----
+// SoC (%) left after driving `miles` from `soc`%, at whPerMi Wh/mi, with `kwh` usable kWh.
+const socAfter = (miles, soc, whPerMi, kwh) => soc - miles * whPerMi / 1000 / kwh * 100;
+// chargers: [{id, name, mile, kw, nacs}] (mile = miles from start). Greedy: farthest reachable stop (NACS preferred over CCS),
+// charge only as much as needed to reach the next stop/destination with `reserve`, capped at maxCharge, minutes = kWh/(0.65*min(kw,250)).
+function planCharging(routeMiles, chargers, startSoc, o = {}) {
+  const {whPerMi = 280, kwh = 75, reserve = 10, maxCharge = 90} = o;
+  const cons = m => m * whPerMi / 1000 / kwh * 100, list = [...chargers].sort((a, b) => a.mile - b.mile);
+  const mins = (from, to, kw) => (to - from) / 100 * kwh / (0.65 * Math.min(kw > 0 ? kw : 150, 250)) * 60;
+  const stops = []; let pos = 0, soc = startSoc;
+  for (let i = 0; i < 12; i++) {
+    if (soc - cons(routeMiles - pos) >= reserve) {
+      const last = stops[stops.length - 1];
+      if (last) { last.chargeTo = Math.min(maxCharge, Math.max(last.arrive, reserve + cons(routeMiles - last.mile))); last.minutes = mins(last.arrive, last.chargeTo, last.kw); }
+      return {feasible: true, needed: stops.length > 0, stops, arriveSoc: (last ? last.chargeTo : soc) - cons(routeMiles - pos)};
+    }
+    const ok = list.filter(c => c.mile > pos + 0.05 && c.mile < routeMiles && soc - cons(c.mile - pos) >= reserve);
+    const pick = ok.filter(c => c.nacs).pop() || ok.pop();
+    if (!pick) return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc};
+    const prev = stops[stops.length - 1], arrive = soc - cons(pick.mile - pos);
+    if (prev) { prev.chargeTo = Math.min(maxCharge, Math.max(prev.arrive, reserve + cons(pick.mile - prev.mile))); prev.minutes = mins(prev.arrive, prev.chargeTo, prev.kw); }
+    stops.push({...pick, arrive, chargeTo: maxCharge, minutes: 0});
+    pos = pick.mile; soc = maxCharge;
+  }
+  return {feasible: false, needed: true, stops, arriveSoc: null, gapFrom: pos, soc};
+}
+if (typeof module !== 'undefined') module.exports = {socAfter, planCharging, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
@@ -149,12 +176,12 @@ function setPin() {
   const cur = hasPin() ? ' (a PIN is set; leave empty and OK to clear)' : '';
   const v = prompt('Car PIN' + cur, ''); if (v === null) return;
   if (v.trim()) localStorage.setItem('tesla_pin', v.trim()); else localStorage.removeItem('tesla_pin');
-  syncPin();
+  syncPin(); renderCar(); if (hasPin()) fetchCar(false); renderPlan();
 }
-function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car
+function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car. text=null -> caller sets onclick
   const w = document.createElement('span'); w.className = 'send';
   const st = document.createElement('span'); st.className = 'sendst';
-  const b = btn('Send to car', async () => {
+  const b = btn('Send to car', text == null ? null : async () => {
     st.textContent = 'Sending…'; st.className = 'sendst';
     try {
       const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text})});
@@ -226,6 +253,107 @@ function updateTrip() {
   osrm([trip.start, ...st.map(s => [s.longitude, s.latitude]), trip.dest]).then(r => drawMap(cur, r.line)).catch(() => {});
 }
 
+// ---- Tesla battery card + charging plan (UI) ----
+const CAR_URL = 'https://tesla-send.heizalo.workers.dev/car';
+const SET_DEF = {car_whmi: 280, car_kwh: 75, car_reserve: 10};
+let carData = null, carMsg = '', carBusy = false, sentN = 0;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const setting = k => { const v = parseFloat(lsGet(k)); return v > 0 ? v : SET_DEF[k]; };
+function manualBatt() { const v = parseFloat(lsGet('car_batt')); return v >= 0 && v <= 100 ? v : null; }
+function startSoc() { // car data if fresh (<15 min), else manual override, else last known car value
+  const d = carData, has = d && d.battery_level != null;
+  if (has && !d.stale && Date.now() - d.ts < 15 * 60000) return {soc: d.battery_level, src: 'car'};
+  const m = manualBatt(); if (m != null) return {soc: m, src: 'manual'};
+  if (has) return {soc: d.battery_level, src: 'last known'};
+  return null;
+}
+const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+async function fetchCar(wake) {
+  if (!hasPin() || carBusy) return; carBusy = true; carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
+  try {
+    const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { carData = j; carMsg = ''; } else carMsg = r.status === 401 ? 'Wrong PIN' : 'No data (error ' + r.status + ')';
+  } catch (e) { carMsg = 'No data (' + e.message + ')'; }
+  carBusy = false; renderCar(); renderPlan();
+}
+function renderCar() {
+  const c = $('carcard'); if (!c) return; c.textContent = '';
+  if (!hasPin()) { c.style.display = 'none'; return; } c.style.display = 'block';
+  const d = carData, m = manualBatt(), lvl = d && d.battery_level != null ? d.battery_level : m;
+  const el = (p, cls, txt) => { const e = document.createElement('div'); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
+  const top = el(c, 'ctop'); el(top, 'net', 'Tesla'); el(top, 'cpct', lvl != null ? Math.round(lvl) + '%' : '—');
+  const bar = el(c, 'cbar'), fill = el(bar, 'cfill'); fill.style.width = (lvl != null ? Math.max(0, Math.min(100, lvl)) : 0) + '%';
+  if (lvl != null && lvl <= setting('car_reserve')) fill.classList.add('low');
+  const info = [];
+  if (d && d.battery_level != null) { const rg = d.est_battery_range ?? d.battery_range; if (rg != null) info.push(Math.round(rg) + ' mi est. range'); if (d.charging_state) info.push(d.charging_state); }
+  else if (m != null) info.push('manual entry');
+  if (info.length) el(c, 'meta', info.join(' · '));
+  let st;
+  if (carMsg) st = carMsg;
+  else if (!d) st = 'No data';
+  else if (d.stale) st = (d.state === 'asleep' ? 'Car asleep' : 'Car offline') + (d.battery_level != null ? ' — last known' + (d.ts ? ' ' + ago(d.ts) : '') : ' — no data');
+  else st = 'Updated ' + ago(d.ts);
+  el(c, 'meta cst', st);
+  const bar2 = el(c, 'bar');
+  const rf = btn('Refresh', () => fetchCar(false)); rf.className = 'sec'; rf.id = 'carrefresh';
+  const wk = btn('Wake car', () => { if (confirm('Wake the car? This is a billable Tesla API call (about 2¢) and only works if it is asleep, not offline.')) fetchCar(true); }); wk.className = 'sec'; wk.id = 'carwake';
+  bar2.append(rf, wk);
+  const det = document.createElement('details'); det.id = 'carset'; if (lsGet('car_open') === '1') det.open = true;
+  det.ontoggle = () => { try { localStorage.setItem('car_open', det.open ? '1' : '0'); } catch (e) {} };
+  const sm = document.createElement('summary'); sm.textContent = 'Battery settings'; det.append(sm);
+  [['car_batt', 'Battery now %', 'manual, used when no fresh car data', m ?? ''], ['car_whmi', 'Wh/mi', '', setting('car_whmi')], ['car_kwh', 'Usable kWh', '', setting('car_kwh')], ['car_reserve', 'Reserve %', '', setting('car_reserve')]].forEach(([k, lab, ph, val]) => {
+    const l = document.createElement('label'); l.append(lab + ' '); const i = document.createElement('input'); i.type = 'number'; i.id = k; i.inputMode = 'decimal'; i.value = val; if (ph) i.placeholder = ph; i.min = 0;
+    i.onchange = () => { try { if (i.value === '') localStorage.removeItem(k); else localStorage.setItem(k, i.value); } catch (e) {} renderCar(); renderPlan(); };
+    l.append(i); det.append(l); });
+  c.append(det);
+}
+function planChargers() { // chargers from the along-route list, with mile / kW / NACS flag
+  return cur.filter(s => s.along != null).map(s => { const n = plugs(s, 'TESLA'), c = plugs(s, 'J1772COMBO');
+    return {id: s.id, name: s.station_name, mile: s.along, kw: (n && n.kw) || (c && c.kw) || 0, nacs: !!n, s}; });
+}
+function renderPlan() {
+  const p = $('plan'); if (!p) return; p.textContent = '';
+  if (mode !== 'route' || !trip || !trip.miles) { p.style.display = 'none'; return; } p.style.display = 'block';
+  const el = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; p.append(e); return e; };
+  el('name', 'Charging plan');
+  const ss = startSoc();
+  if (!ss) { el('meta', hasPin() ? 'Enter “Battery now %” in Battery settings (or refresh the car) to get a plan.' : 'Set the Car PIN (footer) to enter your battery % and get a charging plan.'); return; }
+  const o = {whPerMi: setting('car_whmi'), kwh: setting('car_kwh'), reserve: setting('car_reserve')}, N = x => Math.round(x);
+  const plan = planCharging(trip.miles, planChargers(), ss.soc, o);
+  el('meta', `Start ~${N(ss.soc)}% (${ss.src}) · ${o.whPerMi} Wh/mi · ${o.kwh} kWh · ${o.reserve}% reserve · ${N(trip.miles)} mi. All numbers are estimates (no elevation, weather or speed).`);
+  const line = (txt, cls) => el('pstop ' + (cls || ''), txt);
+  if (plan.feasible && !plan.needed) line(`No charging needed — arrive ~${N(plan.arriveSoc)}%`, 'good');
+  else {
+    plan.stops.forEach((c, i) => {
+      const d = document.createElement('div'); d.className = 'pstop';
+      const h = document.createElement('div'); h.className = 'pname'; h.textContent = `${i + 1}. ${c.name}`; d.append(h);
+      const t = document.createElement('div'); t.className = 'dist'; t.textContent = `mile ${c.mile.toFixed(0)} · ${c.nacs ? 'NACS' : 'CCS'}${c.kw ? ' · ' + c.kw + ' kW' : ''}`; d.append(t);
+      const u = document.createElement('div'); u.className = 'dist'; u.textContent = c.minutes ? `arrive ~${N(c.arrive)}% → charge to ~${N(c.chargeTo)}% (~${N(c.minutes)} min)` : `arrive ~${N(c.arrive)}%`; d.append(u);
+      const b = btn(stops.has(c.id) ? 'Remove stop' : 'Add stop', () => { stops.has(c.id) ? stops.delete(c.id) : stops.set(c.id, c.s); render(cur); updateTrip(); renderPlan(); }); b.className = 'sec add'; d.append(b); p.append(d);
+    });
+    if (plan.feasible) line(`Arrive destination ~${N(plan.arriveSoc)}%`, 'good');
+    else line(`No feasible plan: no ${showCcs ? '' : 'NACS '}charger within reach after mile ${plan.gapFrom.toFixed(0)} (~${N(plan.soc)}% there) — the gap to the next charger or destination is too long for ${o.reserve}% reserve.${showCcs ? '' : ' Try “Also show CCS chargers”.'}`, 'bad');
+  }
+  if (hasPin() && (plan.feasible || plan.stops.length)) {
+    const planned = plan.stops, nextStop = sentN < planned.length ? planned[sentN] : null;
+    const w = sendBtn(null); const b = w.querySelector('button'), st = w.querySelector('.sendst');
+    b.textContent = nextStop ? 'Send next stop to car' : 'Send destination to car'; b.id = 'plansend';
+    b.onclick = async () => {
+      const text = nextStop ? `${nextStop.name}, ${addrOf(nextStop.s)}` : (($('dest') && $('dest').value.trim()) || '');
+      if (!text) { st.className = 'sendst err'; st.textContent = 'No destination text'; return; }
+      st.className = 'sendst'; st.textContent = 'Sending…';
+      try {
+        const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': lsGet('tesla_pin') || ''}, body: JSON.stringify({text})});
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) { if (nextStop) sentN++; renderPlan(); const s2 = $('plan').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; }
+        else { st.className = 'sendst err'; st.textContent = r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status; }
+      } catch (e) { st.className = 'sendst err'; st.textContent = 'Error: ' + e.message; }
+    };
+    w.style.display = 'flex'; p.append(w);
+  }
+}
+
 async function runRoute(fromText, destText) {
   if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
@@ -237,15 +365,15 @@ async function runRoute(fromText, destText) {
     const start = [o.longitude, o.latitude], dest = [d.longitude, d.latitude];
     const r = await osrm([start, dest]);
     const st = await routeStations(r.line);
-    trip = {start, dest, line: r.line};
+    trip = {start, dest, line: r.line, miles: r.miles}; sentN = 0;
     msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
-    render(st); drawMap(st, r.line); updateTrip();
-  } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
+    render(st); drawMap(st, r.line); updateTrip(); renderPlan();
+  } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); renderPlan(); }
 }
 
 async function run(loc) {
   if (window.showSeg) showSeg(false);
-  const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none';
+  const msg = $('msg'); mode = 'nearby'; trip = null; $('trip').style.display = 'none'; renderPlan();
   msg.className = ''; msg.textContent = 'Searching…';
   try {
     const l = loc.location ? await geocode(loc.location) : loc; if (loc.location) me = l;
@@ -256,7 +384,7 @@ async function run(loc) {
 }
 
 if (typeof document !== 'undefined') {
-  initMap(); syncPin();
+  initMap(); syncPin(); renderCar(); fetchCar(false);
   const seg = r => { $('segn').classList.toggle('on', !r); $('segr').classList.toggle('on', r); $('f').classList.toggle('hide', r); $('rf').classList.toggle('hide', !r); };
   $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
   window.showSeg = seg;
