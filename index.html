@@ -15,6 +15,8 @@ button{font-size:28px;padding:18px 28px;background:#2d6cdf;color:#fff;border:0;b
 .dim{color:#aaa;font-size:21px}
 .addr{display:none;font-size:34px;font-weight:bold;background:#000;border:2px solid #fff;border-radius:10px;padding:12px;margin-top:12px}
 #map{height:300px;border-radius:14px;margin:12px 0}
+#ccsl{display:flex;align-items:center;gap:12px;margin:8px 0}#ccsl input{flex:none;width:32px;height:32px;padding:0}
+.badge{display:inline-block;font-size:20px;font-weight:bold;padding:2px 10px;border-radius:8px;margin:4px 8px 4px 0;color:#fff}.badge.nacs{background:#b91c1c}.badge.ccs{background:#0369a1}
 .row.hl{outline:4px solid #f59e0b}
 .bar{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
 body:not(.car) .send{display:none}.send{display:inline-flex;align-items:center;gap:10px}button.car{background:#7c3aed}.sendst{font-size:20px;color:#86efac}.sendst.err{color:#ff6b6b}
@@ -28,6 +30,7 @@ button.sec{background:#374151}button.add{background:#15803d}
 <h1>Non-Tesla chargers with Tesla (NACS) plug</h1>
 <div id="msg">Locating…</div>
 <form id="f"><input id="q" placeholder="ZIP or city, state" autocomplete="off"><button>Search</button></form>
+<label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
 <div id="map"></div>
 <form id="rf"><input id="from" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" placeholder="Destination, e.g. Tampa, FL" autocomplete="off"><button>Plan route</button></form>
 <div id="trip"></div><div id="fallback"></div>

@@ -4,8 +4,15 @@ const BASE = 'https://developer.nlr.gov/api/alt-fuel-stations/v1/';
 const API = BASE + 'nearest.json';
 
 // Drop Tesla-run networks, sort by distance. Mirrored in test_smoke.py.
-function filterStations(list) {
+// ccs=true (the 'Also show CCS chargers' toggle) also keeps CCS sites; Tesla networks are dropped either way.
+function plugs(s, key, type) { // {n ports, kw} for connector `key` (TESLA | J1772COMBO), or null if the site has none
+  const u = (s.ev_charging_units || []).map(x => x.connectors?.[key]).filter(c => c && c.port_count);
+  if (u.length) return {n: u.reduce((n, c) => n + c.port_count, 0), kw: Math.max(...u.map(c => c.power_kw || 0))};
+  return (s.ev_connector_types || []).includes(key) ? {n: 0, kw: 0} : null;
+}
+function filterStations(list, ccs) {
   return list.filter(s => s.ev_network !== 'Tesla' && s.ev_network !== 'Tesla Destination')
+             .filter(s => !ccs || plugs(s, 'TESLA') || plugs(s, 'J1772COMBO'))
              .sort((a, b) => a.distance - b.distance);
 }
 
@@ -21,10 +28,11 @@ async function geocode(q) {
 async function search(loc) { // loc: {latitude, longitude}
   const p = new URLSearchParams({api_key: KEY, radius: 50, fuel_type: 'ELEC', ev_charging_level: 'dc_fast',
     ev_connector_type: 'TESLA', status: 'E', limit: 50, ...loc});
+  if (showCcs) p.delete('ev_connector_type');
   const r = await fetch(API + '?' + p);
   const t = await r.text();
   if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + t.slice(0, 300));
-  return filterStations(JSON.parse(t).fuel_stations);
+  return filterStations(JSON.parse(t).fuel_stations, showCcs);
 }
 
 
@@ -57,9 +65,9 @@ function simplify(line, max = 100) { // evenly thin to <= max points, keep last
 }
 const toWkt = line => 'LINESTRING(' + line.map(p => p[0].toFixed(4) + ' ' + p[1].toFixed(4)).join(', ') + ')';
 // Non-Tesla stations along a route, ordered by miles from start.
-function orderAlong(list, line, maxOff = 3.5) {
+function orderAlong(list, line, maxOff = 3.5, ccs) {
   const cum = cumMiles(line);
-  return filterStations(list).map(s => ({...s, ...project(line, cum, [s.longitude, s.latitude])}))
+  return filterStations(list, ccs).map(s => ({...s, ...project(line, cum, [s.longitude, s.latitude])}))
     .filter(s => s.off <= maxOff).sort((a, b) => a.along - b.along);
 }
 const gSearch = s => `https://www.google.com/maps/search/?api=1&query=${s.latitude},${s.longitude}`;
@@ -69,9 +77,10 @@ function gDir(origin, stops, dest) { // stops ordered; origin/dest are "lat,lng"
   if (stops.length) u += '&waypoints=' + stops.map(s => `${s.latitude},${s.longitude}`).join('|');
   return u;
 }
-if (typeof module !== 'undefined') module.exports = {filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
+let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
 let map, layer, me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
 
@@ -113,6 +122,9 @@ function nacs(s) {
   const kw = Math.max(...u.map(c => c.power_kw || 0));
   return `${u.reduce((n, c) => n + c.port_count, 0)} NACS ports` + (kw ? ` · ${kw} kW` : '');
 }
+function plugText(s) { // CCS mode only: 'NACS 4 · 250 kW  CCS 2 · 150 kW'
+  return [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].map(([l, k]) => { const p = plugs(s, k); return p && `${l} ${p.n ? p.n + ' ports' : 'yes'}` + (p.kw ? ` · ${p.kw} kW` : ''); }).filter(Boolean).join(' | ');
+}
 const TESLA_SEND_URL = 'https://tesla-send.heizalo.workers.dev/send';
 function hasPin() { try { return !!localStorage.getItem('tesla_pin'); } catch (e) { return false; } }
 function syncPin() { if (typeof document !== 'undefined') document.body.classList.toggle('car', hasPin()); }
@@ -147,7 +159,10 @@ function render(stations) {
     const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); };
     line('net', s.ev_network || 'Unknown network');
     line('name', s.station_name);
-    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} from start · ${s.off.toFixed(1)} mi off route · ${nacs(s)}` : `${s.distance.toFixed(1)} mi · ${nacs(s)}`);
+    const pt = showCcs ? plugText(s) : nacs(s);
+    if (showCcs) { const bd = document.createElement('div'); bd.className = 'badges';
+      [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { if (plugs(s, k)) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = l; bd.append(e); } }); d.append(bd); }
+    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} from start · ${s.off.toFixed(1)} mi off route · ${pt}` : `${s.distance.toFixed(1)} mi · ${pt}`);
     line('', 'Hours: ' + (s.access_days_time || 'unknown'));
     line('', s.ev_pricing || 'price unknown');
     line('dim', 'live availability: not available from public data');
@@ -171,9 +186,10 @@ async function osrm(coords) { // coords: [[lon,lat],...] -> {line, miles}
 async function routeStations(line) {
   const p = new URLSearchParams({api_key: KEY, route: toWkt(simplify(line, 100)), distance: 3, fuel_type: 'ELEC',
     ev_charging_level: 'dc_fast', ev_connector_type: 'TESLA', status: 'E', limit: 200});
+  if (showCcs) p.delete('ev_connector_type');
   const r = await fetch(BASE + 'nearby-route.json?' + p); const t = await r.text();
   if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + t.slice(0, 300));
-  return orderAlong(JSON.parse(t).fuel_stations, line);
+  return orderAlong(JSON.parse(t).fuel_stations, line, 3.5, showCcs);
 }
 const ll = p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`;
 function orderedStops() { return [...stops.values()].sort((a, b) => a.along - b.along); }
@@ -205,7 +221,7 @@ async function runRoute(fromText, destText) {
     const r = await osrm([start, dest]);
     const st = await routeStations(r.line);
     trip = {start, dest, line: r.line};
-    msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla NACS fast chargers within 3 mi of it`;
+    msg.textContent = `${r.miles.toFixed(0)} mi route · ${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 3 mi of it`;
     render(st); drawMap(st, r.line); updateTrip();
   } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
@@ -216,13 +232,17 @@ async function run(loc) {
   try {
     const l = loc.location ? await geocode(loc.location) : loc; if (loc.location) me = l;
     const st = await search(l);
-    msg.textContent = st.length ? `${st.length} non-Tesla NACS fast chargers within 50 mi` : 'None found within 50 mi.';
+    msg.textContent = st.length ? `${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 50 mi` : 'None found within 50 mi.';
     render(st);
   } catch (e) { msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 if (typeof document !== 'undefined') {
-  initMap(); syncPin(); $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
+  initMap(); syncPin();
+  $('ccs').checked = showCcs;
+  $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {}
+    if (mode === 'route' && trip) { const f = $('from').value.trim(), d = $('dest').value.trim(); if (d) runRoute(f, d); }
+    else if (me) run(me); else { const q = $('q').value.trim(); if (q) run({location: q}); } }; $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
   $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (d) runRoute($('from').value.trim(), d); };
   const msg = $('msg');
