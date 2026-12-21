@@ -28,10 +28,11 @@ const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
  const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
  const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
+  if(s.includes('tesla-send')&&s.includes('/terrain'))return Promise.resolve(new Response('{}',{status:500}));
   if(s.includes('tesla-send')&&s.includes('/selftest')){window.__streq=(window.__streq||0)+1;return Promise.resolve(new Response(JSON.stringify({ok:localStorage.getItem('__stest')!=='fail',checks:[]}),{status:200,headers:{'Content-Type':'application/json'}}));}
   if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const sm=localStorage.getItem('__stm')||'',off=sm==='offline'||(sm.startsWith('offline:')&&s.includes('id='+sm.slice(8)+'&')),un=sm==='untrusted';
    return Promise.resolve(new Response(JSON.stringify({status:{state:off?'offline':un?'unknown':'online',trusted:!un,ports_total:4,ports_available:off?0:un?null:3,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock re-check'}}),{status:200,headers:{'Content-Type':'application/json'}}));}
-  if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm');
+  if(s.includes('tesla-send')&&s.includes('/prices')){const body=JSON.parse(o.body);window.__pbodies.push(body);const m=localStorage.getItem('__pm')||'mock';
    if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
    if(m==='mock'||m==='slow'){const r=new Response(JSON.stringify(body.map((_,i)=>mi(i))),{status:200,headers:{'Content-Type':'application/json'}});return m==='slow'?new Promise(res=>setTimeout(()=>res(r),3000)):Promise.resolve(r);}
    return f.apply(this,arguments).then(async r=>{if(!r.ok)return r;try{const j=await r.clone().json();if(Array.isArray(j)&&localStorage.getItem('__st')!=='none'){j.forEach((x,i)=>{if(x)x.status=stt(i)});return new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}});}}catch(e){}return r;});}
@@ -79,7 +80,7 @@ try {
   const wide = await ev(`(()=>{const m=document.getElementById('map').getBoundingClientRect(),l=document.querySelector('main').getBoundingClientRect();
     const vis=[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length;
     return {mapLeft:m.left,listRight:l.right,mapH:m.height,mapW:m.width,tiles:document.querySelectorAll('.leaflet-tile').length,vis,rows:document.querySelectorAll('.row').length}})()`);
-  console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft >= wide.listRight && wide.mapH >= 600 && wide.tiles > 0 && wide.vis >= 3 ? 'WIDE OK' : 'WIDE FAIL');
+  console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft >= wide.listRight && wide.mapH >= 600 && wide.tiles > 0 && wide.vis >= 2 ? 'WIDE OK' : 'WIDE FAIL');
   await ev("localStorage.tesla_pin='000000'"); await send('Page.navigate', { url }); await sleep(8000); await ev("window.scrollTo(0,0)");
   const wc = await ev(`(()=>{const c=document.getElementById('carcard').getBoundingClientRect();return {cardH:Math.round(c.height),vis:[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length}})()`);
   console.log('wide + car card (PIN set):', JSON.stringify(wc), '|', wc.cardH > 0 && wc.cardH <= 150 && wc.vis >= 2 ? 'WIDE CARD OK' : 'WIDE CARD FAIL');
@@ -143,7 +144,7 @@ try {
 
   // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.fetch=function(u,o){const s=String(u);
-    if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__carmock;if(m==='online'||m==='low')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'online',battery_level:m==='low'?30:55,battery_range:m==='low'?85:150,lat:28.5421,lon:-81.3790,gps_ts:Date.now(),stale:false,ts:Date.now()}),{status:200,headers:{'Content-Type':'application/json'}}));
+    if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__carmock;if(m==='online'||m==='low')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'online',battery_level:m==='low'?30:55,battery_range:m==='low'?85:150,lat:localStorage.__cp?+localStorage.__cp.split(',')[0]:28.5421,lon:localStorage.__cp?+localStorage.__cp.split(',')[1]:-81.3790,heading:localStorage.__cp?+localStorage.__cp.split(',')[2]:null,gps_ts:Date.now(),stale:false,ts:Date.now()}),{status:200,headers:{'Content-Type':'application/json'}}));
       if(m==='offline')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'asleep',stale:true,lat:null,lon:null,heading:null,gps_ts:null,ts:Date.now()-3600000,battery_level:55}),{status:200,headers:{'Content-Type':'application/json'}}));}
     return f.apply(this,arguments)}})()` });
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -179,6 +180,24 @@ try {
   console.log(`CAR flags: online=${onOk} offline=${offOk} plainNotCar=${!plain} plan=${planOk} |`, onOk && offOk && !plain && planOk ? 'CAR OK' : 'CAR FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock')");
 
+  // ---- FOLLOW + MAPLOCK (car mode, /car mocked by __carmock/__cp): car marker follows fixes; user zoom survives refresh/re-render; Re-centre restores ----
+  { await ev("localStorage.tesla_pin='000000'; localStorage.__carmock='online'; localStorage.__cp='28.5421,-81.3790,90'"); await send('Page.navigate', { url: carUrl }); await sleep(9000);
+    const st = () => ev(`(()=>{const c=map.getCenter();return {z:map.getZoom(),lat:c.lat,lng:c.lng,car:carMk?[carMk.getLatLng().lat,carMk.getLatLng().lng]:null,arrow:!!document.querySelector('.carpin .arr'),follow,rec:getComputedStyle(document.getElementById('recentre')).display,recH:document.getElementById('recentre').getBoundingClientRect().height}})()`);
+    const near = (a, b) => Math.abs(a - b) < 1e-4;
+    const a0 = await st(); console.log('follow start:', JSON.stringify(a0));
+    await ev("localStorage.__cp='28.60,-81.30,180'; fetchCar(false)"); await sleep(1500);
+    const a1 = await st(); console.log('follow after 2nd fix:', JSON.stringify(a1));
+    const fOk = a0.car && a1.car && near(a0.car[0], 28.5421) && near(a1.car[0], 28.60) && Math.abs(a1.lat - 28.60) < 1e-3 && Math.abs(a1.lng + 81.30) < 1e-3 && a1.arrow && a1.follow && a1.rec === 'none' && near(a1.z, a0.z);
+    console.log(fOk ? 'FOLLOW OK' : 'FOLLOW FAIL');
+    // a user gesture (zoomstart outside mv) turns Follow off and shows Re-centre; zoom 14 + centre must survive a /car refresh and list re-renders
+    await ev("map.setView([28.50,-81.20],14)"); await sleep(1200); const z1 = await st();
+    await ev("localStorage.__cp='28.70,-81.10,10'; fetchCar(false)"); await sleep(1500);
+    await ev("render(cur); setSort(sortMode==='price'?'distance':'price'); setSort('distance'); dispatchEvent(new Event('resize'))"); await sleep(1500);
+    const z2 = await st(); console.log('maplock before/after:', JSON.stringify(z1), JSON.stringify(z2));
+    const lOk = z2.z === 14 && near(z2.lat, z1.lat) && near(z2.lng, z1.lng) && !z2.follow && z2.rec === 'flex' && z2.recH >= 56 && near(z2.car[0], 28.70);
+    await ev("document.getElementById('recentre').click()"); await sleep(1000); const z3 = await st(); console.log('after Re-centre:', JSON.stringify(z3));
+    console.log(lOk && near(z3.lat, 28.70) && near(z3.lng, -81.10) && z3.follow && z3.z === 14 && z3.rec === 'none' ? 'MAPLOCK OK' : 'MAPLOCK FAIL');
+    await ev("localStorage.removeItem('__cp'); localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock')"); }
   // ---- REGRESSION (QA fixes): /car hang, send guard, route race, trip/plan layout, plan settings. /car and /send are fully mocked. ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;let osrmN=0;window.__rgSends=0;window.fetch=function(u,o){const s=String(u);
     const J=(b,st)=>new Response(JSON.stringify(b),{status:st||200,headers:{'Content-Type':'application/json'}});

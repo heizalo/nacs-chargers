@@ -84,6 +84,13 @@ got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
 assert got == [c[2] for c in cases], got
 print('NAME OK')
 
+# Network brand labels (pure fn).
+nets = {'RIVIAN_ADVENTURE': 'Rivian', 'EVGO NETWORK': 'EVgo', 'IONNA': 'IONNA', 'Electrify America': 'Electrify America', 'ChargePoint Network': 'ChargePoint', 'BP_PULSE': 'bp pulse', 'SHELL_RECHARGE': 'Shell Recharge', 'FRANCIS': 'Francis', '7CHARGE': '7Charge', 'BLINK': 'Blink', 'MERCEDES': 'Mercedes-Benz', 'FOO_BAR_CHARGE': 'Foo Bar Charge', None: 'Unknown network'}
+js = "const a=require('./app/app.js');console.log(JSON.stringify(%s.map(k=>a.networkLabel(k))))" % json.dumps(list(nets))
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
+assert got == list(nets.values()), got
+print('NET OK')
+
 # Learned Wh/mi selection (pure fn): manual beats learned; learned only with n >= 10 and the toggle on; minDepart floor keeps the plan feasible.
 js = ("const a=require('./app/app.js');const f=a.pickWhMi;console.log(JSON.stringify([f({manual:300,learned:262,n:38}),f({manual:null,learned:262,n:38}),f({manual:null,learned:262,n:9}),f({manual:null,learned:262,n:38,useLearned:false}),f({manual:null,learned:null,n:null}),f({manual:null,learned:5000,n:40})]))")
 got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
