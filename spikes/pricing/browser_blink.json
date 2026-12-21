@@ -1,0 +1,604 @@
+{
+ "scraped_at": "2026-12-21T03:34:23.176209Z",
+ "method": "plain HTTPS GET, header accept: application/json, no cookies/login",
+ "index": "GET https://chargermap.blinknetwork.com/v1/stations -> {version,count:6837,locations:[{l_id,lat,long,open}]} (196 KB gz)",
+ "orlando": {
+  "location": {
+   "locationId": "f63072e2-52f6-41af-a820-ad0611100857",
+   "locationName": "Altis Grand Lake Willis (AGLW Parking 7)",
+   "address": {
+    "addressLine1": "6260 Juniper Pine Way",
+    "addressLine2": "",
+    "city": "Orlando",
+    "state": "Florida",
+    "country": "United States",
+    "countryCode": "US",
+    "postalCode": "32821",
+    "currencySymbol": "$",
+    "timeZone": "America/New_York"
+   },
+   "level2PortCount": 2,
+   "dcfcPortCount": null,
+   "locationSchedule": {
+    "locationId": null,
+    "timeZone": "America/New_York",
+    "locationScheduleInfoDTO": [
+     {
+      "weekDay": "MONDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "TUESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "WEDNESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "THURSDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "FRIDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SATURDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SUNDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     }
+    ]
+   }
+  },
+  "serial": "BAE704507",
+  "flexi_pricing": {
+   "parkingType": "Timeofday",
+   "energyType": "Timeofday",
+   "serviceFee": "$0/Session",
+   "notes": [
+    "Energy fee is applied while your vehicle is receiving energy.",
+    "Additional fees may apply when vehicle is fully charged and remains plugged in.",
+    "Parking fee is assessed on the actual time (in seconds) your vehicle is plugged into the charger.",
+    "Pricing is set by station owners"
+   ],
+   "billEnergyFirst": true,
+   "days": [
+    {
+     "day": "sunday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "monday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "tuesday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "wednesday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "thursday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "friday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    },
+    {
+     "day": "saturday",
+     "energySlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.25/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "start": "12:00 AM",
+       "end": "12:00 AM",
+       "cost": "$0.00/Hour"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "georgia_brunswick": {
+  "location": {
+   "locationId": "32093301-bd13-4ef8-9b23-a07f55708987",
+   "locationName": "Vintage Brunswick",
+   "address": {
+    "addressLine1": "1000 Vintage Brunswick Circle",
+    "addressLine2": "",
+    "city": "Brunswick",
+    "state": "Georgia",
+    "country": "United States",
+    "countryCode": "US",
+    "postalCode": "31525",
+    "currencySymbol": "$",
+    "timeZone": "America/New_York"
+   },
+   "level2PortCount": 10,
+   "dcfcPortCount": null,
+   "locationSchedule": {
+    "locationId": null,
+    "timeZone": "America/New_York",
+    "locationScheduleInfoDTO": [
+     {
+      "weekDay": "MONDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "TUESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "WEDNESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "THURSDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "FRIDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SATURDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SUNDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     }
+    ]
+   }
+  },
+  "serial": "L2-0207-ISO-2414-015870",
+  "flexi_pricing": {
+   "message": "Slim Application Error"
+  },
+  "note": "Blink-owned L2 site, isFlexiblePricingPlan=false: flexi_pricing -> {\"message\":\"Slim Application Error\"}, price_estimate -> [], /v3/ports/{id}/pricing -> 200 empty body. Price not available via web endpoints for non-flexible sites (app/charger LCD only)."
+ },
+ "georgia_savannah": {
+  "location": {
+   "locationId": "745250f0-69bd-4595-a42c-7765a4c5027e",
+   "locationName": "Sail at Victory Garage",
+   "address": {
+    "addressLine1": "201 West Victory Drive",
+    "addressLine2": "",
+    "city": "Savannah",
+    "state": "Georgia",
+    "country": "United States",
+    "countryCode": "US",
+    "postalCode": "31405",
+    "currencySymbol": "$",
+    "timeZone": "America/New_York"
+   },
+   "level2PortCount": 4,
+   "dcfcPortCount": null,
+   "locationSchedule": {
+    "locationId": null,
+    "timeZone": "America/New_York",
+    "locationScheduleInfoDTO": [
+     {
+      "weekDay": "MONDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "TUESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "WEDNESDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "THURSDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "FRIDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SATURDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     },
+     {
+      "weekDay": "SUNDAY",
+      "startTime": "00:00",
+      "endTime": "23:59",
+      "isOpen": true,
+      "isOpenNow": null
+     }
+    ]
+   }
+  },
+  "serial": "BAE608033",
+  "flexi_pricing": {
+   "parkingType": "Hybrid",
+   "energyType": "Timeofday",
+   "serviceFee": "$0.49/Session",
+   "is_hybrid": true,
+   "notes": [
+    "Parking fee considers the charge start time and total charge time.",
+    "Parking fee is applied when your vehicle is charging and/or until you physically unplug it.",
+    "Pricing is set by station owners."
+   ],
+   "days": [
+    {
+     "day": "sunday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "monday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "tuesday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "wednesday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "thursday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "friday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "day": "saturday",
+     "energySlots": [
+      {
+       "start": "3",
+       "end": "24 Hours",
+       "cost": "$0.00/kWh"
+      }
+     ],
+     "parkingSlots": [
+      {
+       "time": [
+        {
+         "start_t": "12:00 AM",
+         "end_t": "12:00 AM",
+         "hours": [
+          {
+           "start": "0",
+           "end": "5 Hours",
+           "cost": "$0.85/Hour"
+          },
+          {
+           "start": "5",
+           "end": "24 Hours",
+           "cost": "$2.00/Hour"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

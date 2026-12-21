@@ -1,0 +1,75 @@
+{
+ "url": "https://www.evgo.com/find-a-charger/fl/orlando/74746/",
+ "scraped_at": "2026-12-21T03:35:12.904Z",
+ "xhr": [
+  {
+   "url": "https://cmp.osano.com/AVgBpF7ykq/facb72a7-1dc7-4ec6-aa08-b81bf0a864d0/en.json",
+   "method": "GET",
+   "type": "XHR",
+   "body": "{\"buttons\":{\"accept\":\"Accept\",\"acceptAll\":\"Accept All\",\"deny\":\"Deny\",\"denyNonEssential\":\"Deny Non-Essential\",\"rejectNonEssential\":\"Reject Non-Essential\",\"dialog\":{\"denyAll\":{\"fr\":\"Continue Without Accepting\"},\"openDrawer\":{\"fr\":\"Customize Your Choices\"}},\"denyAll\":\"Reject All\",\"managePreferences\":\"Manage Preferences\",\"save\":\"Save\",\"storagePolicy\":\"Data Storage Policy\"},\"categories\":{\"ESSENTIAL\":{\"label\":\"Essential\",\"description\":\"Required to enable basic website functionality. You may not disable essential cookies.\"},\"MARKETING\":{\"label\":\"Targeted Advertising\",\"description\":\"Used to deliver advertising that is more relevant to you and your interests. May also be used to limit the number of times you see an advertisement and measure the effectiveness of advertising campaigns.  Advertising networks usually place them with the website operator’s permission.\"},\"PERSONALIZATION\":{\"label\":\"Personalization\",\"description\":\"Allow the website to remember choices you make (such as your username, language, or the region you are in) and provide enhanced, more personal features. For example, a website may provide you with local weather reports or traffic news by storing data about your general location.\"},\"ANALYTICS\":{\"label\":\"Analytics\",\"description\":\"Help the website operator understand how its website performs, how visitors interact with the site, and whether there may be technical issues.\"},\"STORAGE\":{\"label\":\"Storage\",\"description\":\"Allows the website to store data locally on your device. For example, this site may store data that will remember your previous selections, search filters, or other information that would provide a seamless user experience as you navigate throughout the website.\"},\"OPT_OUT\":{\"label\":\"Do Not Sell or Share My Personal Information\",\"description\":\"By switching the toggle to the right and clicking save, you are indicating that you do not want us to sell your personal information or share your personal information for online targeted advertising activities. Please note if you use different computers or browsers, you must indicate your choices again on each computer or browser used to access our services.\"}},\"dialog\":{\"close\":\"Close this consent banner\",\"label\":\"Cookie Consent Banner\"},\"messaging\":{\"analyticsOnByDefault\":\"This website utilizes technologies such as cookies to enable essential site functionality. %{analytics} technologies are also loaded by default to help us measure site performance. Your consent is not required, but you may opt out at any time. All other categories, including %{marketing} and %{personalization}, will not be activated without your consent.\",\"poweredBy\":\"Powered by Osano\",\"default\":\"This website utilizes technologies such as cookies to enable essential site functionality, as well as for %{analytics}, %{personalization}, and %{marketing}.\",\"categories\":\"You may change your settings at any time or accept the default settings.\",\"cookieQuestion\":\"What is a cookie?\",\"timer\":\"To learn more, view the following link:\",\"privacyPolicy\":\"Privacy Policy\",\"cookiePolicy\":\"Cookie Policy\",\"privacyNotice\":\"Privacy Notice\",\"cookieNotice\":\"Cookie Notice\",\"moreDetails\":\"More Details\",\"widgetAltText\":\"Cookie Preferences\",\"usageWhat\":\"To improve your experience, we (and our partners) store and/or access information on your terminal (cookie or equivalent) with your consent for all our websites and applications, on your connected terminals.\",\"usageHow\":\"Our website may use these cookies to:\",\"usageList\":\"Measure the audience of the advertising on our website, without profiling\\nDisplay personalized ads based on your navigation and your profile\\nPersonalize our editorial content based on your navigation\\nAllow you to share content on social networks or platforms present on our website\\nSend you advertising based on your location\",\"viewCookies\":\"View Cookies\",\"viewDisclosures\":\"View Disclosures\",\"closeButton\":\"You may close this banner to continue with only essential cookies.\",\"subjectRightsRequest\":\"Subject Rights Request\",\"doNotSellOrShare\":\"Do Not Sell or Share My Personal Information\",\"securityPolicy\":\"Security Policy\",\"imprint\":\"Imprint\",\"googlePrivacyPolicy\":\"Google Privacy Policy\",\"termsAndConditions\":\"Terms and Conditions\",\"termsOfService\":\"Terms of Service\",\"privacyStatement\":\"Privacy Statement\",\"termsOfUse\":\"Terms of Use\",\"crossDeviceNotice\":\"Your account's saved preferences now apply, replacing the choices you just made here.\",\"crossDeviceDisclosure\":\"Your preferences are saved across the devices where you're signed in, and may differ from the choices you make here.\"},\"optOut\":{\"honored\":\"Opt-Out Signal Honored\",\"active\":\"Your Opt-Out signal is active and respected by this site\",\"signalHonored\":\"Opt-Out Signal is being honored\",\"signalActive\":\"Your Opt-Out Signal is active and being honored by this site\"},\"disclosure\":{\"day\":\"day\",\"label\":\"Storage Items\",\"none\":\"No Storage Items\",\"noProvider\":\"No provider listed\",\"cookie\":{\"purpose\":\"Purpose\",\"expiry\":\"Expiration\",\"name\":\"Name\",\"classification\":\"Classification\",\"provider\":\"Provider\"},\"dayPlural\":\"days\",\"script\":{\"purpose\":\"Purpose\",\"name\":\"Name\",\"classification\":\"Classification\",\"provider\":\"Provider\"},\"titles\":{\"classification\":\"Classification\",\"expiry\":\"Expiration\",\"name\":\"Name\",\"provider\":\"Provider\",\"purpose\":\"Purpose\",\"type\":\"Type\"},\"types\":{\"localStorage\":\"Local Storage\",\"trackingPixel\":\"Tracking Pixel\"}},\"drawer\":{\"header\":\"Storage Preferences\",\"close\":\"Close Cookie Preferences\",\"copy\":\"Copy\",\"copied\":\"Copied\",\"description\":\"When you visit websites, they may store or retrieve data about you using cookies and similar technologies (\\\"cookies\\\"). Cookies may be necessary for the basic functionality of the website as well as other purposes. You have the option of disabling certain types of cookies, though doing so may impact your experience on the website.\",\"alwaysOn\":\"Always on\",\"copyAriaLabel\":\"Copy consent id to clipboard\"},\"doNotSell\":{\"header\":\"Your Privacy Choices\",\"description\":\"We allow certain onli"
+  },
+  {
+   "url": "https://consent.api.osano.com/record",
+   "method": "POST",
+   "type": "XHR",
+   "post": "{\"consentingDomain\":\"evgo.com\",\"extUsrData\":\"\",\"saveSource\":\"implied\",\"signalCategories\":[],\"osnoCustomerId\":\"AVgBpF7ykq\",\"osnoConfigId\":\"facb72a7-1dc7-4ec6-aa08-b81bf0a864d0\",\"userConsentId\":\"cb25164e-74d0-4481-baa0-afad1ec9e2e1\",\"consented\":\"ESSENTIAL, MARKETING, PERSONALIZATION, ANALYTICS\"}",
+   "body": ""
+  },
+  {
+   "url": "https://www.evgo.com/find-a-charger/fl/orlando/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "0:[\"354brVEVU8E87LDEHhKZe\",[[\"children\",\"find-a-charger\",\"children\",[\"state\",\"fl\",\"d\"],\"children\",[\"city\",\"orlando\",\"d\"],\"children\",\"__PAGE__\",[\"__PAGE__\",{}],null,null]]]\n"
+  },
+  {
+   "url": "https://www.evgo.com/find-a-charger/fl/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "0:[\"354brVEVU8E87LDEHhKZe\",[[\"children\",\"find-a-charger\",\"children\",[\"state\",\"fl\",\"d\"],\"children\",\"__PAGE__\",[\"__PAGE__\",{}],null,null]]]\n"
+  },
+  {
+   "url": "https://www.evgo.com/download-app/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "{}"
+  },
+  {
+   "url": "https://www.evgo.com/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "{}"
+  },
+  {
+   "url": "https://analytics.google.com/g/collect?v=2&tid=G-P39N6SGKJR&gtm=45je6cg1v892238295za208zd892238295xf1&_p=1797824101357&_gaz=1&gcs=G111&gcd=13r3r3r3r5l1&npa=0&dma=0&_eu=AAAAAGAC&cid=901107653.1797824101&frm=0&pscdl=noapi&rcb=0&sr=800x600&uaa=arm&uab=64&uafvl=Google%2520Chrome%3B159.0.8154.108%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.108&uam=&uamb=0&uap=macOS&uapv=26.6.2&uaw=0&ul=en-us&gaf=2&_s=1&tag_exp=115938466~115938469~120213116~120385422~124325910~124896445~125040403~125040411&sid=1797824101&sct=1&seg=0&dl=https%3A%2F%2Fwww.evgo.com%2Ffind-a-charger%2Ffl%2Forlando%2F74746%2F&dt=EV%20Chargers%20in%20Orlando%2C%20FL%20%2374746%20%7C%20EVgo&_tu=CA&en=page_view&_fv=1&_nsi=1&_ss=1&tfd=1208",
+   "method": "POST",
+   "type": "Fetch",
+   "body": ""
+  },
+  {
+   "url": "https://www.evgo.com/find-a-charger/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "0:[\"354brVEVU8E87LDEHhKZe\",[[\"children\",\"find-a-charger\",\"children\",\"__PAGE__\",[\"__PAGE__\",{}],null,null]]]\n"
+  },
+  {
+   "url": "https://www.google-analytics.com/j/collect?v=1&_v=j102&a=290208778&t=pageview&_s=1&dl=https%3A%2F%2Fwww.evgo.com%2Ffind-a-charger%2Ffl%2Forlando%2F74746%2F&ul=en-us&dt=EV%20Chargers%20in%20Orlando%2C%20FL%20%2374746%20%7C%20EVgo&sr=800x600&vp=1280x1713&_u=YADAAEABAAAAACAAI~&jid=1756722927&gjid=1696450581&cid=901107653.1797824101&tid=UA-19754180-1&_gid=715312498.1797824102&_r=1&_slc=1&gtm=45He6cg1n815WMRZCJv834831365za200zd834831365xf1&gcs=G111&gcd=13r3r3r3r5l1&dma=0&tag_exp=115616985~115938466~115938469~120385422~124411063~124896446~125040403~125040411&z=1249127285",
+   "method": "POST",
+   "type": "XHR",
+   "body": "2,x"
+  },
+  {
+   "url": "https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true",
+   "method": "GET",
+   "type": "XHR",
+   "body": "{}\n"
+  },
+  {
+   "url": "https://www.evgo.com/blog/simultaneous-charging-less-equipment-more-happy-customers/?_rsc=hlz25",
+   "method": "GET",
+   "type": "Fetch",
+   "body": "{}"
+  }
+ ],
+ "evalOut": null,
+ "text": "Skip to main content\nEVgo Fast Charging\nEV Drivers\nBusiness\nPartners\nCompany\nInvestors\nSearch\nDownload App\nLog In\nSign Up\nFind a Charger\nFL\nOrlando\nPhillips Crossing\nPhillips Crossing\n\n8015 Turkey Lake Rd, Orlando, FL 32819\n\n6\nstalls\n\nCharge at one of the nation's largest public electric vehicle fast charging networks.\n\nGet Directions\nLeave a Review\nDiscover Charging On the Go\n\nDownload the EVgo app to view real-time pricing and charger availability.\n\nChargers At This Location\nPADGET - 350 kW*\n\nCCS\n\nCCS\n\nTENOCH - 350 kW*\n\nCCS\n\nCCS\n\nTHATCHER - 350 kW*\n\nCCS\n\nCCS\n\n* A simultaneous charger allows for both connectors to be used at the same time, sharing the power output.\n\nCharging Made Easy\n\nTime of Use Rates (TOU) & kWh Pricing\n\nFast chargers in select regions have TOU rates and kWh pricing.\n\nNearby Amenities\n\nDining, Grocery, Restrooms, Shopping at most locations.\n\nEVgo Autocharge+\n\nNo tapping, no cards. Just plug in and charge.\n\nEV Compatibility\n\nServes all fast-charge capable EVs.\nPricing for EVgo DC fast charging is determined by charger location, your plan, and, for per-minute locations, the maximum power level your vehicle can accept. Real-time pricing is available in the app or at the charger.\n\nSign up to receive the latest info on new charging stations, special offers, charging news, and more!\n\nEmail*\nSubscribe\nEDUCATION\nHow to Charge\nTypes of EVs\nDriver FAQs\nHelp Center\nRebates and Incentives\nEV CHARGING\nRates & Plans\nFind a Charger\nExclusive Offers\nAutocharge+\nRideshare\nMEDIA\nBlog\nPress Releases\nIn the News\nMedia Gallery\nVideos\nGET IN TOUCH\nContact Us\nHost a Site\nSuggest a Site\nCareers\nDOWNLOAD\nCONNECT\nInstagram\nTwitter\nYouTube\nLinkedIn\nFacebook\nTikTok\nPrivacy Policy\nTerms of Service\nAccessibility\nPrivacy Preferences\n\ncopyright © 2026 EVgo Services LLC All Rights Reserved"
+}
