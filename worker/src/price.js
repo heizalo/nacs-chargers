@@ -25,15 +25,11 @@ export async function rateLimited(env, ip) {
   return e.n > RL_MAX;
 }
 
+import {hav, withHistory} from './robust.js';
 // ---- helpers ----
 const norm = s => String(s || '').toLowerCase();
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
 const r2 = n => n == null ? null : Math.round(n * 1000) / 1000;
-function hav(a1, o1, a2, o2) {
-  const R = 6371000, t = Math.PI / 180, dA = (a2 - a1) * t, dO = (o2 - o1) * t;
-  const x = Math.sin(dA / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin(dO / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-}
 function nearest(list, lat, lon, maxM) {
   let best = null, bd = Infinity;
   for (const s of list) { const d = hav(lat, lon, s.lat, s.lon); if (d < bd) { bd = d; best = s; } }
@@ -633,6 +629,10 @@ function afdcVerdict(q, now) {
 }
 
 export async function statusOne(env, q0, budget) {
+  const q = q0._n ? q0 : Object.assign(normQ(q0 || {}), {_n: 1});
+  return withHistory(env, await statusCore(env, q, budget), q);   // used_by_you + own-history trust
+}
+async function statusCore(env, q0, budget) {
   const q = q0._n ? q0 : Object.assign(normQ(q0 || {}), {_n: 1});
   const now = Date.now();
   let live = null, err = null;

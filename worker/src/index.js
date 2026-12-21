@@ -1,5 +1,6 @@
 import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
+import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, VERSION} from './robust.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -22,17 +23,7 @@ function safeEq(a, b) {
   return d === 0;
 }
 
-async function refresh(env, t) {
-  const r = await fetch(AUTH, {
-    method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({grant_type: 'refresh_token', client_id: env.TESLA_CLIENT_ID, refresh_token: t.refresh_token}),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error('refresh failed ' + r.status + ': ' + JSON.stringify(j).slice(0, 300));
-  const n = {access_token: j.access_token, refresh_token: j.refresh_token || t.refresh_token, expires_at: Date.now() + (j.expires_in || 28800) * 1000};
-  await env.TOKENS.put('tokens', JSON.stringify(n)); // persist BEFORE use (refresh token is single-use)
-  return n;
-}
+const refresh = (env, t) => refreshChain(env, t, {auth: AUTH, client_id: env.TESLA_CLIENT_ID});
 
 async function nav(env, tok, text) {
   const r = await fetch(`${API}/api/1/vehicles/${env.TESLA_VIN}/command/navigation_request`, {
@@ -89,7 +80,7 @@ async function car(env, wake) {
   }
   if (!res && state !== 'asleep' && state !== 'offline') res = await read();
   if (res && res.status === 200 && res.body.response) {
-    const R = res.body.response, c = R.charge_state || {}, d = Object.assign({}, R.drive_state || {}, R.location_data || {});
+    const R = res.body.response, c = R.charge_state || {}, vs = R.vehicle_state || {}, cl = R.climate_state || {}, d = Object.assign({}, R.drive_state || {}, R.location_data || {});
     const num = v => typeof v === 'number' && isFinite(v) ? v : null;
     const gps_ts = d.gps_as_of ? d.gps_as_of * 1000 : (num(d.timestamp) || (num(d.latitude) != null ? now : null));
     const data = {state: 'online', battery_level: c.battery_level, battery_range: c.battery_range, est_battery_range: c.est_battery_range,
@@ -106,12 +97,28 @@ async function car(env, wake) {
   return out;
 }
 
+const runSelftest = (env, light) => selftest(env, {light, version: VERSION, vcheck: async () => (await vapi(env, '')).status,
+  price: () => priceOne(env, {network: 'ChargePoint', id: '20419431'}, {n: 44})});
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin)});
-    if (url.pathname === '/health') return json({ok: true}, 200, origin);
+    if (url.pathname === '/health') return json({ok: true, degraded: await healthDegraded(env)}, 200, origin);
+    if (['/selftest', '/curves', '/admin/seed_tokens'].includes(url.pathname)) {
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        if (url.pathname === '/admin/seed_tokens') {
+          if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
+          const r = await seedTokens(env, await req.json().catch(() => null));
+          return json(r.body, r.status, origin);
+        }
+        if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+        if (url.pathname === '/curves') return json({ok: true, ...await getCurves(env)}, 200, origin);
+        return json(await runSelftest(env, url.searchParams.get('light') === '1'), 200, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
     if (url.pathname === '/send' && req.method === 'POST') {
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
       const b = await req.json().catch(() => ({}));
@@ -175,5 +182,5 @@ export default {
     }
     return json({ok: false, error: 'not found'}, 404, origin);
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(logTick(env, () => car(env, false))); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(logTick(env, () => car(env, false)).then(() => runSelftest(env, true)).catch(() => {})); },
 };

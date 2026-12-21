@@ -1,3 +1,4 @@
+import {networkAt} from './robust.js';
 // Charging/consumption logger. Pure helpers (tested in ../sessions_test.mjs) + one orchestrator.
 // Never wakes the car: it only calls the shared car(env,false) reader, which reads vehicle_data only when state is online.
 export const USABLE_KWH = 75, IDLE_CLOSE_MS = 40 * 60000, TTL = 400 * 86400, SLACK = 60000;
@@ -52,9 +53,9 @@ export async function learned(env) {
   return {wh_per_mi_learned: c ? c.median : null, wh_per_mi_n: c ? c.n : 0};
 }
 async function putSession(env, o, closed) {
-  const v = closed || o;
+  const v = closed ? {...closed, network: await networkAt(env, closed.lat, closed.lon)} : o;
   const meta = {start_ts: v.start_ts, end_ts: closed ? closed.end_ts : null, start_soc: v.start_soc, end_soc: closed ? closed.end_soc : null,
-    kwh_added: closed ? closed.kwh_added : v.kwh, minutes: closed ? closed.minutes : null, max_kw: v.max_kw, lat: v.lat, lon: v.lon};
+    kwh_added: closed ? closed.kwh_added : v.kwh, minutes: closed ? closed.minutes : null, max_kw: v.max_kw, lat: v.lat, lon: v.lon, network: v.network};
   await env.TOKENS.put('log:session:' + v.start_ts, JSON.stringify(v), {expirationTtl: TTL, metadata: meta});
 }
 const dayOf = ts => new Date(ts).toISOString().slice(0, 10);
@@ -96,7 +97,7 @@ export async function logTick(env, readCar, now = Date.now()) {
   }
 }
 
-async function listAll(env, prefix) {
+export async function listAll(env, prefix) {
   const out = []; let cursor;
   do { const r = await env.TOKENS.list({prefix, cursor}); out.push(...r.keys); cursor = r.list_complete ? null : r.cursor; } while (cursor);
   return out;
