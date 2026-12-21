@@ -1,3 +1,4 @@
+import {handleWaypoints} from './waypoints.js';
 import {priceOne, priceBatch, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -119,6 +120,21 @@ export default {
         if (r.status === 200 && resp && resp.result) return json({ok: true, queued: !!resp.queued}, 200, origin);
         return json({ok: false, status: r.status, error: r.body}, 502, origin);
       } catch (e) { return json({ok: false, status: 500, error: String(e.message || e)}, 500, origin); }
+    }
+    if (url.pathname === '/send_waypoints' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}));
+      if (!safeEq(req.headers.get('x-pin') || String(b.pin || ''), String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        const cmd = async (name, body) => {
+          let t = await getTok(env);
+          const go = () => fetch(`${API}/api/1/vehicles/${env.TESLA_VIN}/command/${name}`, {method: 'POST', headers: {'Authorization': 'Bearer ' + t.access_token, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          let r = await go();
+          if (r.status === 401) { t = await refresh(env, t); r = await go(); }
+          return {status: r.status, body: await r.json().catch(() => ({}))};
+        };
+        const r = await handleWaypoints(b, cmd);
+        return json(r.body, r.status, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/car' && req.method === 'GET') {
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);

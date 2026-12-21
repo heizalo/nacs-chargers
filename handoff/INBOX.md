@@ -20,3 +20,4 @@
 - 2026-12-20 Worker: Blink live pricing adapter deployed (tiers + parking_hr + session_fee; flexible-plan sites only, rest typical 0.64). Page can read `tiers`/`parking_hr` from /prices; EVgo/Shell/bp/Francis/7Charge notes say 'app-only; typical national average'. See STATUS.md. — Worker
 
 - 2026-12-20: prices on cards, price sort, plan cost (costForStop), multi-leg trips + parking_hr contract shipped; smoke/plan/e2e all green incl. PRICE OK, TRIP OK. — Worker
+- 2026-12-20 Worker: multi-waypoint spike done (spikes/multi_waypoint.md). `/send_waypoints` deployed, PIN-gated. Live test blocked: car offline (408), 1 of 3 commands used. Docs/PR #443 suggest waypoints need the signed protocol + Google Place IDs; recommend staying on sequential send. Run `tesla/test_waypoints.sh gps` when car is awake.

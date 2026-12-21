@@ -56,3 +56,6 @@
 - Plan: per-stop arrive time, +kWh, cost (costForStop, exported, tested in plan_test.mjs -> COST OK), trip total.
 - Multi-leg: Route mode '+ Add leg'; Trip summary card; per-leg overnight toggle (charge to trip_ov %, default 80); localStorage trip_v1; Clear trip; legs >400 mi queried in <=300-mi segments.
 - Tests: cdp_test.mjs mocks /prices (PRICE OK, TRIP OK) + one real /prices call (PRICES REAL OK). Untested: real multi-state trip (Orlando->MD->Augusta), live scraped tiers, send-across-legs against the real Worker.
+
+## 2026-12-20 Multi-waypoint spike (Worker)
+- Worker `POST /send_waypoints` (PIN-gated; `{waypoints:[PlaceIDs]}` or `{gps:[{lat,lon,order}]}`), script `tesla/test_waypoints.sh`, findings `spikes/multi_waypoint.md`. Docs: only `navigation_waypoints_request` is single-call multi-stop (Google Place IDs); vehicle-command PR #443 (open) says raw REST returns "Vehicle Command Protocol required" on protocol cars. Live test: car offline (408), 1 command used, test PENDING. Recommendation: stay on sequential send (A).
