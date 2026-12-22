@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {mint, mapkitToken, TTL} from './src/mapkit.js';
+const {privateKey, publicKey} = crypto.generateKeyPairSync('ec', {namedCurve: 'P-256'});
+const pem = privateKey.export({type: 'pkcs8', format: 'pem'});
+const kv = new Map(); let puts = 0;
+const env = {MAPKIT_PRIVATE_KEY: pem + '\n', MAPKIT_KEY_ID: 'ABCDE12345\n', MAPKIT_TEAM_ID: 'TEAM123456\n', TOKENS: {get: async k => kv.get(k) ?? null, put: async (k, v) => { puts++; kv.set(k, v); }}};
+const O = 'https://heizalo.github.io', T0 = 1.8e12;
+const t = await mint(env, O, T0);
+const [h, p, s] = t.token.split('.'), J = x => JSON.parse(Buffer.from(x, 'base64url').toString());
+assert.deepEqual(J(h), {alg: 'ES256', kid: 'ABCDE12345', typ: 'JWT'});
+assert.deepEqual(J(p), {iss: 'TEAM123456', iat: T0 / 1000, exp: T0 / 1000 + TTL, origin: O});
+assert.equal(Buffer.from(s, 'base64url').length, 64);
+assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + p), {key: publicKey, dsaEncoding: 'ieee-p1363'}, Buffer.from(s, 'base64url')), 'signature verifies');
+assert.equal(t.expires_at, (T0 / 1000 + TTL) * 1000);
+// cache: reuse while > 5 min remain (1 write), re-mint when <= 5 min remain
+const a = await mapkitToken(env, O, T0), b = await mapkitToken(env, O, T0 + 1000 * 1000);
+assert.equal(a.token, b.token); assert.equal(puts, 1);
+const c = await mapkitToken(env, O, T0 + 1501 * 1000); assert.notEqual(c.token, a.token); assert.equal(puts, 2);
+console.log('MAPKIT TOKEN OK');

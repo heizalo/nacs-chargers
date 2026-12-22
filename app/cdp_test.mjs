@@ -16,7 +16,7 @@ const fs0 = await import('node:fs');
 // POST /prices mock (innermost fetch wrapper). localStorage.__pm: unset = pass through, 'mock' | 'slow' (3 s) | 'fail' (500).
 // Deterministic by position i in the request: i%5 -> 0 live ChargePoint 0.49 + stalls (1/1 free if i%10==0 else 0/2), 1 posted 0.39,
 // 2 tiered 0.30 08:00-22:00 / 0.25 22:00-08:00, 3 EA per-minute 0.37/min (price_kwh null), 4 unknown. localStorage.__fixdate='H:MM' pins Date.now to 21 Dec 2026 at that time.
-const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
+const PRICE_MOCK = String.raw`(()=>{if(${process.env.MAPKIT==='0'})localStorage.setItem('use_mapkit','0');const f=window.fetch;window.__pbodies=[];
  const fd=localStorage.getItem('__fixdate');
  if(fd){const p=fd.split(':'),real=Date.now.bind(Date),off=new Date(2026,11,21,+p[0],+p[1]).getTime()-real();Date.now=()=>real()+off;}
  const mi0=i=>{const t=i%5,b={ok:true,price_kwh:null,currency:'USD',idle_fee:null,session_fee:null,tiers:null,members_price_kwh:null,source:'unknown',source_url:null,fetched_at:new Date(Date.now()-2*60000).toISOString(),live:null,notes:'',cached:false};
@@ -28,6 +28,7 @@ const PRICE_MOCK = String.raw`(()=>{const f=window.fetch;window.__pbodies=[];
  const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
  const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
+  if(s.includes('tesla-send')&&s.includes('/mapkit_token'))return Promise.resolve(new Response('{}',{status:503})); // localhost is not an allowed MapKit origin: exercise the Leaflet fallback, never hit the Worker
   if(s.includes('tesla-send')&&s.includes('/terrain'))return Promise.resolve(new Response('{}',{status:500}));
   if(s.includes('tesla-send')&&s.includes('/selftest')){window.__streq=(window.__streq||0)+1;return Promise.resolve(new Response(JSON.stringify({ok:localStorage.getItem('__stest')!=='fail',checks:[]}),{status:200,headers:{'Content-Type':'application/json'}}));}
   if(s.includes('tesla-send')&&s.includes('/status')){window.__sreq=(window.__sreq||[]).concat(s);const sm=localStorage.getItem('__stm')||'',off=sm==='offline'||(sm.startsWith('offline:')&&s.includes('id='+sm.slice(8)+'&')),un=sm==='untrusted';
@@ -525,7 +526,7 @@ try {
     return ev(`({kwh:+((document.getElementById('plantotals')||{innerText:''}).innerText.match(/(\\d+) kWh/)||[])[1],stops:planNow.length,line:(document.getElementById('terrainline')||{innerText:''}).innerText,req:(window.__trq||[]).map(u=>{const q=new URL(u).searchParams;return {n:q.get('points').split('|').length,ts:+q.get('depart_ts')}}),ready:(document.getElementById('ready')||{innerText:''}).innerText})`); };
   const t1 = await goMiami(1.0), t13 = await goMiami(1.3), tf = await goMiami('fail');
   console.log('TERRAIN:', JSON.stringify({ t1, t13, tf }));
-  const terrOk = t1.stops >= 2 && t13.kwh > t1.kwh && t13.stops >= t1.stops && /^Terrain and weather: \+30% \(.+\)$/.test(t13.line) && /^Terrain and weather: [+−]0% ?/.test(t1.line) && tf.line === 'No terrain data' && tf.kwh === t1.kwh && t13.req.length === 1 && t13.req[0].n >= 2 && t13.req[0].n <= 60 && t13.req[0].ts > 1.7e9 && Math.abs(t13.req[0].ts - Date.now() / 1000) < 86400;
+  const terrOk = t1.stops >= 2 && t13.kwh > t1.kwh && t13.stops >= t1.stops && /^Terrain and weather: \+30% \(.+\)$/.test(t13.line) && /^Terrain and weather: [+−]0% ?/.test(t1.line) && tf.line === 'No terrain data' && tf.kwh === t1.kwh && t13.req.length === 1 && t13.req[0].n >= 2 && t13.req[0].n <= 60 && t13.req[0].ts > 1.7e9 && Math.abs(t13.req[0].ts - (await ev('Date.now()')) / 1000) < 86400; // the page's own clock (the fixture pins Date.now to 21 Dec 2026, which drifts >24h from node's clock)
   console.log(terrOk ? 'TERRAIN OK' : 'TERRAIN FAIL');
   { // BACKUP: every stop shows 'Backup: … (+x.x mi)' or an amber 'No backup'; the readiness line counts missing ones; tapping a backup swaps it in
     await goMiami(1.0); await ev("window.confirm=()=>true");

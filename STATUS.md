@@ -136,3 +136,9 @@
 - Counter: every put goes through `countKV`; `/selftest?light=1` returns `kv_writes {this_request, last_cron}` (`last_cron` = last cron run seen by that isolate, null if another isolate; not persisted because persisting costs a write).
 - Normal day ≈ 15-30 cron writes asleep (12 `log:state`), up to ~150 on a driving/charging day (state + sample + session + car_cache per 30-min poll), plus ~30-60 from page use (price/status/terrain misses) → ≈ 60-100 typical vs ≈ 470+ before.
 - Tests: `worker/{sessions,robust,terrain}_test.mjs` use a counting fake KV (repeated identical price fetch → 1 put; unchanged cron ticks → 0 puts; cached terrain → 0 puts).
+
+## 2026-12-22 Apple MapKit JS map (Worker)
+- Worker `GET /mapkit_token` (no PIN, Origin must be https://heizalo.github.io): ES256 JWT (kid/iss/iat/exp=+1800/origin) signed with WebCrypto from secrets `MAPKIT_PRIVATE_KEY/KEY_ID/TEAM_ID`; cached in KV `mapkit_token`, re-minted when <5 min left (~58 KV writes/day max). `worker/src/mapkit.js`, `worker/mapkit_test.mjs`.
+- Page: `mapkitEngine()` / `leafletEngine()` adapter in app.js (setView/getZoom/getCenter/inView/panTo/fit/onUser/group); `USE_MAPKIT` (localStorage `use_mapkit==='0'` disables). Any failure (script load, 4 s token timeout, init/auth error) falls back to Leaflet/OSM silently. `window.__mapEngine` = 'mapkit'|'leaflet'.
+- localhost can't get Apple tiles (token origin pinned), so cdp_test/cards_test mock /mapkit_token 503 -> Leaflet path; `MAPKIT=0` forces use_mapkit=0. Real check: `node app/mapkit_live_test.mjs` (live URL; `LOCAL=1` serves local files over the live origin). Screenshots: evidence/mapkit_{car,phone}.png.
+- sw.js bypasses apple-mapkit.com / apple.com and /mapkit_token.

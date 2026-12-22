@@ -31,3 +31,4 @@
 - 2026-12-21: robustness batch shipped (readiness polish, /terrain per-leg factors, per-stop backup, adaptive Wh/mi); see STATUS.md. — Worker
 
 - [worker] KV write diet shipped: cron */30, write-on-change everywhere, `kv_writes` in /selftest?light=1. Charging samples are now 30-min on free tier. App untouched.
+- [worker+app] Apple MapKit JS map shipped behind flag (use_mapkit=0 -> Leaflet), Worker GET /mapkit_token; Leaflet fallback automatic. See STATUS.md.

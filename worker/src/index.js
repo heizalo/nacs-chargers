@@ -2,6 +2,7 @@ import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
 import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
+import {mapkitToken} from './mapkit.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -162,6 +163,12 @@ export default {
         if (url.pathname === '/samples') return json({ok: true, samples: await samplesList(env, Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 60))}, 200, origin);
         return json({ok: true, ...await logStatus(env)}, 200, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/mapkit_token') { // MapKit JS JWT, no PIN; only for the Pages origin (the JWT's origin claim pins it too)
+      if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+      if (origin !== ORIGIN) return json({ok: false, error: 'origin not allowed'}, 403, origin);
+      try { const t = await mapkitToken(env, ORIGIN); return json({token: t.token, expires_at: t.expires_at}, 200, origin); }
+      catch (e) { return json({ok: false, error: 'mapkit unavailable'}, 500, origin); }
     }
     if (url.pathname === '/terrain') {
       if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
