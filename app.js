@@ -400,56 +400,127 @@ let posSrc = null;
 let reqSeq = 0; // monotonically increasing id for nearby/route queries; responses whose id != reqSeq are stale and ignored
 let last = null, lastT = 0, lastSrc = null, pendT = 0, carActive = false; // position pipeline state (see onFix)
 let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; } catch (e) {}
+// ---- Map engines: Apple MapKit JS (default, natively dark) or Leaflet/OSM (fallback). Both expose the same small surface so the rest of the app is engine-blind:
+// setView(ll, zoom|null), getZoom(), getCenter(), inView(ll), panTo(ll), fit(pts), onUser(cb), group() -> {clear, line, html, dot}. Tokens come from the Worker's /mapkit_token.
+const USE_MAPKIT = (() => { try { return localStorage.getItem('use_mapkit') !== '0'; } catch (e) { return true; } })();
+const MAPKIT_JS = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js', MAPKIT_TOKEN_URL = 'https://tesla-send.heizalo.workers.dev/mapkit_token';
+const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+function leafletEngine() {
+  const m = L.map('map').setView([28.54, -81.38], 9);
+  // CARTO dark_all/voyager return an 'API KEY REQUIRED' watermark without a key (re-checked 2026-12-21), so: OSM tiles darkened by CSS (.osm in index.html).
+  L.tileLayer(OSM_URL, {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(m); $('map').classList.add('osm');
+  const fit = () => m.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
+  const icon = (html, n) => L.divIcon({className: '', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2]});
+  const hnd = (l, n) => ({getLatLng: () => l.getLatLng(), move: ll => l.setLatLng(ll), set: html => l.setIcon(icon(html, n))});
+  return {name: 'leaflet', raw: m,
+    setView: (ll, z) => m.setView(ll, z == null ? m.getZoom() : z, {animate: false}), getZoom: () => m.getZoom(), getCenter: () => m.getCenter(),
+    inView: ll => m.getBounds().contains(ll), panTo: ll => m.panTo(ll), fit: pts => m.fitBounds(pts, {padding: [40, 40], animate: false}),
+    onUser: cb => m.on('zoomstart dragstart', cb), destroy: () => m.remove(),
+    group() { const g = L.layerGroup().addTo(m); return {
+      clear: () => g.clearLayers(), line: (pts, o) => L.polyline(pts, o).addTo(g),
+      html(ll, html, n, o = {}) { const l = L.marker(ll, {icon: icon(html, n), interactive: !!o.click, keyboard: false, zIndexOffset: o.z || 0}).addTo(g);
+        if (o.tip) l.bindTooltip(o.tip); if (o.click) l.on('click', o.click); return hnd(l, n); },
+      dot(ll, o) { const l = L.circleMarker(ll, {radius: o.r}).addTo(g); if (o.tip) l.bindTooltip(o.tip); if (o.click) l.on('click', o.click);
+        return {getLatLng: () => l.getLatLng(), style: s => { l.setStyle({radius: s.r, color: s.color, weight: s.weight, opacity: s.opacity, fillColor: s.fill, fillOpacity: s.fillOpacity}); if (s.front) l.bringToFront(); }}; }}; }};
+}
+function mapkitEngine() {
+  const m = new mapkit.Map('map', {colorScheme: mapkit.Map.ColorSchemes.Dark, mapType: mapkit.Map.MapTypes.Standard, showsMapTypeControl: false, showsUserLocationControl: false,
+    showsZoomControl: true, isRotationEnabled: false, showsCompass: mapkit.FeatureVisibility.Hidden});
+  const C = p => Array.isArray(p) ? new mapkit.Coordinate(p[0], p[1]) : new mapkit.Coordinate(p.lat, p.lng), el = $('map');
+  const span = (z, lat) => { const lon = el.clientWidth * 360 / (256 * 2 ** z); return new mapkit.CoordinateSpan(el.clientHeight * 360 / (256 * 2 ** z) * Math.cos(lat * Math.PI / 180), lon); }; // Leaflet-style zoom <-> degrees
+  const region = (ll, sp) => new mapkit.CoordinateRegion(C(ll), sp);
+  m.region = region([28.54, -81.38], span(9, 28.54));
+  let lastInput = 0; // MapKit also raises region-change-start for our own camera moves; only count it as the user's when a pointer/wheel/key hit the map just before
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(t => el.addEventListener(t, e => { if (!e.target.closest || !e.target.closest('#recentre')) lastInput = Date.now(); }, true));
+  const place = (a, n, o) => { a.anchorOffset = new DOMPoint(0, -n / 2); a.displayPriority = o; };
+  const ann = (g, ll, node, n, o) => { const a = new mapkit.Annotation(C(ll), () => node, {enabled: !!o.click, calloutEnabled: false, animates: false, collisionMode: mapkit.Annotation.CollisionMode.None});
+    place(a, n, o.z || 500); if (o.tip) node.title = o.tip; if (o.click) a.addEventListener('select', () => { a.selected = false; o.click(); }); m.addAnnotation(a); g.a.push(a); return a; };
+  const cur = () => m.region;
+  return {name: 'mapkit', raw: m,
+    setView(ll, z) { if (z == null) m.setCenterAnimated(C(ll), false); else m.setRegionAnimated(region(ll, span(z, Array.isArray(ll) ? ll[0] : ll.lat)), false); },
+    getZoom: () => Math.log2(el.clientWidth * 360 / (256 * cur().span.longitudeDelta)), getCenter: () => ({lat: m.center.latitude, lng: m.center.longitude}),
+    inView(ll) { const r = cur(), p = C(ll); return Math.abs(p.latitude - r.center.latitude) < r.span.latitudeDelta / 2 && Math.abs(p.longitude - r.center.longitude) < r.span.longitudeDelta / 2; },
+    panTo: ll => m.setCenterAnimated(C(ll), true),
+    fit(pts) { const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), a = Math.min(...la), b = Math.max(...la), c = Math.min(...lo), d = Math.max(...lo);
+      m.setRegionAnimated(region([(a + b) / 2, (c + d) / 2], new mapkit.CoordinateSpan(Math.max((b - a) * 1.3, .01), Math.max((d - c) * 1.3, .01))), false); },
+    onUser(cb) { const f = () => { if (Date.now() - lastInput < 1500) cb(); }; ['region-change-start', 'scroll-start', 'zoom-start'].forEach(t => m.addEventListener(t, f)); },
+    destroy: () => m.destroy(),
+    group() { const g = {a: [], o: []}; return {
+      clear() { m.removeAnnotations(g.a); m.removeOverlays(g.o); g.a = []; g.o = []; },
+      line(pts, o) { const v = new mapkit.PolylineOverlay(pts.map(C), {style: new mapkit.Style({lineWidth: o.weight, strokeColor: o.color, strokeOpacity: o.opacity, lineCap: 'round', lineJoin: 'round'}), enabled: false}); m.addOverlay(v); g.o.push(v); },
+      html(ll, html, n, o = {}) { const d = document.createElement('div'); d.style.cssText = `width:${n}px;height:${n}px`; d.innerHTML = html; const a = ann(g, ll, d, n, o);
+        return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), move: p => { a.coordinate = C(p); }, set: h => { d.innerHTML = h; }}; },
+      dot(ll, o) { const d = document.createElement('div'); d.style.cssText = 'border-radius:50%;box-sizing:border-box;border-style:solid'; const a = ann(g, ll, d, 2 * o.r, o);
+        return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), style(s) { const n = 2 * s.r + s.weight; d.style.width = d.style.height = n + 'px'; d.style.borderWidth = s.weight + 'px';
+          d.style.borderColor = s.opacity ? s.color : 'transparent'; d.style.background = s.fill; d.style.opacity = s.fillOpacity; d.style.visibility = s.opacity || s.fillOpacity ? 'visible' : 'hidden'; place(a, n, s.front ? 900 : 500); }}; }}; }};
+}
+const loadMapkit = () => new Promise((ok, no) => { if (window.mapkit && mapkit.Map) return ok(); const s = document.createElement('script'); s.src = MAPKIT_JS; s.async = true; s.onload = () => ok(); s.onerror = () => no(new Error('mapkit.js')); document.head.append(s); setTimeout(() => no(new Error('mapkit.js timeout')), 6000); });
+async function mapkitToken() { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000); try { const r = await fetch(MAPKIT_TOKEN_URL, {signal: ac.signal}); const j = r.ok && await r.json(); if (!j || !j.token) throw new Error('token ' + r.status); return j.token; } finally { clearTimeout(t); } }
+async function startMapkit() { // resolves with a ready engine, rejects (-> Leaflet) on load/token/init/auth failure
+  await loadMapkit(); let first = await mapkitToken(), eng;
+  const ready = new Promise((ok, no) => { const t = setTimeout(() => no(new Error('mapkit not configured')), 8000);
+    mapkit.addEventListener('configuration-change', () => { clearTimeout(t); ok(); }, {once: true});
+    mapkit.addEventListener('error', () => { clearTimeout(t); no(new Error('mapkit error')); }); }); ready.catch(() => {});
+  mapkit.init({authorizationCallback: done => { if (first) { done(first); first = null; } else mapkitToken().then(done).catch(() => {}); }});
+  eng = mapkitEngine(); await ready.catch(e => { try { eng.destroy(); } catch (x) {} throw e; });
+  mapkit.addEventListener('error', () => { if (map === eng) useLeaflet(); }); // later auth failure (token refused): drop to OSM, keep state
+  return eng;
+}
+
 // Map camera rules: the map fits ONLY on first load, a new search/plan, selecting a leg, clearing a trip, Re-centre or a row tap.
-// Everything else (car refresh, re-render, resize, price sort) leaves zoom/centre alone. userMoved = the user zoomed/dragged; programmatic moves are animate:false inside mv().
-let fitNext = true, userMoved = false, follow = false, progr = false, carMk = null, recBtn = null;
+// Everything else (car refresh, re-render, resize, price sort) leaves zoom/centre alone. userMoved = the user zoomed/dragged; programmatic moves are wrapped in mv().
+let fitNext = true, userMoved = false, follow = false, progr = false, carMk = null, recBtn = null, lastDraw = null;
 const refit = () => { fitNext = true; userMoved = false; };
 const mv = fn => { progr = true; try { fn(); } finally { progr = false; } };
 const syncRec = () => { if (recBtn) recBtn.style.display = CAR_MODE && carMk && !follow ? 'flex' : 'none'; };
-const carIcon = h => L.divIcon({className: '', html: `<div class="carpin">${typeof h === 'number' ? `<i class="arr" style="transform:rotate(${h}deg)"></i>` : ''}<div class="pin"></div></div>`, iconSize: [36, 36], iconAnchor: [18, 18]});
+const carHtml = h => `<div class="carpin">${typeof h === 'number' ? `<i class="arr" style="transform:rotate(${h}deg)"></i>` : ''}<div class="pin"></div></div>`;
 // Car marker (blue dot + heading arrow) follows the latest /car fix; the map re-centres on it (same zoom) while Follow is on.
 function updateCarOnMap() {
   const f = carFix(); if (!map || !f) return; const ll = [f.latitude, f.longitude], h = typeof carData.heading === 'number' ? carData.heading : null;
-  if (!carMk) carMk = L.marker(ll, {icon: carIcon(h), interactive: false, keyboard: false, zIndexOffset: 1000}).addTo(map); else { carMk.setLatLng(ll); carMk.setIcon(carIcon(h)); }
-  if (follow) mv(() => map.setView(ll, map.getZoom(), {animate: false})); syncRec();
+  if (!carMk) carMk = topLayer.html(ll, carHtml(h), 36, {z: 1000}); else { carMk.move(ll); carMk.set(carHtml(h)); }
+  if (follow) mv(() => map.setView(ll, null)); syncRec();
 }
-let map, layer, tiles, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
+let map, layer, topLayer, selId = null, markers = new Map(), hasNacs = new Map(), me, meMarker = null, mode = 'nearby', cur = [], trip = null, stops = new Map(); // trip: {start, dest, line}
 const $ = id => document.getElementById(id);
 
-function initMap() {
-  if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
-  map = L.map('map').setView([28.54, -81.38], 9); follow = CAR_MODE;
-  map.on('zoomstart dragstart', () => { if (progr) return; userMoved = true; follow = false; syncRec(); });
-  if (CAR_MODE) { recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.textContent = 'Re-centre'; recBtn.style.display = 'none';
-    recBtn.onclick = e => { e.stopPropagation(); follow = true; userMoved = false; updateCarOnMap(); syncRec(); }; L.DomEvent.disableClickPropagation(recBtn); $('map').append(recBtn); }
-  // CARTO dark_all/voyager/rastertiles all return one 'API KEY REQUIRED' watermark tile without a key (re-checked 2026-12-21, identical 2513-byte PNG), so: OSM tiles, darkened by CSS (.osm in index.html).
-  // To switch if a key-free CARTO returns: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {subdomains: 'abcd'}) + drop the .osm class.
-  tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map); $('map').classList.add('osm');
-  layer = L.layerGroup().addTo(map);
-  const fit = () => map.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
+function setEngine(e) { // install an engine and replay what was drawn before it was ready (or before a fallback)
+  map = e; layer = e.group(); topLayer = e.group(); planLayer = e.group(); carMk = null; follow = CAR_MODE; fitNext = true;
+  e.onUser(() => { if (progr) return; userMoved = true; follow = false; syncRec(); });
+  window.__mapEngine = e.name; window.__mapReady = true;
+  if (lastDraw) drawMap(...lastDraw); drawPlan(); updateCarOnMap();
 }
-const ACC = '#2997ff';
-const youIcon = () => L.divIcon({className: '', html: '<div class="pin"></div>', iconSize: CAR_MODE ? [28, 28] : [20, 20], iconAnchor: CAR_MODE ? [14, 14] : [10, 10]});
+function useLeaflet() {
+  if (map) { try { map.destroy(); } catch (e) {} const m = $('map'); [...m.children].forEach(c => { if (c !== recBtn) c.remove(); }); m.className = ''; }
+  if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
+  setEngine(leafletEngine());
+}
+function initMap() {
+  if (CAR_MODE) { recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.textContent = 'Re-centre'; recBtn.style.display = 'none';
+    recBtn.onclick = e => { e.stopPropagation(); follow = true; userMoved = false; updateCarOnMap(); syncRec(); };
+    ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => recBtn.addEventListener(t, e => e.stopPropagation())); $('map').append(recBtn); }
+  if (!USE_MAPKIT) return useLeaflet();
+  startMapkit().then(setEngine, () => { if (!map) useLeaflet(); });
+}
+const ACC = '#2997ff', youHtml = '<div class="pin"></div>', youSz = () => CAR_MODE ? 28 : 20;
 function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId, planned = planIds.has(id), dim = planIds.size > 0 && !planned && !sel && !stops.has(id); // planned chargers are the numbered markers; the rest recede
-  m.setStyle({radius: CAR_MODE ? (sel ? 17 : dim ? 4 : 14) : (sel ? 10 : dim ? 3 : 7), color: '#fff', weight: dim ? 0 : 2.5, opacity: planned ? 0 : 1, fillColor: dim ? '#8e8e93' : sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: planned ? 0 : dim ? .6 : 1}); if (sel) m.bringToFront(); }
+  m.style({r: CAR_MODE ? (sel ? 17 : dim ? 4 : 14) : (sel ? 10 : dim ? 3 : 7), color: '#fff', weight: dim ? 0 : 2.5, opacity: planned ? 0 : 1, fill: dim ? '#8e8e93' : sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: planned ? 0 : dim ? .6 : 1, front: sel}); }
 function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
   styleMarker(prev); styleMarker(id);
-  const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.getBounds().contains(m.getLatLng()))) { follow = false; syncRec(); map.panTo(m.getLatLng()); } // row tap: explicit move
+  const m = markers.get(id); if (m && map && !scroll && (innerWidth >= 900 || !map.inView(m.getLatLng()))) { follow = false; syncRec(); map.panTo(m.getLatLng()); } // row tap: explicit move
 }
 const highlight = id => select(id, true);
 function drawMap(stations, line, extra) {
-  if (!map) return;
-  layer.clearLayers(); markers.clear(); const pts = [];
-  if (me) { if (!meMarker && !carMk) L.marker([me.latitude, me.longitude], {icon: youIcon(), interactive: false, keyboard: false}).addTo(layer); pts.push([me.latitude, me.longitude]); }
-  (extra || []).forEach(l => { L.polyline(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}).addTo(layer); l.forEach(p => pts.push([p[1], p[0]])); });
-  if (line) { L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 10, opacity: .2, interactive: false}).addTo(layer); L.polyline(line.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: 1}).addTo(layer); line.forEach(p => pts.push([p[1], p[0]])); }
+  lastDraw = [stations, line, extra]; if (!map) return;
+  layer.clear(); markers.clear(); const pts = [];
+  if (me) { if (!meMarker && !carMk) layer.html([me.latitude, me.longitude], youHtml, youSz()); pts.push([me.latitude, me.longitude]); }
+  (extra || []).forEach(l => { layer.line(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}); l.forEach(p => pts.push([p[1], p[0]])); });
+  if (line) { layer.line(line.map(p => [p[1], p[0]]), {color: ACC, weight: 10, opacity: .2, interactive: false}); layer.line(line.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: 1}); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
-    const m = L.circleMarker([s.latitude, s.longitude], {radius: CAR_MODE ? 14 : 7}).addTo(layer); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id);
-    m.bindTooltip(networkLabel(s.ev_network) + ' · ' + displayName(s.station_name, s.ev_network)); m.on('click', () => highlight(s.id)); pts.push([s.latitude, s.longitude]);
+    const m = layer.dot([s.latitude, s.longitude], {r: CAR_MODE ? 14 : 7, tip: networkLabel(s.ev_network) + ' · ' + displayName(s.station_name, s.ev_network), click: () => highlight(s.id)}); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id); pts.push([s.latitude, s.longitude]);
   });
-  if (fitNext && pts.length) mv(() => { if (stations.length || line) { map.fitBounds(pts, {padding: [40, 40], animate: false}); fitNext = false; } else map.setView(pts[0], 11, {animate: false}); });
+  if (fitNext && pts.length) mv(() => { if (stations.length || line) { map.fit(pts); fitNext = false; } else map.setView(pts[0], 11); });
 }
 
 async function share(title, text, url, s) { // s: station for fallback panel, or null for trip
@@ -938,7 +1009,7 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(it.at)} · ${N0(it.soc)}%`);
   }
   if (hasPin() && !act) mk(side, 'div', 'tl-act').append(tlSend(it, next));
-  const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) { follow = false; syncRec(); mv(() => map.setView(it.ll, Math.max(map.getZoom(), 12), {animate: false})); } renderPlan(); };
+  const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) { follow = false; syncRec(); mv(() => map.setView(it.ll, Math.max(map.getZoom(), 12))); } renderPlan(); };
   d.onclick = e => { if (e.target.closest('button,input,a,label')) return; pick(); };
   d.tabIndex = 0; d.onkeydown = e => { if (e.target === d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } };
   return d;
@@ -1068,12 +1139,12 @@ function renderPlan0() {
   notes.forEach(t => el('tl-note', t));
 }
 function drawPlan() { // numbered stop markers + destination pins on the map; every other charger stays small and dim
-  if (typeof L === 'undefined' || !map) return;
-  if (!planLayer) planLayer = L.layerGroup().addTo(map); planLayer.clearLayers(); planIds.clear();
-  const sz = CAR_MODE ? 34 : 28, show = (it, html, cls, z) => { const m = L.marker(it.ll, {icon: L.divIcon({className: '', html, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2]}), zIndexOffset: z, keyboard: false}).addTo(planLayer); m.bindTooltip(it.kind === 'stop' ? displayName(it.c.name, it.c.s.ev_network) : it.name);
-    m.on('click', () => { planSel = it.key; renderPlan(); const r = $('tl_' + it.key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }); };
+  if (!map) return;
+  planLayer.clear(); planIds.clear();
+  const sz = CAR_MODE ? 34 : 28, show = (it, html, cls, z) => planLayer.html(it.ll, html, sz, {z, tip: it.kind === 'stop' ? displayName(it.c.name, it.c.s.ev_network) : it.name,
+    click: () => { planSel = it.key; renderPlan(); const r = $('tl_' + it.key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }});
   const st0 = tripLegs ? tripLegs[0].start : trip && trip.start;
-  if (planItems.length && st0 && !(me && hav([me.longitude, me.latitude], st0) < 0.3)) L.marker([st0[1], st0[0]], {icon: youIcon(), interactive: false, keyboard: false}).addTo(planLayer);
+  if (planItems.length && st0 && !(me && hav([me.longitude, me.latitude], st0) < 0.3)) planLayer.html([st0[1], st0[0]], youHtml, youSz());
   planItems.forEach(it => {
     if (it.kind === 'stop') { planIds.add(it.c.id); show(it, `<div class="stop-marker${planSel === it.key ? ' on' : ''}">${it.n}</div>`, '', 1000); }
     else if (it.kind === 'dest') show(it, `<div class="dest-pin${planSel === it.key ? ' on' : ''}"><svg viewBox="0 0 24 24"><path d="M7 3v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4.5h11l-3 4 3 4H7z" fill="currentColor"/></svg></div>`, '', 900);
