@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>cards debug</title><script src="app.js"></script><style>/* minimal styles needed */</style></head><body>
+<pre id="log"></pre>
+<script>
+const log = (m) => document.getElementById('log').textContent += m + '\n';
+
+try {
+  // Recreate the price labels test
+  const mk = (info) => {
+    const d = document.createElement('div');
+    d.innerHTML = '<div class="prc"></div><div class="pmeta"></div>';
+    log('mk: id=zz, info.source=' + info.source + ', info.live=' + info.live);
+    log('priceCache before set: priceCache.get("zz")=' + priceCache.get('zz'));
+    priceCache.set('zz', info);
+    priceStatus.set('zz', 'done');
+    log('priceCache after set: priceCache.get("zz")=' + JSON.stringify(priceCache.get('zz')));
+    try {
+      paintRow(d, {id: 'zz'});
+      log('paintRow succeeded');
+      const p = d.querySelector('.prc');
+      log('.prc content: ' + p.textContent);
+    } catch(e) {
+      log('paintRow FAILED: ' + e.message);
+      log(e.stack);
+    }
+    const p = d.querySelector('.prc');
+    return p ? p.textContent : null;
+  };
+
+  const b = {
+    ok: true, currency: 'USD', price_kwh: 0.52, source: 'live',
+    notes: '', fetched_at: new Date(Date.now() - 120000).toISOString(), live: null
+  };
+  log('b = ' + JSON.stringify(b));
+
+  const L_live = mk({...b, source: 'live'});
+  log('L_live = ' + L_live);
+
+  const L_unk = mk({...b, price_kwh: null, source: 'unknown'});
+  log('L_unk = ' + L_unk);
+
+} catch(e) {
+  log('TOP: ' + e.message);
+  log(e.stack);
+}
+</script></body></html>

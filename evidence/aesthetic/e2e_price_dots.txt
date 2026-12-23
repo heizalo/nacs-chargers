@@ -1,0 +1,96 @@
+msg: 30 non-Tesla NACS fast chargers within 50 mi
+rows: 30
+tesla rows: 0
+first row:
+1
+NON-NETWORKED
+305 Palmetto Ave Parking
+0.5 mi · 3 ports · 240 kW
+$0.49/kWh
+live
+checked just now
+1/1 free
+online · 2/4 free
+Re-check
+129 Robinson St, Orlando, FL 32801
+Hours: 24 hours daily
+Idle fee $0.40/min after 10 min · $0.50 session fee
+Navigate
+Share
+real /prices: HTTP 200, 30 stations -> 30 results, sources {"afdc":2,"posted":5,"live":11,"typical":11,"unknown":1}, live 11 | PRICES REAL OK
+missing addr/hours/price: 0
+after Navigate url: http://localhost:8770/index.html
+zip msg: 30 non-Tesla NACS fast chargers within 50 mi | rows: 30
+CCS toggle: rows off=30 on=38 | tesla rows=0 | CCS badges=38 NACS badges=24 | stored=1 | CCS OK
+ccs first row:
+1
+CHARGEUP
+Robinson Hub
+0.4 mi
+$0.49/kWh
+live
+checked just now
+1/1 free
+online · 2/4 free
+Re-check
+CCS ×17 · 240 kW
+129 W Robinson Street, Orlando, FL 32801
+Hours: 24 hours daily; ChargeUp App
+Idle fee $0.40/min after 10 min · $0.50 session fee
+Navigate
+Share
+toggle off again rows: 30 | badges: 0 | stored: 0
+wide layout: {"mapLeft":0,"mapTop":0,"panelLeft":16,"listRight":456,"mapH":800,"mapW":1200,"over":true,"tiles":24,"vis":2,"rows":38} | WIDE OK
+wide + car card (PIN set): {"cardH":128,"rr":[[345,575],[577,791],[793,1053]],"vis":2} | WIDE CARD OK
+glass: {"gc":{"bf":"blur(20px) saturate(1.3)","under":12,"radius":"20px","vis":2,"ctl":1188},"ph":{"snaps":{"sheet":true,"bf":true,"state":"half"},"full":"full","fullTop":68,"peek":"peek","peekHidden":true,"half":"half","scroll":true,"listDrag":"peek"}} | GLASS OK
+route msg: 85 mi route · 10 non-Tesla NACS fast chargers within 3 mi of it
+route rows: 10 | miles-from-start: 0,2.9,9.5,9.6,10.3,13.4,14.2,21.5,69.3,72.9
+route ascending: true | tesla rows: 0
+map markers: 11 | tiles: 12
+trip panel: "Trip: 1 stop\n1. 305 Palmetto Ave Parking (mile 0) — 129 Robinson St, Orlando, FL 32801\nGoogle Maps directions (all stops)\nApple Maps to first stop\nShare trip"
+google link: https://www.google.com/maps/dir/?api=1&origin=28.54212,-81.37905&destination=27.94951,-82.45771&waypoints=28.54596835074688,-81.37659345565032
+apple link: https://maps.apple.com/?daddr=28.54596835074688,-81.37659345565032
+share fallback: "305 Palmetto Ave Parking 129 Robinson St, Orlando, FL 32801\nGoogle Maps\nApple Maps" 2 links
+phone overflow-x: false | min button height: 28
+car card: "41%\nRefresh\nWake car\n120 mi range · Car offline — last known 7 min ago\nBattery settings\nBattery now %\nWh/mi\nUsable kWh\nArrive with at least %\nArrive at destination with %\nCharge up to %\nAdvanced"
+plan @30%: "Trip plan\nAdjust\nFastest\nBalanced\nCheapest\nReady car link OK · 1 of 1 stops verified\nTotal 1 h 35 min · 85 mi · 1 charging stop · 18 kWh · $3\nAverage $0.14/kWh across 1 priced stop\nCheapest picks the same plan\nNo terrain data\nOrlando\nDepart 5:42 am · 30%Manual\n1\nIONNA\nRechargery Relay at Wawa · W Sand Lake Rd\nArrive 26% → Charge to 50% · 7 min\nArrives 5:52 am\nOnline · 3 free\ndetour 0.5 mi\n$0.37/min\nchecked just now\nBackup: 7Charge · Celebration\nRecommended · $2.55\nSend\nDESTINATION\nTampa\nArrive with 22%\nArrives 7:17 am\nSend\nSend each stop to the car about 15 minutes before arrival so the battery preconditions.\nYour Tesla accepts one destination at a time. Send each stop when you leave the previous one.\nAssumes at least 20% at each stop, 20% at the destination and charging up to 80%. Times, charge levels and costs are estimates."
+PLAN E2E 30%: stops=1 offline-last-known=true | PLAN30 OK
+sent texts: ["Orlando, FL Rechargery Relay @ Wawa - W Sand Lake Rd, 6500 W Sand Lake Rd, Orlando, FL 32819"] | sent marks: ✓ Sent 5:42 am
+trip after plan Add stop: "Trip: 1 stop\n1. 305 Palmetto Ave Parking (mile 0) — 129 Robi"
+plan @90%: "Trip plan\nAdjust\nFastest\nBalanced\nCheapest\nTotal 1 h 28 min · 85 mi · No charging needed\nNo terrain data\nOrlando\nDepart 5:43 am · 90%Manual\nDESTINATION\nTampa\nArrive with 58%\nArrives 7:11 am\nSend\nSend each stop to the car about 15 minutes before arrival so the battery preconditions.\nYour Tesla accepts one destination at a time. Send each stop when you leave the previous one.\nAssumes at least 20% at each stop, 20% at the destination and charging up to 80%. Times, charge levels and costs are estimates." | PLAN90 OK
+no-PIN pill: {"vis":true,"h":56,"w":478} PINBTN OK
+CAR online: {"msg":"30 non-Tesla NACS fast chargers within 50 mi · Position: car","rows":30,"tesla":0} {"car":true,"title":24,"minBtn":44,"nBtn":104,"share":0,"send":30,"pct":40,"base":20,"inp":56,"panelRight":536,"mapLeft":0,"mapH":800,"tiles":30,"card":"55% | Refresh | Wake car | 150 mi range · Updated just now | Battery settings"}
+CAR offline: {"msg":"30 non-Tesla NACS fast chargers within 50 mi · Position: browser","rows":30,"tesla":0}
+CAR plan: "Stop 1 is about 11 min away. Send it to the car now.\nSend to car\nDismiss\nTrip plan\nAdjust\nFastest\nBalanced\nCheapest\nReady car link OK · 1 of 1 stops verified\nTo"
+CAR flags: online=true offline=true plainNotCar=true plan=true | CAR OK
+follow start: {"z":11,"lat":28.543513003567337,"lng":-81.52473449707033,"car":[28.5421,-81.379],"arrow":true,"follow":true,"rec":"flex","on":true,"recH":56}
+follow after 2nd fix: {"z":11,"lat":28.6001972984909,"lng":-81.30020141601564,"car":[28.6,-81.3],"arrow":true,"follow":true,"rec":"flex","on":true,"recH":56}
+FOLLOW OK
+maplock before/after: {"z":14,"lat":28.5,"lng":-81.2,"car":[28.6,-81.3],"arrow":true,"follow":false,"rec":"flex","on":false,"recH":56} {"z":14,"lat":28.499999172700917,"lng":-81.20003700256349,"car":[28.7,-81.1],"arrow":true,"follow":false,"rec":"flex","on":false,"recH":56}
+after Re-centre: {"z":14,"lat":28.7,"lng":-81.1,"car":[28.7,-81.1],"arrow":true,"follow":true,"rec":"flex","on":true,"recH":56}
+MAPLOCK OK
+numbers phone: {"rows":30,"pins":30,"ok":true,"why":"","tesla":0,"bw":24,"order":"st185219,st466643,st472800,st472802,st472801,st472799,st470984,st470985,st416284,st416285,st416276,st416353,st420773,st416277,st416278,st470582,st470516,st470523,st470515,st167164,st458908,st461192,st456723,st476636,st470661,st473174,st470532,st470531,st470530,st470529"} | after price sort: {"rows":30,"pins":30,"ok":true,"why":"","tesla":0,"bw":24,"order":true} | back: true
+NUMBERS OK
+recentre phone {"vis":true,"w":44,"h":44,"label":"Re-centre on my location","far":29.3,"lat":28.54,"lng":-81.38,"me":[28.54,-81.38],"follow":false,"on":false}
+recentre car {"vis":true,"w":56,"h":56,"label":"Re-centre on my location","far":29.3,"lat":28.54,"lng":-81.38,"me":[28.54,-81.38],"follow":true,"on":true}
+RECENTRE OK
+regress /car hang: list+Position: browser after 514 ms | refresh works after timeout=true
+regress triple-click send: POSTs=1 status=Sent to car
+regress route race: msg="84 mi route · 10 non-Tesla NACS fast chargers within 3 mi of it" (Tampa ~85 mi, Miami ~235)
+regress layout 1200x800: {"plan":{"vis":true,"t":219.390625,"b":1385.046875,"l":37,"r":515},"trip":{"vis":true,"t":1645.046875,"b":1671.046875,"l":37,"r":515}} | overlap: false
+regress settings: reserve0=0|true batt150 hint=Battery now %: enter 0–100; keeping previous value.|null whmi-50 hint=true|null
+REGRESS flags: hang=true send=true route=true layout=true settings=true noNaN=true | REGRESS OK
+skeleton while /prices pending: 30
+price rows: 30 | live: $0.49/kWh live checked just now 1/1 free | $0.49/kWh live checked just now 0/2 free | posted: $0.39/kWh posted checked just now | tier: $0.30/kWh · peak until 10 pm posted checked just now | permin: $0.37/min · 1-90 kW until 12 am posted checked just now per-minute stateRates by time of day12 am–12 am: $0.37/min (1-90 kW) | unknown: Price not posted checked just now
+parking/typical rows: ["$0.85/hr parkingpostedchecked just now | Billed by the hour, not per kWh","~$0.56/kWh typical · price in appchecked just now | "]
+checked dots: {"n":30,"posts":1,"dots":30,"ok":24,"typ":6,"red":0,"age":30,"titled":30,"w":"7px/7px","sum":"Prices checked just now · 24 live · 6 typical"}
+failed dots: {"n":30,"posts":1,"dots":0,"ok":0,"typ":0,"red":30,"age":0,"titled":0,"w":"7px/7px","sum":"Prices not checked · 30 failed"}
+tier @23:30: $0.25/kWh · off-peak until 8 am posted checked just now
+sort by price: $0.30/kWh $0.30/kWh $0.30/kWh ... Price Price | stored: price
+PRICE flags: {"skeleton":true,"rows":true,"live":true,"red":true,"posted":true,"tier":true,"permin":true,"unknown":true,"parking":true,"typicalAppOnly":true,"chkOpen":true,"chkFail":true,"tier2330":true,"sort":true,"sortPersist":true,"sortBack":true,"fail":true}
+PRICE OK
+plan cost text: "Trip plan\nAdjust\nFastest\nBalanced\nCheapest\nReady car link OK · 1 of 1 stops verified\nTotal 1 h 35 min · 85 mi · 1 charging stop · 18 kWh · $3\nAverage $0.14/kWh across 1 priced stop\nCheapest picks the same plan\nNo terrain data\nOrlando\nDepart 12:00 pm · 30%Manual\n1\nIONNA\nRechargery Relay at Wawa · W Sand Lake Rd\nArrive 26% → Charge to 50% · 7 min\nArrives 12:10 pm\nOnline · 3 free\ndetour 0.5 mi\n$0.37/min\nchecked just now\nBackup: 7Charge · Celebration\nRecommended · $2.55\nSend\nDESTINATION\nTampa\nArrive with 22%\nArrives 1:35 pm\nSend\nSend each stop to the car about 15 minutes before arrival so the battery preconditions.\nYour Tesla accepts one destination at a time. Send each stop when you leave the p"
+plan cost flags: {"stops":true,"arrive":true,"perStop":true,"total":true,"single":true}
+trip summary: "Trip summary\n1. Orlando → Tampa\n85 mi · 1h 28m drive · 1 stop · 18 kWh · $3 · arrive 1:35 pm\nOvernight in Tampa (charge to 80%)\n2. Tampa → Orlando\n84 mi · 1h 28m drive · 0 stops · arrive 9:27 am\nTotal: 169 mi · 2h 56m drive · 1 charge stop · 18 kWh · $3\nCharging cost $3 (1 stop, 18 kWh)\nAverage $0.14/kWh across 1 priced stop\nOvernight charge to\n%\nNext: Orlando, FL Rechargery Relay @ Wawa - W Sand Lake Rd\nSend next stop to car"
+trip plan: "Trip plan\nAdjust\nFastest\nBalanced\nCheapest\nReady car link OK · 1 of 1 stops verified\nTotal 3 h 03 min · 169 mi · 1 charging stop · 18 kWh · $3\nAverage $0.14/kWh across 1 priced stop\nCheapest picks the same plan\nNo terrain data\nOrlando\nDepart 12:00 pm · 30%Manual\n1\nIONNA\nRechargery Relay at Wawa · W Sand Lake Rd\nArrive 26% → Charge to 50% · 7 min\nArrives 12:10 pm\nOnline · 3 free\ndetour 0.5 mi\n$0.37/min\nchecked 1 min ago\nBackup: 7Charge · Celebration\nRecommended · $2.55\nSend\nLEG 1 DESTINATION\nTampa\nArrive with 22%\nArrives 1:35 pm\nSend\nDESTINATION\nOrlando\nArrive with 49%\nArrives 9:27 am\nSend\nSend"
+trip send: Send next stop to car -> [1] | now: Send destination to car
