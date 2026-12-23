@@ -75,5 +75,15 @@ try {
   await ev(stress); const c2 = await ev(CHECK); console.log('phone stress issues:', JSON.stringify(c2)); if (c2.length) fail('phone layout');
   await ev("document.querySelector('.row').scrollIntoView({block:'start'})");
   await shot('evidence/cards_phone.png', 390, 844, true);
+  { // PRICE LABELS T1: one string per source, same .prc slot (paintRow on synthetic infos; receipt branch dormant until T2 sends it)
+    const L = await ev(`(()=>{const mk=info=>{const d=document.createElement('div');d.innerHTML='<div class="prc"></div><div class="pmeta"></div>';priceCache.set('zz',info);priceStatus.set('zz','done');paintRow(d,{id:'zz'});return d.querySelector('.prc').textContent};
+      const b={ok:true,currency:'USD',price_kwh:0.52,source:'unknown',notes:'',fetched_at:new Date(Date.now()-120000).toISOString(),live:null};
+      return {live:mk({...b,source:'live'}),posted:mk({...b,source:'posted'}),app:mk({...b,source:'typical',price_kwh:0.63,notes:'EVgo: app-only; typical national average.'}),oth:mk({...b,source:'typical',price_kwh:0.5,notes:'typical national average'}),afdc:mk({...b,source:'afdc'}),unk:mk({...b,price_kwh:null}),
+        paid:mk({...b,source:'receipt',paid_at:'2026-12-20T15:00:00Z'}),min:mk({...b,price_kwh:null,source:'posted',tiers:[{start:null,price_min:0.37}]}),noPaid:!/You paid/.test(mk({...b,source:'posted'}))}})()`);
+    console.log('price labels:', JSON.stringify(L));
+    const ok = /^\$0\.52\/kWh/.test(L.live) && /live.*2 min ago/.test(L.live) && /^\$0\.52\/kWh.*posted.*2 min ago/.test(L.posted) && L.app === '~$0.63/kWh typical · price in app' && L.oth === '~$0.50/kWh typical'
+      && /^\$0\.52\/kWh.*AFDC$/.test(L.afdc) && L.unk === 'Price not posted' && L.paid === 'You paid $0.52/kWh · Dec 20' && /\/min/.test(L.min) && L.noPaid;
+    if (!ok) fail('price labels');
+  }
   console.log(bad ? 'CARDS FAIL' : 'CARDS OK');
 } catch (e) { console.log('ERR', e); } finally { try { ws.close(); } catch (e) {} chrome.kill(); process.exit(0); }

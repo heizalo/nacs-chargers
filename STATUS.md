@@ -161,3 +161,9 @@
 
 ## Phone round 2 (Sol's iPhone feedback)
 A horizontal drag, B card button layout, C sheet label under handle, D My-location glyph, E charge-to/arrive visible: root causes in evidence/aesthetic/ROUND2.md. New e2e markers ROUND2 A/B/C/D/E + ROUND2 CAR (full run: evidence/aesthetic/e2e_round2.txt, no FAIL). Plan-row format changed: `Arrive 26% → Charge to 50% · 7 min` + `Arrives 3:41 pm`; PLAN90/cost e2e regexes updated to match.
+
+## 2026-12-23 Honest price labels (T1) + plan card fixes
+- One price slot (`.prc` on cards, `.tl-price` line in plan rows) via `priceText()`: live/posted `$0.52/kWh` + tag + age; typical app-only (Worker note contains 'app-only') `~$0.63/kWh typical · price in app`; typical other `~$0.50/kWh typical`; afdc `$x/kWh` + AFDC tag; no usable price `Price not posted`; per-minute `$/min`; `receipt` (dormant until T2 sends `source:'receipt'`, optional `paid_at`) `You paid $0.52/kWh · Dec 20`. Price fetch failure still `Price unknown` (distinct: not loaded vs not posted). No Worker change: app-only comes from TABLE notes.
+- `costForStop` unchanged: typical still feeds the estimate with the est flag.
+- Plan: removed the duplicate `8 min → 65%` pill (chip is now `Recommended · $cost`; rate moved to the price line); Backup toggle reads `Backup: <name>` (only exists when a backup exists, else the `No backup` pill); car Total line wraps instead of clipping.
+- Tests: cards_test price-label case per branch; cdp_test CAR OVERFLOW (no text element in #plan sticks out / clips in ?car=1 1200x800); PRICE/RATE/perStop assertions re-targeted to the new strings (not loosened). Evidence: evidence/aesthetic/e2e_prices_t1.txt, t1_*.png. Shot helper app/t1_shots.mjs.

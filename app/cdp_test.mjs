@@ -304,7 +304,7 @@ try {
   await sleep(6000);
   let R = await rowsInfo();
   const live1 = R.find(r => /\$0\.49\/kWh/.test(r.price) && r.ok === 1), live0 = R.find(r => /\$0\.49\/kWh/.test(r.price) && r.bad === 1);
-  const posted = R.find(r => /\$0\.39\/kWh/.test(r.price)), tier = R.find(r => /\$0\.30\/kWh/.test(r.price)), permin = R.find(r => /\$0\.37\/min/.test(r.price)), unk = R.find(r => /Price unknown/.test(r.price));
+  const posted = R.find(r => /\$0\.39\/kWh/.test(r.price)), tier = R.find(r => /\$0\.30\/kWh/.test(r.price)), permin = R.find(r => /\$0\.37\/min/.test(r.price)), unk = R.find(r => /Price not posted/.test(r.price));
   console.log('price rows:', R.length, '| live:', live1?.price, '|', live0?.price, '| posted:', posted?.price, '| tier:', tier?.price, '| permin:', permin?.price, permin?.pm, '| unknown:', unk?.price);
   const priceFlags = {
     skeleton: skel > 0, rows: R.length > 4,
@@ -317,7 +317,7 @@ try {
     const base={ok:true,currency:'USD',idle_fee:null,session_fee:null,fetched_at:new Date().toISOString(),live:null};
     return [mk({...base,source:'posted',price_kwh:0,parking_hr:0.85,tiers:null}),mk({...base,source:'typical',price_kwh:0.56,notes:'app-only; typical national average'})]})()`);
   console.log('parking/typical rows:', JSON.stringify(extra));
-  priceFlags.parking = /\$0\.85\/hr parking/.test(extra[0]) && !/0\.00\/kWh/.test(extra[0]); priceFlags.typicalAppOnly = /typical \(app-only\)/.test(extra[1]);
+  priceFlags.parking = /\$0\.85\/hr parking/.test(extra[0]) && !/0\.00\/kWh/.test(extra[0]); priceFlags.typicalAppOnly = /^~\$0\.56\/kWh typical · price in app$/.test(extra[1].split(' | ')[0]);
   await ev("window.scrollTo(0,0)"); await sleep(500);
   fs0.writeFileSync('evidence/price_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   await ev("localStorage.__fixdate='23:30'"); await send('Page.navigate', { url }); await sleep(9500);
@@ -327,7 +327,7 @@ try {
   await send('Page.navigate', { url }); await sleep(9500);
   await ev("document.getElementById('sortp').click()"); await sleep(800);
   R = await rowsInfo(); const key = r => { const m = r.price.match(/\$(\d\.\d\d)\/(kWh|min)/); return m ? (m[2] === 'min' ? 1000 : 0) + +m[1] : Infinity; };
-  const keys = R.map(key), sortedOk = keys.every((k, i) => !i || k >= keys[i - 1]), lastUnk = /Price unknown/.test(R[R.length - 1].price) && /\$0\.30/.test(R[0].price);
+  const keys = R.map(key), sortedOk = keys.every((k, i) => !i || k >= keys[i - 1]), lastUnk = /Price not posted/.test(R[R.length - 1].price) && /\$0\.30/.test(R[0].price);
   console.log('sort by price:', R.slice(0, 3).map(r => r.price.split(' ')[0]).join(' '), '...', R.slice(-2).map(r => r.price.split(' ')[0]).join(' '), '| stored:', await ev("localStorage.sort_mode"));
   priceFlags.sort = sortedOk && lastUnk && (await ev("localStorage.sort_mode")) === 'price';
   await send('Page.navigate', { url }); await sleep(9500);
@@ -348,7 +348,7 @@ try {
   await sleep(17000);
   const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
-  const costFlags = { stops: nst >= 1, arrive: /Arrives \d{1,2}:\d\d (am|pm)/.test(pc) && /Arrive \d+% → Charge to \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /\$\d+\.\d\d\/(kWh|min) · \$\d+\.\d\d|\d min → \d+%\s*(Recommended · )?—|Recommended · \$\d+\.\d\d/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  const costFlags = { stops: nst >= 1, arrive: /Arrives \d{1,2}:\d\d (am|pm)/.test(pc) && /Arrive \d+% → Charge to \d+%/.test(pc), perStop: /Charge to \d+% · \d+ min/.test(pc) && !/\d+ min → \d+%/.test(pc) && /\$\d+\.\d\d\/(kWh|min)|Price (not posted|unknown)|Pricing…/.test(pc) && /\$\d+\.\d\d\/(kWh|min) · \$\d+\.\d\d|Recommended · —|Recommended · \$\d+\.\d\d/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
   console.log('plan cost flags:', JSON.stringify(costFlags));
   await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
   let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
@@ -624,7 +624,7 @@ try {
     console.log(paceOk ? 'PACE E2E OK' : 'PACE E2E FAIL');
     // RATE: price every stop but the last (when there are >= 2), then chips show '$x/kWh · $y' and the summary line = sum($)/sum(kWh) of the priced stops
     await ev(`localStorage.removeItem('__terr');carData=null;localStorage.car_batt='30';renderPlan();const pl0=planNow.slice();cur.forEach(c=>{priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.80,source:'posted'});priceStatus.set(c.id,'done')});pl0.forEach((c,i)=>{if(pl0.length<2||i<planNow.length-1){priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.37+0.04*i,source:'posted'});priceStatus.set(c.id,'done')}else{priceCache.delete(c.id);priceStatus.set(c.id,'fail')}});renderPlan();`); await sleep(500); // every other candidate is priced so the optimizer keeps the planned stops (an unpriced stop would otherwise be swapped for a priced one)
-    const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .tl-c2')].map(e=>e.innerText),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
+    const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .pstop')].map(r=>(r.querySelector('.tl-price')||{innerText:''}).innerText.split(' · ')[0]+' · '+r.querySelector('.tl-c2').innerText.replace('Recommended · ','')),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
     const nU = R[4] - R[3], want = `Average $${R[2].toFixed(2)}/kWh across ${R[3]} priced stop${R[3] === 1 ? '' : 's'}` + (nU ? ` · ${nU} stop${nU === 1 ? '' : 's'} unpriced` : '');
     const rateOk = R[3] >= 1 && R[0].slice(0, R[3]).every(t => /\$\d\.\d\d\/kWh · \$\d+\.\d\d$/.test(t)) && R[1] === want && R[5];
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(800);
@@ -650,6 +650,18 @@ try {
       && (O3.tot !== O4.tot || /same plan/.test(O3.trade)) && /Total/.test(O3.tot) && /Total/.test(O4.tot);
     console.log(optOk ? 'OPT E2E OK' : 'OPT E2E FAIL');
     await ev("for (const k of ['plan_adv_v1']) localStorage.removeItem(k)");
+  }
+  { // CAR PLAN OVERFLOW (T1 carry-over 3): in car mode no text element in the plan card may stick out of it or clip its own text (ellipsised names excepted for the scroll check)
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+    await ev("localStorage.removeItem('plan_adv_v1'); renderPlan();"); await sleep(600);
+    const OV = await ev(`(()=>{const pl=document.getElementById('plan'),box=pl.getBoundingClientRect(),bad=[];let n=0;
+      pl.querySelectorAll('*').forEach(e=>{const t=[...e.childNodes].some(x=>x.nodeType===3&&x.textContent.trim());if(!t)return;const r=e.getBoundingClientRect();if(!r.width)return;n++;
+        const cs=getComputedStyle(e),ell=cs.textOverflow==='ellipsis'||getComputedStyle(e.parentElement).textOverflow==='ellipsis';
+        if(r.right>box.right+1||r.left<box.left-1)bad.push('out '+e.className+' '+Math.round(r.right)+'>'+Math.round(box.right));
+        if(!ell&&e.scrollWidth>e.clientWidth+1&&cs.display!=='inline')bad.push('clip '+e.className+' '+e.scrollWidth+'>'+e.clientWidth);});
+      const T=document.getElementById('plantotals');return {n,bad,car:document.body.classList.contains('car'),tot:T?T.innerText:'',totOk:!!T&&T.scrollWidth<=T.clientWidth+1}})()`);
+    console.log('CAR OVERFLOW:', JSON.stringify(OV));
+    console.log(OV.car && OV.n > 10 && OV.totOk && !OV.bad.length ? 'CAR OVERFLOW OK' : 'CAR OVERFLOW FAIL');
   }
   { // ROUND2 (phone feedback): A no horizontal scroll, B one fixed card layout, C sheet label under the handle, D My-location glyph, E charge targets visible. /car and /send never called (no PIN).
     const r2 = async (tag, w, h, mob, u) => {
