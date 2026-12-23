@@ -148,3 +148,8 @@
 - `#recentre` is a permanent round location-arrow button bottom-right of the map (44 px phone / 56 px car, aria-label "Re-centre on my location"); accent colour while Follow is on, grey otherwise. Tap = car fix (fresh /car) else browser fix, same zoom; car mode also re-enables Follow. No fix yet -> "Locating…" in the status line. No AFDC query.
 - Tests: new e2e markers NUMBERS OK, RECENTRE OK. Re-targeted (not loosened): FOLLOW/MAPLOCK read the button's `on` class + display:flex instead of display none/flex, since the button is never hidden.
 - Untested: MapKit pin tap on a real phone/car; real car GPS recentre.
+
+## Glass restyle (Apple Maps iOS language)
+- Full-bleed map; wide/car = floating 16 px-inset frosted panel (blur 20 + saturate 180, rgba(28,28,30,.72)); phone = frosted bottom sheet with grab handle, 3 snaps (peek/half/full), drag from handle/head or from list at scrollTop 0 (touch).
+- SVG glyph masks replace emoji/text glyphs on controls; glass Re-centre/zoom +/- stack on the right edge (44 / 56 px car).
+- Tests: WIDE re-targeted (map spans viewport, panel left 16, panel over map, tiles>0, >=2 cards); new GLASS OK in cdp_test; mapkit_live_test checks glass. Evidence: evidence/glass_car.png, glass_phone_half.png, glass_phone_peek.png.
