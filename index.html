@@ -6,7 +6,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23000%27/%3E%3Cpath d=%27M18 4 8 18h7l-1 10 10-14h-7z%27 fill=%27%232997ff%27/%3E%3C/svg%3E">
 <title>Non-Tesla NACS fast chargers</title>
 <style>
-:root{--bg:#000;--card:rgba(255,255,255,.08);--fg:#f5f5f7;--sec:#98989d;--line:rgba(255,255,255,.14);--acc:#0071e3;--acct:#2997ff;--accfg:#fff;--fill:rgba(255,255,255,.1);--glass:rgba(28,28,30,.72);--hair:rgba(255,255,255,.14);--shadow:none;--err:#ff453a;--ok:#30d158;--r:10px;--hp:44px;--hs:36px;--hl:22px;--act:136px}
+:root{--bg:#000;--card:rgba(255,255,255,.08);--fg:#f5f5f7;--sec:#98989d;--line:rgba(255,255,255,.14);--acc:#0071e3;--acct:#2997ff;--accfg:#fff;--fill:rgba(255,255,255,.1);--glass:rgba(28,28,30,.62);--hair:rgba(255,255,255,.14);--shadow:none;--err:#ff453a;--ok:#30d158;--r:10px;--hp:44px;--hs:36px;--hl:22px;--act:136px}
 
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
@@ -217,11 +217,11 @@ body.car button.tl-chip{font-size:16px!important;padding:6px 4px}body.car .tl-c2
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #map{position:fixed;inset:0;height:auto;margin:0;border-radius:0;border:0;box-shadow:none;z-index:0;background:#1c1c1e}
 .leaflet-control-attribution{background:rgba(28,28,30,.6)!important;color:var(--sec)!important}.leaflet-control-attribution a{color:var(--acct)!important}
-main{position:fixed;z-index:10;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--hair);box-shadow:0 4px 24px rgba(0,0,0,.35)}
-.grab{display:none;position:sticky;top:0;z-index:6;justify-content:center;align-items:center;height:26px;margin:0 -12px;cursor:grab;touch-action:none;flex:none;background:rgba(36,36,40,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+main{position:fixed;z-index:10;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(130%);backdrop-filter:blur(20px) saturate(130%);border:1px solid var(--hair);box-shadow:0 4px 24px rgba(0,0,0,.35)}
+.grab{display:none;position:sticky;top:0;z-index:6;justify-content:center;align-items:center;height:26px;margin:0 -12px;cursor:grab;touch-action:none;flex:none;background:transparent;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .grab i{width:36px;height:5px;border-radius:3px;background:rgba(235,235,245,.35)}
 /* glass map controls, right edge: Re-centre + zoom in/out (MapKit's own zoom control is off; Leaflet's is hidden) */
-#mapctl{position:absolute;z-index:1000;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid var(--hair);box-shadow:0 4px 24px rgba(0,0,0,.35)}
+#mapctl{position:absolute;z-index:1000;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(130%);backdrop-filter:blur(20px) saturate(130%);border:1px solid var(--hair);box-shadow:0 4px 24px rgba(0,0,0,.35)}
 #mapctl button{width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:none;color:var(--fg);display:flex;align-items:center;justify-content:center;box-shadow:none}
 #mapctl button+button{border-top:1px solid var(--hair)}
 #mapctl button:active{background:var(--fill);opacity:1}
@@ -280,10 +280,62 @@ main[data-snap=peek]>*:not(.grab):not(#f):not(#rf){opacity:0;pointer-events:none
 main>.row,main>#list>.row,main>#f,main>#seg,main>#msg,main>#carcard,main>#plan,main>#tripsum{margin-left:0;margin-right:0}
 #mapctl{top:calc(12px + env(safe-area-inset-top))}
 }
+
+/* ---- Aesthetic pass 2: one type scale (phone 17/15/13, car 24/18/16), neutral colour budget (accent = primary action + selected only), pill actions ---- */
+:root{--t1:17px;--t2:15px;--t3:13px;--tl:13px;--btn:44px;--segh:40px;--pct:28px}
+body.car{--t1:24px;--t2:18px;--t3:16px;--tl:15px;--btn:52px;--segh:56px;--pct:40px}
+.name,.tl-name,.pname{font-size:var(--t1)!important;font-weight:600}
+.addr,.tl-sub,.prc,.prc .sub,.pstop.verif,.sendst,#carcard details,#carcard summary,#carcard label,#ccsl,.tl-optn,.seg button{font-size:var(--t2)!important}
+.net,.tl-net,.tl-alth,h1{font-size:var(--tl)!important}
+.dist,.meta,.pmeta,.tl-det,.tl-note,.tl-c2,.tl-totals,.tl-avg,.tl-terrain,.tl-ready,.tl-optm,.spill,.badge,.prc .tag,.prc .age,.prc .free,#msg,.tl-bkd,.tl-sent,.tl-sendw .sendst,.row>.dist,.offban,.savedban{font-size:var(--t3)!important}
+.prc .pv{font-weight:600}.prc.unk .pv{font-weight:400}.prc .tag.live,.free.ok{color:var(--sec)}.free.bad{color:var(--fg)}
+.cpct{font-size:var(--pct)!important}
+h1{font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--sec);margin:8px 4px!important}h1 span{display:none}
+#msg{margin:2px 4px 8px!important;line-height:1.35!important}#opts,.seg,#f{flex:none}
+/* neutral buttons: text-link blue only survives on selected states */
+button:not(.car),summary,.pmeta summary,footer a,#trip a,#fallback a,.tl-ready .rdl{--acct:var(--fg)}
+footer a{--acct:var(--sec)}
+button{border-radius:999px}
+.row .bar button,.row .bar .car,#carrefresh,#carwake,button.tl-send,button.tl-bku{border-radius:999px}
+.row .bar button,.row .bar button.car,.row .bar button.nav{min-height:var(--btn)!important}
+body.car .send button.car{min-height:var(--btn)!important}
+button.sec,button.add,body.haspin .row button.nav,button.tl-send.sec,button.tl-bku,button.rck{background:var(--fill)}
+#carrefresh,#carwake{white-space:nowrap;min-height:var(--hs);padding:0 14px}
+.cbar{height:4px;background:var(--fill)}body.car .cbar{height:6px}.cfill{background:rgba(255,255,255,.85)}.cfill.low{background:var(--err)}
+#carcard .meta{font-size:var(--t3)!important}
+.seg{padding:2px;border-radius:12px}.seg button{min-height:var(--segh)!important;border-radius:10px;font-weight:600}
+#sortseg button{min-height:var(--hs)!important;font-weight:500}#sortseg .sl{display:none}
+/* search: field with an inline round go button */
+#f button{position:absolute;right:5px;top:calc(var(--hp) / 2 - 17px);width:34px;height:34px;min-height:0;padding:0;font-size:0!important;border-radius:50%;display:flex;align-items:center;justify-content:center}
+#f button::before{content:'';width:18px;height:18px;background:currentColor;-webkit-mask:var(--i-chev) center/contain no-repeat;mask:var(--i-chev) center/contain no-repeat}
+#f input{padding-right:48px}body.car #f button{width:44px;height:44px;top:calc(var(--hp) / 2 - 22px)}
+/* options row: CCS toggle chip + sort segmented, one row */
+#opts{justify-content:flex-start;gap:8px;margin:0 0 4px}
+#ccsl{position:relative;margin:0;min-height:var(--hs);padding:0 14px;border-radius:999px;background:var(--fill);color:var(--fg);cursor:pointer;white-space:nowrap}
+#ccsl input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+#ccsl:has(input:checked){background:var(--acc);color:#fff}
+#ccsl:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+#ccsl:has(input:checked)::before{content:'';width:16px;height:16px;background:currentColor;-webkit-mask:var(--i-check) center/contain no-repeat;mask:var(--i-check) center/contain no-repeat}
+#sortseg{margin-left:auto}
+/* pills: neutral fill, status = a small dot */
+.badge.nacs,.badge.ccs{background:var(--fill);color:var(--fg)}.badge.ccs{color:var(--sec)}
+.spill.on,.spill.off,.spill.afdc,.spill.unv,.spill.nobk{background:var(--fill);color:var(--fg)}.spill.afdc,.spill.unv{color:var(--sec)}
+.spill.on::before,.spill.off::before{content:'';width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--ok)}.spill.off::before{background:var(--err)}
+.spill .sdot{margin-right:6px}.spill.on .sdot{background:var(--ok)}.spill.off .sdot{background:var(--err)}
+.spill.on:has(.sdot)::before,.spill.off:has(.sdot)::before{display:none}
+.offban{background:var(--fill);color:var(--err)}.savedban{background:var(--fill);color:var(--fg)}
+.tl-ready{background:var(--fill)}.tl-ready .rdl{color:var(--sec)}
+/* trip plan timeline: neutral numbered dots (same as the list badges), hairline connector */
+.tl-dot{background:#1d1d1f;border:1px solid rgba(255,255,255,.35)}.tl-dot.start{background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.2);border:0}.tl-dot.dest{background:#fff;border:0}
+.tl-item::before{background:rgba(255,255,255,.22)}
+.stop-marker{background:#1d1d1f;border:2px solid #fff}
+.pleg{color:var(--sec)}.pstop.good{color:var(--fg)}
+.tl-sendw .sendst,.tl-sent,.sendst{color:var(--sec)}.sendst.err{color:var(--err)}
+@media(min-width:900px){#f,#rf{order:-1}#f{margin:4px 0 4px}}
+@media(max-width:899px){#f,#rf{margin-bottom:8px}.seg{margin-bottom:8px}}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <button id="pinbtn">Enter car PIN</button>
-<h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
 <div id="carcard"></div>
 <div id="tripsum"></div>
 <div id="plan"></div>
@@ -295,6 +347,7 @@ main>.row,main>#list>.row,main>#f,main>#seg,main>#msg,main>#carcard,main>#plan,m
 <div id="opts"><label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
 <div class="seg" id="sortseg" role="group" aria-label="Sort"><span class="sl">Sort:</span><button id="sortd" class="on">Distance</button><button id="sortp">Price</button></div></div>
 <div id="trip"></div><div id="fallback"></div>
+<h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
 <div id="list"></div>
 <footer><a href="#" id="pinlink">Car PIN</a><a href="#" id="carlink">Car mode</a></footer>
 </main>

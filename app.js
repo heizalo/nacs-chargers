@@ -541,7 +541,7 @@ function initMap() {
 }
 const ACC = '#2997ff', youHtml = '<div class="pin"></div>', youSz = () => CAR_MODE ? 28 : 20;
 let numOf = new Map(); // station id -> list number (1..N in the displayed order); the card badge and the map pin share it
-const pinCol = id => id === selId ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', PIN_BOX = () => CAR_MODE ? 36 : 28;
+const pinCol = id => id === selId ? ACC : stops.has(id) ? ACC : showCcs && !hasNacs.get(id) ? '#8e8e93' : '#1d1d1f', PIN_BOX = () => CAR_MODE ? 36 : 28;
 function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId, planned = planIds.has(id), dim = planIds.size > 0 && !planned && !sel && !stops.has(id); // planned chargers show their stop marker instead; the rest recede
   const d = CAR_MODE ? (sel ? 34 : dim ? 22 : 28) : (sel ? 26 : dim ? 18 : 22), col = dim ? '#8e8e93' : pinCol(id), n = numOf.get(id) ?? '';
   m.set(planned ? '' : `<div class="npw"><div class="np" style="width:${d}px;height:${d}px;background:${col};font-size:${Math.max(10, Math.round(d * .5))}px;opacity:${dim ? .75 : 1}">${n}</div></div>`); m.z(sel ? 900 : 500);
@@ -634,7 +634,7 @@ function render(stations) {
     const pr = document.createElement('div'); pr.className = 'prc'; d.append(pr);
     const sr = document.createElement('div'); sr.className = 'srow'; d.append(sr);
     if (showCcs) { const bd = document.createElement('div'); bd.className = 'badges';
-      [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { const p = plugs(s, k); if (p) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = (l === 'NACS' ? '✓ ' : '') + l + (p.n ? ` ×${p.n}` : '') + (p.kw ? ` · ${p.kw} kW` : ''); bd.append(e); } }); d.append(bd); }
+      [['NACS', 'TESLA'], ['CCS', 'J1772COMBO']].forEach(([l, k]) => { const p = plugs(s, k); if (p) { const e = document.createElement('span'); e.className = 'badge ' + l.toLowerCase(); e.textContent = l + (p.n ? ` ×${p.n}` : '') + (p.kw ? ` · ${p.kw} kW` : ''); bd.append(e); } }); d.append(bd); }
     const a = line('addr', addr);
     line('meta', 'Hours: ' + (s.access_days_time || 'unknown'));
     const pm = document.createElement('div'); pm.className = 'pmeta'; d.append(pm);
