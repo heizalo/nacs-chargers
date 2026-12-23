@@ -647,6 +647,7 @@ function render(stations) {
   });
   if (mode === 'nearby') drawMap(stations, null); else markers.forEach((m, id) => styleMarker(id)); // route mode: the map is drawn elsewhere, just renumber
   if (stations.length) loadPrices(stations);
+  paintSummary();
 }
 
 async function osrm(coords) { // coords: [[lon,lat],...] -> {line, miles}
@@ -725,6 +726,34 @@ function priceText(info, r) {
   if (info.source === 'typical' && r.kind === 'kwh') return `~${base} typical` + (appOnly(info) ? ' · price in app' : '');
   return base;
 }
+// Price-check state per station: ok = live/posted/receipt (green), typ = typical/AFDC/not posted (grey), ld = pending (ring), fail (red), null = never queried.
+function chkState(id, net) {
+  const st = priceStatus.get(id), info = priceCache.get(id), ts = priceAt.get(id) || 0;
+  if (st === 'loading') return {k: 'ld', ts, tip: 'Checking price…'};
+  if (st === 'fail') return {k: 'fail', ts, txt: 'check failed', tip: 'Price check failed · retrying'};
+  if (st !== 'done' || !info) return {k: null, ts};
+  const real = info.source === 'live' || info.source === 'posted' || info.source === 'receipt', t = ts || Date.parse(info.fetched_at) || 0;
+  const what = {live: 'live rate', posted: 'posted rate', receipt: 'rate from your receipt', typical: appOnly(info) ? 'typical rate, real price is in the app' : 'typical rate', afdc: 'AFDC listing only'}[info.source] || 'no price posted';
+  return {k: real ? 'ok' : 'typ', ts: t, txt: 'checked ' + ago(t), tip: `Price checked ${ago(t)} · ${what}` + (real && net ? ' from ' + net : '')};
+}
+function chkMark(par, id, cls, net) { // 7 px dot first in the price line + age text last; both carry the state in a title
+  const c = chkState(id, net); if (!c.k) return;
+  const d = document.createElement('i'); d.className = 'pd ' + c.k; d.title = c.tip; par.prepend(d);
+  if (c.txt) { const a = document.createElement('span'); a.className = cls; a.dataset.ts = c.ts; a.dataset.f = c.k === 'fail' ? '' : '1'; a.textContent = c.txt; par.append(a); }
+}
+function paintSummary() {
+  const el = typeof document !== 'undefined' && $('psum'); if (!el) return;
+  const n = {ok: 0, typ: 0, ld: 0, fail: 0}; let old = 0;
+  cur.forEach(s => { const c = chkState(s.id); if (c.k) { n[c.k]++; if (c.k !== 'ld' && c.k !== 'fail' && c.ts && (!old || c.ts < old)) old = c.ts; } });
+  const parts = [n.ok && n.ok + ' live', n.typ && n.typ + ' typical', n.fail && n.fail + ' failed', n.ld && n.ld + ' checking'].filter(Boolean);
+  el.textContent = parts.length ? (old ? 'Prices checked ' + ago(old) : n.ld ? 'Checking prices' : 'Prices not checked') + ' · ' + parts.join(' · ') : '';
+  el.dataset.ts = old || '';
+}
+function refreshAges() { // minute tick: re-word every 'checked N min ago' without rebuilding rows
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-f="1"][data-ts]').forEach(a => { a.textContent = 'checked ' + ago(+a.dataset.ts); });
+  const e = $('psum'); if (e && e.dataset.ts) paintSummary();
+}
 const dayLabel = d => Array.isArray(d) && d.length === 7 ? '' : d == null || d === '' || /^(all|any|daily)$/i.test(String(d)) ? '' : (Array.isArray(d) ? d.map(x => typeof x === 'number' ? DAYN[x] : x).join(',') : String(d)) + ' ';
 function paintRow(row, s) {
   paintPill(row, s);
@@ -732,19 +761,20 @@ function paintRow(row, s) {
   p.textContent = ''; m.textContent = ''; p.className = 'prc';
   const sp = (par, cls, txt) => { const e = document.createElement('span'); if (cls) e.className = cls; e.textContent = txt; par.append(e); return e; };
   const st = priceStatus.get(s.id), info = priceCache.get(s.id);
+  const done = () => chkMark(p, s.id, 'age', networkLabel(s.ev_network));
   if (!info) {
     if (st === 'fail') { p.classList.add('unk'); sp(p, 'pv', 'Price unknown'); if (s.ev_pricing) sp(m, 'pm', 'AFDC: ' + String(s.ev_pricing).slice(0, 120)); }
     else { p.classList.add('ld'); sp(p, 'skel', ''); p.title = 'Loading price'; }
-    return;
+    done(); return;
   }
   const r = rateNow(info, Date.now());
-  if (r.kind === 'unknown') { p.classList.add('unk'); sp(p, 'pv', priceText(info, r)); }
+  if (r.kind === 'unknown') { p.classList.add('unk'); sp(p, 'pv', priceText(info, r)); done(); }
   else {
     sp(p, 'pv', priceText(info, r));
     if (r.windowed) sp(p, 'sub', `· ${r.label ? r.label + ' ' : ''}until ${r.until}`);
     const tag = srcTag(info);
-    if (tag) { const t = sp(p, 'tag ' + info.source, ''); if (info.source === 'live') t.append(Object.assign(document.createElement('i'), {className: 'dot'})); t.append(tag); if (info.notes) t.title = info.notes; }
-    const ts = Date.parse(info.fetched_at); if ((info.source === 'live' || info.source === 'posted') && ts) sp(p, 'age', ago(ts));
+    if (tag) { const t = sp(p, 'tag ' + info.source, ''); t.append(tag); if (info.notes) t.title = info.notes; }
+    done();
   }
   if (info.live && info.live.ports_total > 0) { const a = info.live.ports_available; sp(p, 'free ' + (a > 0 ? 'ok' : 'bad'), `${a}/${info.live.ports_total} free`); }
   const sec = [];
@@ -766,6 +796,7 @@ function paintRow(row, s) {
 function paintPrices() {
   if (typeof document === 'undefined') return;
   if (sortMode === 'price') render(cur); else cur.forEach(s => { const row = $('st' + s.id); if (row) paintRow(row, s); });
+  paintSummary();
   if (mode === 'route') renderPlan();
 }
 function setSort(m) {
@@ -1029,8 +1060,8 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'pname tl-name', dn).title = c.name;
     mk(body, 'div', 'tl-sub tl-chg', `Arrive ${N0(c.arrive)}% → Charge to ${N0(c.chargeTo)}% · ${N0(c.minutes)} min`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(c.arriveAt)}`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
-    { const inf = priceCache.get(c.id), st = priceStatus.get(c.id), pr = c.pending ? 'Pricing…' : inf ? priceText(inf, rateNow(inf, c.arriveAt)) : st === 'fail' ? 'Price unknown' : 'Pricing…', ts = inf && Date.parse(inf.fetched_at);
-      mk(body, 'div', 'tl-det tl-price', pr + ((inf && (inf.source === 'live' || inf.source === 'posted') && ts) ? ' · ' + ago(ts) : '')); }
+    { const inf = priceCache.get(c.id), st = priceStatus.get(c.id), pr = c.pending ? 'Pricing…' : inf ? priceText(inf, rateNow(inf, c.arriveAt)) : st === 'fail' ? 'Price unknown' : 'Pricing…';
+      const pl = mk(body, 'div', 'tl-det tl-price', pr); chkMark(pl, c.id, 'age', networkLabel(c.s.ev_network)); }
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
     if (c.backup) { const bk = mk(body, 'button', 'tl-bk'), open = planBk === it.key; mk(bk, 'span', 'tl-bkl', 'Backup: ' + displayName(c.backup.name, c.backup.net)); bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
       bk.onclick = e => { e.stopPropagation(); planBk = open ? null : it.key; focusKey = d.id; renderPlan(); }; }
@@ -1229,6 +1260,7 @@ function precondBanner(p) {
   const x = btn('Dismiss', () => { precondShown.add(c.id); renderPlan(); }); x.className = 'sec'; bn.append(tx, b, x); p.prepend(bn);
 }
 if (typeof document !== 'undefined') setInterval(() => { if (document.visibilityState === 'visible' && planNow.length) renderPlan(); }, 30000);
+if (typeof document !== 'undefined') setInterval(() => { if (document.visibilityState === 'visible') { refreshAges(); if (cur.length) loadPrices(cur); } }, 30000); // ages stay honest; loadPrices only re-fetches rows older than 5 min
 function finishPlan() { // banners for stops that are close (precondition) or went offline
   const p = $('plan'); if (!p) return;
   p.querySelectorAll('.offban,.precond').forEach(e => e.remove());

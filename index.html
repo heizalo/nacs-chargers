@@ -366,6 +366,11 @@ body.car #locbtn{width:44px;height:44px;padding:0}
 .tl-chg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl-side .tl-act,.tl-side .tl-sendw{flex:none}.tl-side button.tl-send{min-width:80px;padding:0 16px}
 @media(min-width:900px){.row>.bar>.send{flex:1.4 1 0}}
+/* price-checked dot: 7 px, green only when checked-real, red only on failure */
+.pd{display:inline-block;flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:var(--sec);align-self:center;margin-right:-2px}.pd.ok{background:var(--ok)}.pd.fail{background:var(--err)}.pd.ld{background:none;box-shadow:inset 0 0 0 1.5px var(--sec)}
+.prc .age{font-weight:400}.tl-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.tl-price .pd{align-self:center}.tl-price .age{font-size:var(--t3);color:var(--sec)}
+#psum{order:1;flex:none;position:relative;z-index:6;font-size:var(--t3)!important;color:var(--sec);margin:0 4px;line-height:16px}#psum:empty{display:none}
+@media(min-width:900px){body .row,body:not(.car) .row{margin-top:2px;margin-bottom:2px;padding-top:3px;padding-bottom:4px}} /* pays for the one summary line so two cards still fit the 1200x800 car screen */
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <button id="pinbtn">Enter car PIN</button>
@@ -381,6 +386,7 @@ body.car #locbtn{width:44px;height:44px;padding:0}
 <div class="seg" id="sortseg" role="group" aria-label="Sort"><span class="sl">Sort:</span><button id="sortd" class="on">Distance</button><button id="sortp">Price</button></div></div>
 <div id="trip"></div><div id="fallback"></div>
 <h1>NACS chargers<span>Non-Tesla fast chargers with a Tesla plug</span></h1>
+<div id="psum" class="meta" aria-live="off"></div>
 <div id="list"></div>
 <footer><a href="#" id="pinlink">Car PIN</a><a href="#" id="carlink">Car mode</a></footer>
 </main>
