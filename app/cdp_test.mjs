@@ -78,14 +78,37 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url }); await sleep(9000);
   await ev("window.scrollTo(0,0)");
-  const wide = await ev(`(()=>{const m=document.getElementById('map').getBoundingClientRect(),l=document.querySelector('main').getBoundingClientRect();
+  const wide = await ev(`(()=>{const m=document.getElementById('map').getBoundingClientRect(),mn=document.querySelector('main'),l=mn.getBoundingClientRect();
     const vis=[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length;
-    return {mapLeft:m.left,listRight:l.right,mapH:m.height,mapW:m.width,tiles:document.querySelectorAll('.leaflet-tile').length,vis,rows:document.querySelectorAll('.row').length}})()`);
-  console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft >= wide.listRight && wide.mapH >= 600 && wide.tiles > 0 && wide.vis >= 2 ? 'WIDE OK' : 'WIDE FAIL');
+    const hit=document.elementFromPoint(l.left+l.width/2,l.top+l.height/2);
+    return {mapLeft:m.left,mapTop:m.top,panelLeft:l.left,listRight:l.right,mapH:m.height,mapW:m.width,over:!!(hit&&mn.contains(hit)),tiles:document.querySelectorAll('.leaflet-tile').length,vis,rows:document.querySelectorAll('.row').length}})()`);
+  // re-targeted from 'mapLeft == listRight': the map is full-bleed and the frosted panel floats over it (16 px inset)
+  console.log('wide layout:', JSON.stringify(wide), '|', wide.mapLeft === 0 && wide.mapTop === 0 && wide.mapW >= 1200 && wide.mapH >= 800 && wide.panelLeft === 16 && wide.listRight > wide.panelLeft + 400 && wide.over && wide.tiles > 0 && wide.vis >= 2 ? 'WIDE OK' : 'WIDE FAIL');
   await ev("localStorage.tesla_pin='000000'"); await send('Page.navigate', { url }); await sleep(8000); await ev("window.scrollTo(0,0)");
-  const wc = await ev(`(()=>{const c=document.getElementById('carcard').getBoundingClientRect();return {cardH:Math.round(c.height),vis:[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length}})()`);
+  const wc = await ev(`(()=>{const c=document.getElementById('carcard').getBoundingClientRect();return {cardH:Math.round(c.height),rr:[...document.querySelectorAll('.row')].slice(0,3).map(r=>{const b=r.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]}),vis:[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length}})()`);
   console.log('wide + car card (PIN set):', JSON.stringify(wc), '|', wc.cardH > 0 && wc.cardH <= 150 && wc.vis >= 2 ? 'WIDE CARD OK' : 'WIDE CARD FAIL');
   fs0.writeFileSync('evidence/redesign_car.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  { // GLASS: car = frosted panel over a full-bleed map; phone = frosted bottom sheet, 3 snaps, drag handle + list gesture, list scrolls at half
+    const gc = await ev(`(()=>{const mn=document.querySelector('main'),cs=getComputedStyle(mn),l=mn.getBoundingClientRect(),under=[...document.querySelectorAll('.leaflet-tile')].filter(t=>{const r=t.getBoundingClientRect();return r.left<l.right-40&&r.right>l.left+40&&r.top<l.bottom&&r.bottom>l.top}).length;
+      const bf=cs.backdropFilter||cs.webkitBackdropFilter||'';return {bf,under,radius:cs.borderRadius,vis:[...document.querySelectorAll('.row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight}).length,ctl:document.getElementById('mapctl').getBoundingClientRect().right}})()`);
+    const gcOk = /blur/.test(gc.bf) && gc.under > 0 && gc.vis >= 2 && gc.ctl > 1100;
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await ev("localStorage.removeItem('tesla_pin')"); await send('Page.navigate', { url }); await sleep(9000);
+    const touch = async (x, y0, y1) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] }); for (let i = 1; i <= 10; i++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (y1 - y0) * i / 10 }] }); await sleep(25); } await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(500); };
+    const gy = () => ev("(()=>{const r=document.getElementById('grab').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()");
+    const ph = { snaps: await ev("(()=>{const m=document.querySelector('main'),cs=getComputedStyle(m);return {sheet:!!window.__sheet&&!!document.getElementById('grab'),bf:/blur/.test(cs.backdropFilter||cs.webkitBackdropFilter||''),state:window.__sheet.state()}})()") };
+    let [gx, gyy] = await gy(); await touch(gx, gyy, gyy - 400); ph.full = await ev("window.__sheet.state()"); ph.fullTop = await ev("Math.round(document.querySelector('main').getBoundingClientRect().top)");
+    [gx, gyy] = await gy(); await touch(gx, gyy, gyy + 900); ph.peek = await ev("window.__sheet.state()");
+    ph.peekHidden = await ev("(()=>{return getComputedStyle(document.getElementById('list')).opacity==='0'})()");
+    await touch(gx, (await gy())[1], (await gy())[1] - 180); ph.half = await ev("window.__sheet.state()");
+    ph.scroll = await ev("(()=>{const m=document.querySelector('main');m.scrollTop=300;return m.scrollTop>0&&m.scrollHeight>m.clientHeight})()");
+    await ev("document.querySelector('main').scrollTop=0"); const rr = await ev("(()=>{const r=document.querySelector('.row').getBoundingClientRect();return [r.left+r.width/2,r.top+30]})()");
+    await touch(rr[0], rr[1], rr[1] + 500); ph.listDrag = await ev("window.__sheet.state()");
+    const gOk = gcOk && ph.snaps.sheet && ph.snaps.bf && ph.full === 'full' && ph.fullTop < 80 && ph.peek === 'peek' && ph.peekHidden && ph.half === 'half' && ph.scroll && ph.listDrag === 'peek';
+    console.log('glass:', JSON.stringify({ gc, ph }), '|', gOk ? 'GLASS OK' : 'GLASS FAIL');
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    await send('Page.navigate', { url }); await sleep(8000);
+  }
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('show_ccs')");
   await send('Emulation.clearDeviceMetricsOverride');
   // Route mode: Orlando -> Tampa, then Add stop, Share fallback, screenshots at phone and car sizes.
@@ -161,10 +184,10 @@ try {
     return {car:document.body.classList.contains('car'),title:parseFloat(getComputedStyle(t).fontSize),minBtn:Math.min(...bs.map(b=>b.getBoundingClientRect().height)),nBtn:bs.length,
       share:bs.filter(b=>/^share/i.test(b.textContent)).length,send:bs.filter(b=>b.textContent==='Send to car').length,pct:parseFloat(getComputedStyle(document.querySelector('.cpct')).fontSize),
       base:parseFloat(getComputedStyle(document.body).fontSize),inp:Math.min(...[...document.querySelectorAll('input[type=text],input:not([type])')].filter(vis).map(i=>i.getBoundingClientRect().height)),
-      mapLeft:document.getElementById('map').getBoundingClientRect().left,mapH:document.getElementById('map').getBoundingClientRect().height,tiles:document.querySelectorAll('.leaflet-tile').length,
+      panelRight:document.querySelector('main').getBoundingClientRect().right,mapLeft:document.getElementById('map').getBoundingClientRect().left,mapH:document.getElementById('map').getBoundingClientRect().height,tiles:document.querySelectorAll('.leaflet-tile').length,
       card:document.getElementById('carcard').innerText.replace(/\\n/g,' | ')}})()`);
   console.log('CAR online:', JSON.stringify(on), JSON.stringify(ui));
-  const onOk = ui.car && ui.title >= 24 && ui.minBtn >= 44 && ui.share === 0 && ui.send > 0 && ui.pct >= 40 && ui.base >= 20 && ui.inp >= 56 && ui.mapLeft >= 520 && ui.tiles > 0 && /Position: car/.test(on.msg) && on.rows > 0 && on.tesla === 0;
+  const onOk = ui.car && ui.title >= 24 && ui.minBtn >= 44 && ui.share === 0 && ui.send > 0 && ui.pct >= 40 && ui.base >= 20 && ui.inp >= 56 && ui.panelRight >= 520 && ui.tiles > 0 && /Position: car/.test(on.msg) && on.rows > 0 && on.tesla === 0;
   await ev("window.scrollTo(0,0); document.querySelector('main').scrollTop=0"); await sleep(800);
   fs.writeFileSync('evidence/car_mode_nearby.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   await ev("localStorage.__carmock='offline'"); await send('Page.navigate', { url: carUrl }); await sleep(9000);

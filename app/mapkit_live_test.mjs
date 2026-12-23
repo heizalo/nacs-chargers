@@ -43,6 +43,8 @@ try {
     chk(name + ' marker anchor', al && al.n > 0 && al.maxOff < 3, JSON.stringify(al));
     { const nn = JSON.parse(await ev(`JSON.stringify({pins:[...document.querySelectorAll('#map .np')].map(e=>e.textContent).filter(Boolean).sort((a,b)=>a-b).join(),badges:[...document.querySelectorAll('.row .num')].map(e=>e.textContent).sort((a,b)=>a-b).join(),rec:(()=>{const b=document.getElementById('recentre').getBoundingClientRect();return b.width})()})`));
       chk(name + ' numbered pins == card badges', nn.pins && nn.pins === nn.badges, nn.pins.slice(0, 40)); chk(name + ' recentre button', nn.rec >= (name === 'car' ? 56 : 44), String(nn.rec)); }
+    { const gl = JSON.parse(await ev(`JSON.stringify((()=>{const mn=document.querySelector('main'),cs=getComputedStyle(mn),m=document.getElementById('map').getBoundingClientRect(),r=mn.getBoundingClientRect();return {bf:/blur/.test(cs.backdropFilter||cs.webkitBackdropFilter||''),full:m.width>=innerWidth&&m.height>=innerHeight,left:r.left,snap:mn.dataset.snap||null,sheet:!!window.__sheet,ctl:document.querySelectorAll('#mapctl button').length,zi:!!document.getElementById('zoomin')}})())`));
+      chk(name + ' glass panel/sheet over full-bleed map', gl.bf && gl.full && gl.ctl === 3 && (name === 'car' ? gl.left === 16 : gl.sheet && gl.snap === 'half'), JSON.stringify(gl)); }
     // user drag: Follow/userMoved flips (programmatic moves never do)
     if (name === 'car') {
       const b = JSON.parse(await ev("JSON.stringify(document.getElementById('map').getBoundingClientRect())")), cx = b.left + b.width / 2, cy = b.top + b.height / 2, z0 = await ev('map.getZoom()'), c0 = JSON.parse(await ev('JSON.stringify(map.getCenter())'));
