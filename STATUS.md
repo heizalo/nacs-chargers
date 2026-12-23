@@ -153,3 +153,8 @@
 - Full-bleed map; wide/car = floating 16 px-inset frosted panel (blur 20 + saturate 180, rgba(28,28,30,.72)); phone = frosted bottom sheet with grab handle, 3 snaps (peek/half/full), drag from handle/head or from list at scrollTop 0 (touch).
 - SVG glyph masks replace emoji/text glyphs on controls; glass Re-centre/zoom +/- stack on the right edge (44 / 56 px car).
 - Tests: WIDE re-targeted (map spans viewport, panel left 16, panel over map, tiles>0, >=2 cards); new GLASS OK in cdp_test; mapkit_live_test checks glass. Evidence: evidence/glass_car.png, glass_phone_half.png, glass_phone_peek.png.
+
+## Aesthetic pass 2 (2026-12-22)
+- CSS block "Aesthetic pass 2" at the end of app/index.html: one type scale (phone 17/15/13, car 24/18/16 via --t1..--t3), accent only on Send to car / search go / selected states, pill actions (--btn 44 / 52), search go-button inside the field, CCS toggle chip + Distance/Price on one row, search -> segmented -> status order in both modes, section heading is a 13 px label above the list, neutral numbered plan dots, glass saturate 130 / alpha .62. app.js: stop pins use the accent (not green/red), no check glyph in the NACS badge. Audit: evidence/aesthetic/AUDIT.md.
+- Tests: smoke all OK, cards CARDS OK + CAR AUTO OK, full cdp e2e all markers OK (evidence/aesthetic/e2e_aesthetic.txt). Car --segh kept at 56 (OPT E2E floor). New helper app/aesthetic_shots.mjs (mocked /car /send /prices; PLAN=1 adds plan shots).
+- Unverified on a real phone and in the real car browser.

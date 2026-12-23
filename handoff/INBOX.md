@@ -35,3 +35,4 @@
 - 2026-12-22 [app] Numbered chargers (card badge == map pin, both engines) + always-visible Re-centre button shipped; e2e NUMBERS OK, RECENTRE OK. See STATUS.md.
 
 - nacs-chargers: glass restyle shipped (full-bleed map, frosted panel/sheet, SVG glyphs, glass map controls); GLASS OK + all e2e markers green; live verified.
+- 2026-12-22 [app] Aesthetic pass 2 (type scale, neutral colour budget, pill actions, search/segmented/options rows, plan card) shipped; all e2e markers OK; unverified on device. See STATUS.md, evidence/aesthetic/.
