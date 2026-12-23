@@ -158,3 +158,6 @@
 - CSS block "Aesthetic pass 2" at the end of app/index.html: one type scale (phone 17/15/13, car 24/18/16 via --t1..--t3), accent only on Send to car / search go / selected states, pill actions (--btn 44 / 52), search go-button inside the field, CCS toggle chip + Distance/Price on one row, search -> segmented -> status order in both modes, section heading is a 13 px label above the list, neutral numbered plan dots, glass saturate 130 / alpha .62. app.js: stop pins use the accent (not green/red), no check glyph in the NACS badge. Audit: evidence/aesthetic/AUDIT.md.
 - Tests: smoke all OK, cards CARDS OK + CAR AUTO OK, full cdp e2e all markers OK (evidence/aesthetic/e2e_aesthetic.txt). Car --segh kept at 56 (OPT E2E floor). New helper app/aesthetic_shots.mjs (mocked /car /send /prices; PLAN=1 adds plan shots).
 - Unverified on a real phone and in the real car browser.
+
+## Phone round 2 (Sol's iPhone feedback)
+A horizontal drag, B card button layout, C sheet label under handle, D My-location glyph, E charge-to/arrive visible: root causes in evidence/aesthetic/ROUND2.md. New e2e markers ROUND2 A/B/C/D/E + ROUND2 CAR (full run: evidence/aesthetic/e2e_round2.txt, no FAIL). Plan-row format changed: `Arrive 26% → Charge to 50% · 7 min` + `Arrives 3:41 pm`; PLAN90/cost e2e regexes updated to match.

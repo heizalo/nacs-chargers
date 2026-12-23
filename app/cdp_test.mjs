@@ -163,7 +163,7 @@ try {
   console.log('trip after plan Add stop:', JSON.stringify(await ev("document.getElementById('trip').innerText.slice(0,60)")));
   await ev("const i=document.getElementById('car_batt'); i.value='90'; i.dispatchEvent(new Event('change'))"); await sleep(1500);
   const p90 = await ev("document.getElementById('plan').innerText");
-  console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed/.test(p90) && /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
+  console.log('plan @90%:', JSON.stringify(p90), '|', /No charging needed/.test(p90) && /Arrives \d{1,2}:\d\d (am|pm)/.test(p90) && /Arrive with \d+%/.test(p90) ? 'PLAN90 OK' : 'PLAN90 FAIL');
   await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('car_batt'); localStorage.removeItem('car_open'); localStorage.removeItem('__pm')");
 
   // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
@@ -348,7 +348,7 @@ try {
   await sleep(17000);
   const pc = await ev("document.getElementById('plan').innerText"), nst = await ev("document.querySelectorAll('#plan .pstop .pname').length");
   console.log('plan cost text:', JSON.stringify(pc.slice(0, 700)));
-  const costFlags = { stops: nst >= 1, arrive: /Arrive \d{1,2}:\d\d (am|pm) · \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /\$\d+\.\d\d\/(kWh|min) · \$\d+\.\d\d|\d min → \d+%\s*(Recommended · )?—|Recommended · \$\d+\.\d\d/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
+  const costFlags = { stops: nst >= 1, arrive: /Arrives \d{1,2}:\d\d (am|pm)/.test(pc) && /Arrive \d+% → Charge to \d+%/.test(pc), perStop: /\d+ min → \d+%/.test(pc) && /\$\d+\.\d\d\/(kWh|min) · \$\d+\.\d\d|\d min → \d+%\s*(Recommended · )?—|Recommended · \$\d+\.\d\d/.test(pc), total: /Total (\d+ h \d\d min|\d+ min) · \d+ mi · \d+ charging stops? · \d+ kWh · (\$\d+\+?|Cost unknown)/.test(await ev("document.getElementById('plantotals').innerText")), single: (await ev("document.getElementById('tripsum').style.display")) === 'none' };
   console.log('plan cost flags:', JSON.stringify(costFlags));
   await ev("document.getElementById('addleg').click(); document.querySelector('#legs input').value='Orlando, FL'; document.getElementById('rf').requestSubmit()");
   let tripUp = false; for (let i = 0; i < 70 && !tripUp; i++) { await sleep(1000); tripUp = await ev("document.querySelectorAll('#tripsum .tleg').length===2"); }
@@ -650,6 +650,58 @@ try {
       && (O3.tot !== O4.tot || /same plan/.test(O3.trade)) && /Total/.test(O3.tot) && /Total/.test(O4.tot);
     console.log(optOk ? 'OPT E2E OK' : 'OPT E2E FAIL');
     await ev("for (const k of ['plan_adv_v1']) localStorage.removeItem(k)");
+  }
+  { // ROUND2 (phone feedback): A no horizontal scroll, B one fixed card layout, C sheet label under the handle, D My-location glyph, E charge targets visible. /car and /send never called (no PIN).
+    const r2 = async (tag, w, h, mob, u) => {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: mob }); await send('Emulation.setTouchEmulationEnabled', { enabled: mob });
+      await ev("for (const k of ['tesla_pin','car_batt','trip_v1','plan_v1','car_open']) localStorage.removeItem(k); localStorage.__pm='mock'; localStorage.__carmock='offline'");
+      await send('Page.navigate', { url: u }); await sleep(9000);
+      const R = {tag};
+      R.dflt = await ev("document.getElementById('from').value + '|' + (document.getElementById('from').dataset.loc || '')");   // D: first-open default once a GPS fix exists
+      await ev("document.getElementById('segr').click()");
+      R.glyph = await ev(`(()=>{const f=document.getElementById('from'),b=document.getElementById('locbtn'),r=b.getBoundingClientRect(),fr=f.getBoundingClientRect();f.value='Kissimmee, FL';f.dispatchEvent(new Event('input'));const typed=!f.dataset.loc;b.click();return {typed,after:f.value,loc:!!f.dataset.loc,inside:r.left>=fr.left&&r.right<=fr.right&&r.top>=fr.top&&r.bottom<=fr.bottom,sz:Math.round(r.width)}})()`);
+      R.clear = await ev(`(()=>{const f=document.getElementById('from');f.value='';f.dispatchEvent(new Event('input'));const c={v:f.value,loc:!!f.dataset.loc};document.getElementById('locbtn').click();return c})()`);
+      await ev("document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+      R.start = await ev("JSON.stringify({from:trip&&trip.from,s:trip&&trip.start})");      // D: route starts from the spoofed GPS (Orlando 28.54,-81.38)
+      R.nobatt = await ev("(()=>{const n=document.getElementById('nobatt'),i=document.getElementById('planbatt');return {t:n?n.innerText.trim():'',input:!!i}})()");   // E: unknown battery -> one quiet line + input
+      await ev("(()=>{const i=document.getElementById('planbatt');i.value='30';i.dispatchEvent(new Event('change'))})()"); await sleep(1500);
+      // stress: longest names + an unbroken address, then render the list again
+      await ev("(()=>{cur[0].station_name='Chargery Relay at Hy-Vee · Zane Avenue North Extended Charging Plaza Name';cur[0].street_address='9409'+'ZaneAvenueNorthBrooklynParkMinnesotaX'.repeat(2);render(cur);})()"); await sleep(1500);
+      R.plan = await ev(`(()=>{const rows=[...document.querySelectorAll('#plan .pstop.tl-row')].map(r=>({sub:(r.querySelector('.pname').nextElementSibling||{}).className+'|'+(r.querySelector('.pname').nextElementSibling||{}).textContent})),d=document.querySelector('#plan .tl-dest .tl-chg');
+        return {rows,dest:d?d.textContent:'',n:rows.length}})()`);
+      R.cardNums = await ev(`(()=>{const o=[];planNow.forEach(c=>{const r=document.getElementById('st'+c.id),a=r&&r.querySelector('.srow .arr');o.push([Math.round(c.arrive),Math.round(c.chargeTo),a?a.textContent:null])});return o})()`);
+      R.lift = await ev("(()=>{const p=document.getElementById('plan').getBoundingClientRect(),g=document.getElementById('grab').getBoundingClientRect();return {snap:window.__sheet?window.__sheet.state():'-',top:Math.round(p.top),grabBottom:Math.round(g.bottom)}})()");
+      const ovf = () => ev(`(()=>{const m=document.querySelector('main'),d=document.documentElement;return {doc:d.scrollWidth,w:innerWidth,main:m.scrollWidth,mainC:m.clientWidth,list:document.getElementById('list').scrollWidth,listC:document.getElementById('list').clientWidth}})()`);
+      R.ovfRoute = await ovf(); await ev("document.getElementById('segn').click()"); R.ovfNearby = await ovf(); await ev("document.getElementById('segr').click()");
+      R.cards = await ev(`(()=>{const rows=[...document.querySelectorAll('#list .row')],out=rows.map(r=>{const bs=[...r.querySelectorAll('.bar>button')].filter(b=>b.offsetWidth>0),sig=[...r.children].filter(c=>c.offsetHeight>0&&!/num|pmeta|badges/.test(c.className)).map(c=>c.className.split(' ')[0]).join(',');
+        return {tops:[...new Set(bs.map(b=>b.offsetTop))].length,n:bs.length,ws:Math.max(...bs.map(b=>b.offsetWidth))-Math.min(...bs.map(b=>b.offsetWidth)),maxH:Math.max(...bs.map(b=>b.offsetHeight)),clip:bs.filter(b=>b.scrollWidth>b.clientWidth+1).length,sig,over:r.scrollWidth>r.clientWidth+1,dist:r.querySelector('.dist').offsetHeight,net:r.querySelector('.net').offsetTop===r.querySelector('.dist').offsetTop}});
+        return {n:rows.length,oneTop:out.every(o=>o.tops===1),sameN:new Set(out.map(o=>o.n)).size===1&&out[0].n>=2,eqW:out.every(o=>o.ws<=1),maxH:Math.max(...out.map(o=>o.maxH)),clip:out.reduce((a,o)=>a+o.clip,0),sigs:[...new Set(out.map(o=>o.sig))],over:out.some(o=>o.over),hdr:out.every(o=>o.net)}})()`);
+      return R;
+    };
+    const P = await r2('phone', 390, 844, true, url);
+    // C: sheet label vs handle at every snap (scrollTop 0 and scrolled)
+    P.head = [];
+    for (const sn of ['peek', 'half', 'full']) for (const st of [0, 400]) { await ev(`window.__sheet.snap('${sn}',true); document.querySelector('main').scrollTop=${st}`); await sleep(450);
+      P.head.push(await ev(`(()=>{const l=document.querySelector('h1').getBoundingClientRect(),g=document.getElementById('grab').getBoundingClientRect();return ['${sn}',${st},Math.round(l.top),Math.round(g.bottom),l.height>0]})()`)); }
+    const okTop = o => o && o.tops === undefined;
+    const sub = P.plan.rows.map(r => r.sub);
+    const A = ob => ob.doc <= ob.w && ob.main <= ob.mainC && ob.list <= ob.listC;
+    const d = P.start && JSON.parse(P.start);
+    const okA = A(P.ovfRoute) && A(P.ovfNearby) && !P.cards.over;
+    const okB = P.cards.n >= 5 && P.cards.oneTop && P.cards.sameN && P.cards.eqW && P.cards.maxH <= 56 && P.cards.clip === 0 && P.cards.sigs.length === 1 && P.cards.hdr;
+    const okC = P.head.every(([, , top, gb, vis]) => vis && top >= gb);
+    const okD = P.dflt === 'My location|1' && P.glyph.typed && P.glyph.after === 'My location' && P.glyph.loc && P.glyph.inside && P.glyph.sz >= 30 && P.clear.v === '' && !P.clear.loc && d && d.from === '' && /28\.5\d*/.test(JSON.stringify(d.s)) && /-81\.3\d*/.test(JSON.stringify(d.s));
+    const okE = /Set your battery % to see charge targets/.test(P.nobatt.t) && P.nobatt.input && P.plan.n >= 1 && sub.every(x => /^tl-sub tl-chg\|Arrive \d+% → Charge to \d+% · \d+ min$/.test(x)) && /^Arrive with \d+%$/.test(P.plan.dest)
+      && P.cardNums.length === P.plan.n && P.cardNums.every(([a, c, t]) => t === `Arrive ${a}% → charge to ${c}%`) && P.lift.snap === 'full' && P.lift.top >= P.lift.grabBottom - 1 && P.lift.top < 120;
+    console.log('ROUND2 phone:', JSON.stringify(P));
+    console.log(okA ? 'ROUND2 A OK' : 'ROUND2 A FAIL', okB ? 'ROUND2 B OK' : 'ROUND2 B FAIL', okC ? 'ROUND2 C OK' : 'ROUND2 C FAIL', okD ? 'ROUND2 D OK' : 'ROUND2 D FAIL', okE ? 'ROUND2 E OK' : 'ROUND2 E FAIL');
+    const C = await r2('car', 1200, 800, false, url + '?car=1');
+    const dc = C.start && JSON.parse(C.start);
+    const okCar = A(C.ovfRoute) && A(C.ovfNearby) && C.cards.n >= 5 && C.cards.oneTop && C.cards.sameN && C.cards.eqW && C.cards.clip === 0 && C.cards.sigs.length === 1 && C.glyph.inside && C.glyph.sz >= 44 && C.glyph.after === 'My location'
+      && C.dflt === 'My location|1' && dc && dc.from === '' && /28\.5\d*/.test(JSON.stringify(dc.s)) && C.plan.rows.every(r => /tl-chg\|Arrive \d+% → Charge to \d+% · \d+ min$/.test(r.sub)) && C.cardNums.every(([a, c, t]) => t === `Arrive ${a}% → charge to ${c}%`);
+    console.log('ROUND2 car:', JSON.stringify(C));
+    console.log(okCar ? 'ROUND2 CAR OK' : 'ROUND2 CAR FAIL');
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   }
   await ev("for (const k of ['car_batt','plan_adv_v1','adv_open','__stm']) localStorage.removeItem(k)");
   await ev("for (const k of ['tesla_pin','car_batt','car_open','trip_v1','plan_v1','wh_manual','__pm','__fixdate','sort_mode','__stest','__terr']) localStorage.removeItem(k)");

@@ -1,0 +1,44 @@
+// Clean scroll-0 shots (phone 390x844@2x, car 1200x800@2x). usage: node app/aesthetic_shots.mjs <url> <outdir> <prefix> [live]
+// Mocks /car /send /prices /status /terrain /selftest; never reaches the real Worker command endpoints.
+import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const [url, outdir, prefix, live] = process.argv.slice(2);
+const port = 9355, prof = `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+await new Promise(r => setTimeout(r, 2500));
+const [{ webSocketDebuggerUrl }] = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const ws = new WebSocket(webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+let id = 0; const pend = new Map();
+ws.onmessage = m => { const j = JSON.parse(m.data); if (pend.has(j.id)) { pend.get(j.id)(j.result ?? j.error); pend.delete(j.id); } };
+const send = (method, params = {}) => new Promise(r => { pend.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async e => (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result?.value;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let pm = fs.readFileSync(new URL('./cdp_test.mjs', import.meta.url), 'utf8').split('const PRICE_MOCK = String.raw`')[1].split('`;\ntry {')[0].replace('${process.env.MAPKIT===\'0\'}', 'false');
+if (live) pm = pm.replace(/\n  if\(s\.includes\('tesla-send'\)&&s\.includes\('\/mapkit_token'\)\).*\n/, '\n');
+const CAR = `(()=>{const f=window.fetch,J=o=>new Response(JSON.stringify(o),{status:200,headers:{'Content-Type':'application/json'}});window.fetch=function(u,o){const s=String(u);
+ if(s.includes('tesla-send')&&s.includes('/car'))return Promise.resolve(J({ok:true,state:'online',battery_level:55,battery_range:150,lat:45.11,lon:-93.35,heading:90,gps_ts:Date.now(),stale:false,ts:Date.now()}));
+ if(s.includes('tesla-send')&&s.includes('/send'))return Promise.resolve(J({ok:true,queued:true}));
+ return f.apply(this,arguments)}})()`;
+await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: pm }); await send('Page.addScriptToEvaluateOnNewDocument', { source: CAR });
+await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: new URL(url).origin });
+await send('Emulation.setGeolocationOverride', { latitude: 45.11, longitude: -93.35, accuracy: 10 });
+const DIAG = `(()=>{const W=innerWidth,o=[];document.querySelectorAll('body *').forEach(e=>{const r=e.getBoundingClientRect();if(r.width&&(r.right>W+1||r.left<-1)&&!e.closest('#map'))o.push((e.tagName+'.'+(e.className&&e.className.baseVal===undefined?e.className:'')+'#'+e.id).slice(0,60)+' L'+Math.round(r.left)+' R'+Math.round(r.right))});const m=document.querySelector('main');return JSON.stringify({W,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,main:[m.scrollWidth,m.clientWidth],o:o.slice(0,15)})})()`;
+const out = (n, b64) => fs.writeFileSync(`${outdir}/${prefix}_${n}.png`, Buffer.from(b64, 'base64'));
+const snapPng = async n => out(n, (await send('Page.captureScreenshot')).data);
+const CARDS = `(()=>JSON.stringify([...document.querySelectorAll('#list .row')].slice(0,8).map(r=>{const b=[...r.querySelectorAll('.bar>button')];return {tops:[...new Set(b.map(x=>x.offsetTop))],n:b.length,rows:[...r.children].filter(c=>c.offsetHeight>0&&!c.classList.contains('num')&&!c.classList.contains('pmeta')).length,arr:(r.querySelector('.arr')||{}).textContent||''}})))()`;
+const run1 = async (tag, w, h, u, mob) => {
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: !!mob }); await send('Emulation.setTouchEmulationEnabled', { enabled: !!mob });
+  await send('Page.navigate', { url: u }); await sleep(2500);
+  await ev("localStorage.tesla_pin='000000'; localStorage.__carmock='online'; localStorage.__pm='mock'; localStorage.removeItem('plan_v1')");
+  await send('Page.navigate', { url: u }); await sleep(7000);
+  await ev("(()=>{const q=document.getElementById('q');q.value='55443';document.getElementById('f').requestSubmit();q.blur()})()"); await sleep(9000);
+  await ev("window.__sheet&&window.__sheet.snap('full',true);(()=>{const m=document.querySelector('main');m.scrollTop=document.querySelector('#list .row').offsetTop-70})()"); await sleep(600);
+  console.log(tag, 'cards', await ev(CARDS)); console.log(tag, 'DIAG', await ev(DIAG)); await snapPng(`${tag}_list`);
+  await ev("document.getElementById('segr').click(); window.__sheet&&window.__sheet.snap('half',true); document.querySelector('main').scrollTop=0"); await sleep(600);
+  console.log(tag, 'from', await ev("document.getElementById('from').value+'|'+document.getElementById('from').dataset.loc")); await snapPng(`${tag}_start`);
+  await ev("document.getElementById('from').value='';delete document.getElementById('from').dataset.loc;document.getElementById('locbtn').click();document.getElementById('dest').value='Chicago, IL';document.getElementById('rf').requestSubmit();document.activeElement.blur()"); await sleep(28000);
+  console.log(tag, 'sheet', await ev("window.__sheet?window.__sheet.state():'-'"), 'DIAG', await ev(DIAG)); console.log(tag, 'cards', await ev(CARDS)); await snapPng(`${tag}_plan`);
+  await ev("(()=>{const e=document.querySelector('#plan .tl-row');if(e)e.scrollIntoView({block:'start'})})()"); await sleep(500); await snapPng(`${tag}_plan_stops`);
+};
+await run1('phone', 390, 844, url, true);
+await run1('car', 1200, 800, url + '?car=1', false);
+chrome.kill(); process.exit(0);

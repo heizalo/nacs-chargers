@@ -18,3 +18,6 @@ Primary-verified (Tesla docs/code): key path + openssl commands, register endpoi
 Left for Sol/head
 - Sol: create heizalo.github.io repo (or approve custom domain), Tesla developer account + app, phone share test, car test, card on file with $2 billing limit, Cloudflare account.
 - Then someone writes the Worker and bootstrap script.
+
+## Phone round 2
+See STATUS.md 'Phone round 2' and evidence/aesthetic/ROUND2.md. Unverified: real iPhone Safari rubber-band behaviour, real car browser.

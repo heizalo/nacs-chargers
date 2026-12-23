@@ -21,6 +21,7 @@ const CAR = `(()=>{const f=window.fetch,J=o=>new Response(JSON.stringify(o),{sta
 await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', { source: pm }); await send('Page.addScriptToEvaluateOnNewDocument', { source: CAR });
 await send('Browser.grantPermissions', { permissions: ['geolocation'], origin: new URL(url).origin });
 await send('Emulation.setGeolocationOverride', { latitude: 45.11, longitude: -93.35, accuracy: 10 });
+const DIAG = `(()=>{const W=innerWidth,o=[];document.querySelectorAll('body *').forEach(e=>{const r=e.getBoundingClientRect();if(r.width&&(r.right>W+1||r.left<-1)&&!e.closest('#map'))o.push((e.tagName+'.'+(e.className&&e.className.baseVal===undefined?e.className:'')+'#'+e.id).slice(0,60)+' L'+Math.round(r.left)+' R'+Math.round(r.right))});const m=document.querySelector('main');return JSON.stringify({W,doc:document.documentElement.scrollWidth,body:document.body.scrollWidth,main:[m.scrollWidth,m.clientWidth],o:o.slice(0,15)})})()`;
 const shot = async (name, w, h, u, mob) => {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: !!mob });
   if (mob) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -30,6 +31,7 @@ const shot = async (name, w, h, u, mob) => {
   await ev("(()=>{const q=document.getElementById('q');q.value='55443';document.getElementById('f').requestSubmit();q.blur()})()"); await sleep(9000);
   await ev("document.querySelector('main').scrollTop=0;window.scrollTo(0,0)"); await sleep(500);
   console.log(name, await ev("document.getElementById('msg').textContent"), await ev("document.querySelectorAll('.row').length"), 'rows', await ev("window.__sheet?window.__sheet.state():'-'"));
+  if (process.env.DIAG) console.log('DIAG', name, await ev(DIAG));
   fs.writeFileSync(`${outdir}/${prefix}_${name}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
 };
 await shot('phone', 390, 844, url, true);
@@ -40,6 +42,7 @@ if (process.env.PLAN) for (const [name, w, h, u, mob] of [['plan_phone', 390, 84
   await send('Page.navigate', { url: u }); await sleep(7000);
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Minneapolis, MN'; document.getElementById('dest').value='Chicago, IL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(28000);
   await ev("document.querySelector('main').scrollTop=0;window.scrollTo(0,0);window.__sheet&&window.__sheet.snap('full',true)"); await sleep(800);
+  if (process.env.DIAG) console.log('DIAG', name, await ev(DIAG));
   fs.writeFileSync(`${outdir}/${prefix}_${name}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
 }
 chrome.kill(); process.exit(0);
