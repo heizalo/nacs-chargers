@@ -405,8 +405,10 @@ let showCcs = false; try { showCcs = localStorage.getItem('show_ccs') === '1'; }
 const USE_MAPKIT = (() => { try { return localStorage.getItem('use_mapkit') !== '0'; } catch (e) { return true; } })();
 const MAPKIT_JS = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js', MAPKIT_TOKEN_URL = 'https://tesla-send.heizalo.workers.dev/mapkit_token';
 const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const insets = () => { const m = typeof document !== 'undefined' && document.querySelector('main'); if (!m) return {l: 0, b: 0}; const r = m.getBoundingClientRect(); // panel (wide) or sheet (phone) covers part of the full-bleed map
+  return innerWidth >= 900 ? {l: Math.round(r.right), b: 0} : {l: 0, b: Math.min(Math.round(innerHeight * .6), Math.max(0, Math.round(innerHeight - r.top)))}; };
 function leafletEngine() {
-  const m = L.map('map').setView([28.54, -81.38], 9);
+  const m = L.map('map', {zoomControl: false}).setView([28.54, -81.38], 9);
   // CARTO dark_all/voyager return an 'API KEY REQUIRED' watermark without a key (re-checked 2026-12-21), so: OSM tiles darkened by CSS (.osm in index.html).
   L.tileLayer(OSM_URL, {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(m); $('map').classList.add('osm');
   const fit = () => m.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
@@ -414,7 +416,7 @@ function leafletEngine() {
   const hnd = (l, n) => ({getLatLng: () => l.getLatLng(), move: ll => l.setLatLng(ll), set: html => l.setIcon(icon(html, n)), z: v => l.setZIndexOffset(v)});
   return {name: 'leaflet', raw: m,
     setView: (ll, z) => m.setView(ll, z == null ? m.getZoom() : z, {animate: false}), getZoom: () => m.getZoom(), getCenter: () => m.getCenter(),
-    inView: ll => m.getBounds().contains(ll), panTo: ll => m.panTo(ll), fit: pts => m.fitBounds(pts, {padding: [40, 40], animate: false}),
+    inView: ll => m.getBounds().contains(ll), panTo: ll => m.panTo(ll), fit: pts => { const i = insets(); m.fitBounds(pts, {paddingTopLeft: [40 + i.l, 40], paddingBottomRight: [40, 40 + i.b], animate: false}); },
     onUser: cb => m.on('zoomstart dragstart', cb), destroy: () => m.remove(),
     group() { const g = L.layerGroup().addTo(m); return {
       clear: () => g.clearLayers(), line: (pts, o) => L.polyline(pts, o).addTo(g),
@@ -425,13 +427,13 @@ function leafletEngine() {
 }
 function mapkitEngine() {
   const m = new mapkit.Map('map', {colorScheme: mapkit.Map.ColorSchemes.Dark, mapType: mapkit.Map.MapTypes.Standard, showsMapTypeControl: false, showsUserLocationControl: false,
-    showsZoomControl: true, isRotationEnabled: false, showsCompass: mapkit.FeatureVisibility.Hidden});
+    showsZoomControl: false, isRotationEnabled: false, showsCompass: mapkit.FeatureVisibility.Hidden});
   const C = p => Array.isArray(p) ? new mapkit.Coordinate(p[0], p[1]) : new mapkit.Coordinate(p.lat, p.lng), el = $('map');
   const span = (z, lat) => { const lon = el.clientWidth * 360 / (256 * 2 ** z); return new mapkit.CoordinateSpan(el.clientHeight * 360 / (256 * 2 ** z) * Math.cos(lat * Math.PI / 180), lon); }; // Leaflet-style zoom <-> degrees
   const region = (ll, sp) => new mapkit.CoordinateRegion(C(ll), sp);
   m.region = region([28.54, -81.38], span(9, 28.54));
   let lastInput = 0; // MapKit also raises region-change-start for our own camera moves; only count it as the user's when a pointer/wheel/key hit the map just before
-  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(t => el.addEventListener(t, e => { if (!e.target.closest || !e.target.closest('#recentre')) lastInput = Date.now(); }, true));
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(t => el.addEventListener(t, e => { if (!e.target.closest || !e.target.closest('#mapctl')) lastInput = Date.now(); }, true));
   const place = (a, n, o) => { a.anchorOffset = new DOMPoint(0, -n / 2); a.displayPriority = o; };
   const ann = (g, ll, node, n, o) => { const a = new mapkit.Annotation(C(ll), () => node, {enabled: !!o.click, calloutEnabled: false, animates: false, collisionMode: mapkit.Annotation.CollisionMode.None});
     place(a, n, o.z || 500); if (o.tip) node.title = o.tip; if (o.click) a.addEventListener('select', () => { a.selected = false; o.click(); }); m.addAnnotation(a); g.a.push(a); return a; };
@@ -442,7 +444,9 @@ function mapkitEngine() {
     inView(ll) { const r = cur(), p = C(ll); return Math.abs(p.latitude - r.center.latitude) < r.span.latitudeDelta / 2 && Math.abs(p.longitude - r.center.longitude) < r.span.longitudeDelta / 2; },
     panTo: ll => m.setCenterAnimated(C(ll), true),
     fit(pts) { const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), a = Math.min(...la), b = Math.max(...la), c = Math.min(...lo), d = Math.max(...lo);
-      m.setRegionAnimated(region([(a + b) / 2, (c + d) / 2], new mapkit.CoordinateSpan(Math.max((b - a) * 1.3, .01), Math.max((d - c) * 1.3, .01))), false); },
+      const i = insets(), W = el.clientWidth || 1, H = el.clientHeight || 1, fw = Math.max(.3, (W - i.l) / W), fh = Math.max(.3, (H - i.b) / H); // fit into the part of the map the panel/sheet leaves free
+      const dLa = Math.max((b - a) * 1.3, .01) / fh, dLo = Math.max((d - c) * 1.3, .01) / fw;
+      m.setRegionAnimated(region([(a + b) / 2 - i.b / (2 * H) * dLa, (c + d) / 2 - i.l / (2 * W) * dLo], new mapkit.CoordinateSpan(dLa, dLo)), false); },
     onUser(cb) { const f = () => { if (Date.now() - lastInput < 1500) cb(); }; ['region-change-start', 'scroll-start', 'zoom-start'].forEach(t => m.addEventListener(t, f)); },
     destroy: () => m.destroy(),
     group() { const g = {a: [], o: []}; return {
@@ -490,7 +494,7 @@ function setEngine(e) { // install an engine and replay what was drawn before it
   if (lastDraw) drawMap(...lastDraw); drawPlan(); updateCarOnMap();
 }
 function useLeaflet() {
-  if (map) { try { map.destroy(); } catch (e) {} const m = $('map'); [...m.children].forEach(c => { if (c !== recBtn) c.remove(); }); m.className = ''; }
+  if (map) { try { map.destroy(); } catch (e) {} const m = $('map'); [...m.children].forEach(c => { if (c.id !== 'mapctl') c.remove(); }); m.className = ''; }
   if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
   setEngine(leafletEngine());
 }
@@ -498,11 +502,40 @@ function recentre() { // car fix when fresh, else the browser fix; same zoom; ca
   const f = carFix() || me; if (!map || !f) { $('msg').className = ''; $('msg').textContent = 'Locating…'; return; }
   follow = CAR_MODE; userMoved = false; mv(() => map.setView([f.latitude, f.longitude], null)); if (CAR_MODE) updateCarOnMap(); syncRec();
 }
+function sheetInit() { // phone (< 900 px): main = frosted bottom sheet with 3 snaps. Drag the handle / head, or the list while it sits at scrollTop 0 (downward). Wide: a plain floating panel.
+  const sh = document.querySelector('main'), gr = $('grab'), mq = matchMedia('(max-width:899px)'), PEEK = 96, HEAD = '#grab,#seg,#msg';
+  let ys = {}, curY = 0, cur = 'half', st = null, just = false;
+  const phone = () => mq.matches, near = y => Object.keys(ys).reduce((b, k) => Math.abs(ys[k] - y) < Math.abs(ys[b] - y) ? k : b, 'half');
+  function snap(name, instant) { ys = {full: 0, half: Math.max(0, sh.offsetHeight - Math.round(innerHeight * .5)), peek: sh.offsetHeight - PEEK}; cur = name; sh.dataset.snap = name;
+    if (!phone()) { sh.style.transform = ''; sh.style.removeProperty('--off'); return; }
+    curY = ys[name]; sh.style.transition = instant ? 'none' : 'transform .25s ease'; sh.style.transform = `translateY(${curY}px)`; sh.style.setProperty('--off', curY + 'px');
+    if (name === 'peek' && document.activeElement && sh.contains(document.activeElement)) document.activeElement.blur(); }
+  const move = y => { const dy = y - st.y; if (!st.moved) { if (Math.abs(dy) < 6) return false; st.moved = true; sh.classList.add('dragging'); sh.style.transition = 'none'; } curY = Math.min(ys.peek, Math.max(0, st.y0 + dy)); sh.style.transform = `translateY(${curY}px)`; sh.style.setProperty('--off', curY + 'px'); st.h.push([performance.now(), curY]); if (st.h.length > 6) st.h.shift(); return true; };
+  function end() { const s = st; st = null; if (!s || !s.moved) return; sh.classList.remove('dragging'); const a = s.h[0], b = s.h[s.h.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0; just = true; setTimeout(() => { just = false; }, 60); snap(near(curY + v * 180)); }
+  const begin = (y, id) => { st = {y, y0: curY, id, moved: false, h: []}; };
+  addEventListener('pointerdown', e => { if (!phone() || (e.pointerType === 'mouse' && e.button) || !e.target.closest(HEAD) || e.target.closest('input,button,a')) return; begin(e.clientY, e.pointerId); });
+  addEventListener('pointermove', e => { if (st && st.id === e.pointerId && st.src !== 'touch') { if (move(e.clientY) && !st.cap) { st.cap = 1; try { sh.setPointerCapture(e.pointerId); } catch (x) {} } } });
+  ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => { if (st && st.id === e.pointerId) end(); }));
+  // list gestures (touch): at scrollTop 0 a downward drag, or any drag while peeking, moves the sheet instead of scrolling the list
+  sh.addEventListener('touchstart', e => { if (!phone() || e.target.closest(HEAD) || e.touches.length !== 1) return; st = {y: e.touches[0].clientY, y0: curY, id: 'touch', src: 'touch', moved: false, h: [], top: sh.scrollTop <= 0}; }, {passive: true});
+  sh.addEventListener('touchmove', e => { if (!st || st.src !== 'touch') return; const dy = e.touches[0].clientY - st.y;
+    if (!st.moved && !(cur === 'peek' || (st.top && dy > 0 && sh.scrollTop <= 0))) { st = null; return; } if (move(e.touches[0].clientY)) e.preventDefault(); }, {passive: false});
+  ['touchend', 'touchcancel'].forEach(t => sh.addEventListener(t, () => { if (st && st.src === 'touch') end(); }));
+  sh.addEventListener('click', e => { if (just) { e.stopPropagation(); e.preventDefault(); } }, true);
+  gr.addEventListener('click', () => { if (phone()) snap(cur === 'peek' ? 'half' : cur === 'half' ? 'full' : 'peek'); });
+  gr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gr.click(); } });
+  $('q').addEventListener('focus', () => { if (phone() && cur === 'peek') snap('half'); });
+  mq.addEventListener('change', () => snap(cur, true)); addEventListener('resize', () => snap(cur, true));
+  window.__sheet = {snap, state: () => cur};
+  snap('half', true); setTimeout(() => { sh.style.transition = ''; }, 0);
+}
 function initMap() {
-  recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.setAttribute('aria-label', 'Re-centre on my location');
-  recBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.2 20.5 3.5 12.8 21l-1.9-7.9z" fill="currentColor"/></svg>';
-  recBtn.onclick = e => { e.stopPropagation(); recentre(); };
-  ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => recBtn.addEventListener(t, e => e.stopPropagation())); $('map').append(recBtn);
+  const ctl = document.createElement('div'); ctl.id = 'mapctl';
+  const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, mk = (id, label, d, fn) => { const b = document.createElement('button'); b.id = id; b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = ico(d); b.onclick = e => { e.stopPropagation(); fn(); }; ctl.append(b); return b; };
+  recBtn = mk('recentre', 'Re-centre on my location', '<path d="M3.5 11.2 20.5 3.5 12.8 20.5l-1.9-7.4z"/>', recentre);
+  const zoom = d => () => { if (!map) return; userMoved = true; mv(() => map.setView(map.getCenter(), Math.round(map.getZoom()) + d)); }; // a user zoom: Follow keeps its centre, the next refresh must not re-fit
+  mk('zoomin', 'Zoom in', '<path d="M12 5v14M5 12h14"/>', zoom(1)); mk('zoomout', 'Zoom out', '<path d="M5 12h14"/>', zoom(-1));
+  ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => ctl.addEventListener(t, e => e.stopPropagation())); $('map').append(ctl);
   if (!USE_MAPKIT) return useLeaflet();
   startMapkit().then(setEngine, () => { if (!map) useLeaflet(); });
 }
@@ -607,7 +640,7 @@ function render(stations) {
     const pm = document.createElement('div'); pm.className = 'pmeta'; d.append(pm);
     const nav = btn('Navigate', () => { a.classList.add('big'); // show address first in case the link does nothing
       location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; }); nav.className = 'nav';
-    const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec';
+    const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec sh';
     const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh, sendBtn(`${s.station_name}, ${addr}`));
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
     d.append(bar); list.append(d); paintRow(d, s);
@@ -1336,7 +1369,7 @@ async function run(loc) {
 }
 
 if (typeof document !== 'undefined') {
-  initMap(); syncPin(); renderCar();
+  sheetInit(); initMap(); syncPin(); renderCar();
   const seg = r => { $('segn').classList.toggle('on', !r); $('segr').classList.toggle('on', r); $('f').classList.toggle('hide', r); $('rf').classList.toggle('hide', !r); };
   $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
   window.showSeg = seg;
