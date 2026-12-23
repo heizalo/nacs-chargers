@@ -1,3 +1,10 @@
+# Zeus handoff: nacs aesthetic pass 2 (2026-12-22)
+Commits: main e169029 (+ evidence commit after), gh-pages 2ee791a. Live https://heizalo.github.io/nacs-chargers/ (verified app.js + index.html carry the change; MAPKIT LIVE OK).
+Changed: app/index.html (appended "Aesthetic pass 2" CSS block + glass tweaks, h1 moved above #list), app/app.js (stop pins accent, no check glyph), app/aesthetic_shots.mjs (new), STATUS.md, handoff/INBOX.md.
+Tests: smoke all OK, CARDS OK, CAR AUTO OK, full cdp e2e all OK (evidence/aesthetic/e2e_aesthetic.txt). First e2e run failed OPT E2E (car seg 48 < 56 floor); fixed by keeping 56, floors not loosened.
+Shots + AUDIT: evidence/aesthetic/. Unverified on a real phone and in the real car browser; MapKit colours are Apple's.
+
+---
 # Zeus handoff: Tesla prior art, share path, Fleet API checklist (2026-12-05)
 Files: spikes/prior_art.md, spikes/share_to_tesla.md, spikes/tesla_fleet_setup_checklist.md. Research only; nothing run, no accounts.
 
