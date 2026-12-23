@@ -630,7 +630,7 @@ function render(stations) {
     line('net', networkLabel(s.ev_network));
     line('name', displayName(s.station_name, s.ev_network)).title = s.station_name;
     const pt = showCcs ? plugText(s) : nacs(s);
-    line('dist', s.along != null ? `mile ${s.along.toFixed(1)} · ${s.off.toFixed(1)} mi off route${showCcs ? '' : ' · ' + pt}` : `${s.distance.toFixed(1)} mi${showCcs ? '' : ' · ' + pt}`);
+    { const t = s.along != null ? `mile ${s.along.toFixed(1)} · ${s.off.toFixed(1)} mi off route${showCcs ? '' : ' · ' + pt}` : `${s.distance.toFixed(1)} mi${showCcs ? '' : ' · ' + pt}`; line('dist', t).title = t; }
     const pr = document.createElement('div'); pr.className = 'prc'; d.append(pr);
     const sr = document.createElement('div'); sr.className = 'srow'; d.append(sr);
     if (showCcs) { const bd = document.createElement('div'); bd.className = 'badges';
@@ -641,9 +641,9 @@ function render(stations) {
     const nav = btn('Navigate', () => { a.classList.add('big'); // show address first in case the link does nothing
       location.href = `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`; }); nav.className = 'nav';
     const sh = btn('Share', () => share(s.station_name, `${s.station_name}\n${addr}`, gSearch(s), s)); sh.className = 'sec sh';
-    const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sh, sendBtn(`${s.station_name}, ${addr}`));
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.append(nav, sendBtn(`${s.station_name}, ${addr}`));
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
-    d.append(bar); list.append(d); paintRow(d, s);
+    bar.append(sh); d.append(bar); list.append(d); paintRow(d, s);
   });
   if (mode === 'nearby') drawMap(stations, null); else markers.forEach((m, id) => styleMarker(id)); // route mode: the map is drawn elsewhere, just renumber
   if (stations.length) loadPrices(stations);
@@ -941,7 +941,11 @@ function rcBtn(s) {
   const left = (rcUntil.get(s.id) || 0) - Date.now(); if (left > 0) { b.disabled = true; setTimeout(() => { b.disabled = false; }, left); }
   return b;
 }
-function paintPill(row, s) { const h = row.querySelector && row.querySelector('.srow'); if (!h) return; h.textContent = ''; h.append(statPill(s), rcBtn(s)); }
+function paintPill(row, s) { const h = row.querySelector && row.querySelector('.srow'); if (!h) return; h.textContent = ''; h.append(statPill(s), rcBtn(s)); paintArr(row, s); }
+function paintArr(row, s) { // planned stop: 'Arrive 23% → charge to 65%' in the card's status row (same numbers as the Trip plan)
+  const h = row.querySelector('.srow'); if (!h) return; h.querySelectorAll('.arr').forEach(e => e.remove());
+  const c = planNow.find(x => x.id === s.id); if (c) mk0(h, 'div', 'arr', `Arrive ${N0(c.arrive)}% → charge to ${N0(c.chargeTo)}%`);
+}
 const STATUS_URL = 'https://tesla-send.heizalo.workers.dev/status';
 async function recheck(s, focus, quiet) { // GET /status; never throws. Planned stop that came back offline waits for the Replan banner. quiet = pre-trip check (no 30 s lockout)
   if (!quiet) { if ((rcUntil.get(s.id) || 0) > Date.now()) return; rcUntil.set(s.id, Date.now() + 30000); }
@@ -1014,7 +1018,7 @@ function tlItem(it, next, last) {
     const c = it.c, dn = displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, ''));
     mk(body, 'div', 'tl-net', networkLabel(c.s.ev_network));
     mk(body, 'div', 'pname tl-name', dn).title = c.name;
-    mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(c.arriveAt)} · ${N0(c.arrive)}%`);
+    mk(body, 'div', 'tl-sub tl-chg', `Arrive ${N0(c.arrive)}% → Charge to ${N0(c.chargeTo)}% · ${N0(c.minutes)} min`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(c.arriveAt)}`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
     if (c.backup) { const bk = mk(body, 'button', 'tl-bk', 'Backup'), open = planBk === it.key; bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
@@ -1049,7 +1053,7 @@ function tlItem(it, next, last) {
     }
   } else {
     mk(body, 'div', 'tl-net', it.prefix); mk(body, 'div', 'tl-name', it.name);
-    mk(body, 'div', 'tl-sub', `Arrive ${fmtTime(it.at)} · ${N0(it.soc)}%`);
+    mk(body, 'div', 'tl-sub tl-chg', `Arrive with ${N0(it.soc)}%`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(it.at)}`);
   }
   if (hasPin() && !act) mk(side, 'div', 'tl-act').append(tlSend(it, next));
   const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) { follow = false; syncRec(); mv(() => map.setView(it.ll, Math.max(map.getZoom(), 12))); } renderPlan(); };
@@ -1063,9 +1067,14 @@ function fitChips() { // never clip chip line 2: drop 'Recommended' first on nar
   document.querySelectorAll('#plan .tl-c2').forEach(c2 => { const r = c2.querySelector('.tl-rec'); if (r) { r.style.display = ''; if (c2.scrollWidth > c2.clientWidth + 1) r.style.display = 'none'; } });
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', fitChips);
+let liftedFor = null; // trip object already lifted to: only a fresh plan moves the sheet, never a re-render
+function liftPlan() { // phone: after Plan route lift the sheet to full and scroll the Trip plan card to the top of it
+  const lk = tripLegs || trip, p = $('plan'); if (!lk || planFrozen || !p || p.style.display === 'none' || lk === liftedFor || !window.__sheet || !matchMedia('(max-width:899px)').matches) return;
+  liftedFor = lk; window.__sheet.snap('full'); requestAnimationFrame(() => { const m = document.querySelector('main'); m.scrollTop = Math.max(0, p.offsetTop - $('grab').offsetHeight - 4); });
+}
 function renderPlan() {
   const a = document.activeElement, row = a && a.closest && a.closest('.tl-item'), keep = focusKey || (row && row.id); focusKey = null;
-  renderPlan0(); finishPlan(); drawPlan(); fitChips();
+  renderPlan0(); finishPlan(); drawPlan(); fitChips(); cur.forEach(s => { const r = $('st' + s.id); if (r) paintArr(r, s); }); liftPlan();
   if (keep) { const r = $(keep); if (r) r.focus({preventScroll: true}); }
 }
 const mk0 = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
@@ -1125,7 +1134,8 @@ function renderPlan0() {
   const ss0 = startSoc();
   if (!planFrozen && !tripBase && ss0 && ss0.src === 'car' && carData && trip) { tripBase = adaptBase(carData); Object.assign(tripBase, {soc0: tripBase.soc, odo0: tripBase.odo, lat0: tripBase.lat, lon0: tripBase.lon, snaps: [snapOf(carData)].filter(Boolean)}); }
   const ss = planStart();
-  if (!ss && !planFrozen) { el('meta', hasPin() ? 'Enter your battery level in Battery settings, or refresh the car, to see a trip plan.' : 'Set the Car PIN (footer) to enter your battery level and see a trip plan.'); return; }
+  if (!ss && !planFrozen) { const nb = el('meta tl-nobatt', 'Set your battery % to see charge targets'); nb.id = 'nobatt'; const i = document.createElement('input'); i.type = 'number'; i.id = 'planbatt'; i.min = 0; i.max = 100; i.inputMode = 'numeric'; i.placeholder = '%'; i.setAttribute('aria-label', 'Battery now %');
+    i.onchange = () => { const v = parseFloat(i.value); if (v >= 0 && v <= 100) { try { localStorage.setItem('car_batt', String(v)); } catch (e) {} renderCar(); renderPlan(); } }; nb.append(i); return; }
   let sgBox = null; if (!planFrozen) { sgBox = document.createElement('div'); sgBox.className = 'seg'; sgBox.id = 'planmode'; sgBox.setAttribute('role', 'group'); sgBox.setAttribute('aria-label', 'Plan optimizer'); p.append(sgBox); }
   if (hasPin()) { const ad = btn('Adjust', () => { const cs = $('carset'), pa = $('planadv'); if (cs) cs.open = true; if (pa) pa.open = true; $('carcard').scrollIntoView({behavior: 'smooth', block: 'start'}); }); ad.className = 'tl-adjust'; ad.id = 'planadjust'; ad.type = 'button'; hd.append(ad); }
   const pi = paceInfo(), o = {...planOpts(), adapt: adaptInfo(), pace: pi}; let items, trade = '', totTxt = '', totLong = '', totTip = '', from, startSub;
@@ -1296,6 +1306,9 @@ function selectLeg(i) {
 }
 const otherLines = () => tripLegs ? tripLegs.filter((_, k) => k !== selLeg).map(x => x.line) : [];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fromVal = () => { const v = $('from').value.trim(); return /^my location$/i.test(v) ? '' : v; }; // empty or 'My location' = GPS start
+let fromTouched = false;
+function setLoc() { const f = $('from'); f.value = 'My location'; f.dataset.loc = '1'; }
 function legInputs() { return [...document.querySelectorAll('#legs input')]; }
 function addLegInput(v) { const i = document.createElement('input'); i.className = 'legin'; i.value = v || ''; i.placeholder = 'Next destination, e.g. Augusta, GA'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'Leg ' + (legInputs().length + 2) + ' destination'); $('legs').append(i); syncClear(); return i; }
 function syncClear() { const b = $('cleartrip'); if (b) b.hidden = !(tripLegs || legInputs().length || lsGet('trip_v1')); }
@@ -1375,12 +1388,15 @@ if (typeof document !== 'undefined') {
   window.showSeg = seg;
   $('ccs').checked = showCcs;
   $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {}
-    if (mode === 'route' && trip) { const f = $('from').value.trim(), d = $('dest').value.trim(), more = legInputs().map(i => i.value.trim()).filter(Boolean); if (d) (more.length ? runTrip(f, [d, ...more]) : runRoute(f, d)); }
+    if (mode === 'route' && trip) { const f = fromVal(), d = $('dest').value.trim(), more = legInputs().map(i => i.value.trim()).filter(Boolean); if (d) (more.length ? runTrip(f, [d, ...more]) : runRoute(f, d)); }
     else if (me) run(me); else { const q = $('q').value.trim(); if (q) run({location: q}); } }; $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
   $('rf').onsubmit = e => { e.preventDefault(); const d = $('dest').value.trim(); if (!d) return;
     const more = legInputs().map(i => i.value.trim()).filter(Boolean);
-    if (more.length) runTrip($('from').value.trim(), [d, ...more]); else runRoute($('from').value.trim(), d); }; // one leg = the unchanged single-route path
+    if (more.length) runTrip(fromVal(), [d, ...more]); else runRoute(fromVal(), d); }; // one leg = the unchanged single-route path
+  $('locbtn').onclick = () => { setLoc(); $('dest').focus(); };
+  $('from').addEventListener('input', () => { fromTouched = true; delete $('from').dataset.loc; if (/^my location$/i.test($('from').value.trim())) $('from').dataset.loc = '1'; });
+  $('from').addEventListener('focus', () => { if ($('from').dataset.loc) $('from').select(); });
   $('addleg').onclick = () => addLegInput('').focus(); $('cleartrip').onclick = clearTrip;
   $('sortd').onclick = () => setSort('distance'); $('sortp').onclick = () => setSort('price'); setSort(sortMode);
   try { const sv = JSON.parse(lsGet('trip_v1')); if (sv && sv.dests && sv.dests.length > 1) { $('from').value = sv.from || ''; $('dest').value = sv.dests[0]; sv.dests.slice(1).forEach(addLegInput); } } catch (e) {} // saved trip: inputs restored, press Plan route
@@ -1399,6 +1415,7 @@ if (typeof document !== 'undefined') {
     if (src === 'browser' && carActive) return; // car position wins while it is fresh
     if (src === 'car') carActive = true;
     me = {latitude: l.latitude, longitude: l.longitude}; posSrc = src;
+    if (!$('from').value && !fromTouched) setLoc(); // first fix: the Start field defaults to My location
     if (map && meMarker) meMarker.setLatLng([me.latitude, me.longitude]);
     if (!last) { last = me; lastT = Date.now(); lastSrc = src; run(me); return; }
     const moved = hav([last.longitude, last.latitude], [me.longitude, me.latitude]), changed = src !== lastSrc;

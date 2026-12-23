@@ -333,6 +333,39 @@ button.sec,button.add,body.haspin .row button.nav,button.tl-send.sec,button.tl-b
 .tl-sendw .sendst,.tl-sent,.sendst{color:var(--sec)}.sendst.err{color:var(--err)}
 @media(min-width:900px){#f,#rf{order:-1}#f{margin:4px 0 4px}}
 @media(max-width:899px){#f,#rf{margin-bottom:8px}.seg{margin-bottom:8px}}
+
+/* ---- Round 2 (phone feedback): no horizontal scroll, one fixed card layout, sticky list label, My-location glyph, charge targets ---- */
+html,body,main{overflow-x:hidden;overscroll-behavior-x:none}main{touch-action:pan-y;max-width:100%}
+@media(max-width:899px){.grab{margin:0;width:100%}}
+h1{position:sticky;top:26px;z-index:5;margin:0!important;padding:6px 4px;background:rgba(28,28,30,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+@media(min-width:900px){h1{top:0}}
+/* card: header / name / status / price / address / hours / actions */
+.row{overflow-wrap:anywhere}
+.row>.net{flex:0 0 auto}.row>.net::after{content:' ·';margin-left:4px}
+.row>.dist{flex:1 1 0;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row>.srow{flex:1 1 100%;flex-wrap:wrap;margin-top:4px}.row>.srow .rck{margin-left:auto}
+.row>.srow .arr{order:3;flex:1 0 100%;font-size:var(--t2);font-weight:600;color:var(--fg);margin-top:2px}
+.row>.prc{flex:1 1 100%;justify-content:flex-start;text-align:left;min-height:20px}
+.row>.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.row>.bar>button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;padding:0 8px;gap:6px;font-size:var(--t2)!important}
+.row>.bar>.send{flex:1 0 100%}body.car .row>.bar>.send{flex:2 1 0}
+@media(max-width:359px){.row>.bar>button{font-size:0!important;gap:0}.row>.bar>button::before{width:22px!important;height:22px!important}}
+/* Start field: My-location glyph inside the field */
+#rf .fwrap{position:relative;flex:1 1 100%;display:flex}#rf .fwrap input{flex:1 1 100%;padding-right:48px}
+#locbtn{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:34px;height:34px;min-height:0;min-width:0;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:none;color:var(--sec);flex:none!important}
+body.car #locbtn{width:44px;height:44px;padding:0}
+#locbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#from[data-loc]+#locbtn{color:var(--fg)}#from[data-loc]+#locbtn svg{fill:currentColor}#from[data-loc]{font-weight:600}
+/* plan: charge targets lead the stop row */
+.tl-chg{font-weight:600;color:var(--fg)}
+.tl-nobatt{color:var(--sec);display:flex;align-items:center;gap:8px}.tl-nobatt input{width:80px;flex:none!important;min-height:36px!important;padding:0 10px!important}
+/* plan row: text column full width, chip + Send under it (the charge line never wraps) */
+.tl-item,body.car .tl-item{grid-template-columns:28px minmax(0,1fr)}body.car .tl-item{grid-template-columns:34px minmax(0,1fr)}
+.tl-start .tl-body{grid-column:2/-1}.tl-alts,.tl-step{grid-column:2/-1}
+.tl-side{grid-column:2;flex-direction:row;align-items:center;margin-top:8px}.tl-side .tl-chip{width:auto;flex:1 1 0}.tl-side .tl-act{flex:none}
+.tl-chg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-side .tl-act,.tl-side .tl-sendw{flex:none}.tl-side button.tl-send{min-width:80px;padding:0 16px}
+@media(min-width:900px){.row>.bar>.send{flex:1.4 1 0}}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <button id="pinbtn">Enter car PIN</button>
@@ -343,7 +376,7 @@ button.sec,button.add,body.haspin .row button.nav,button.tl-send.sec,button.tl-b
 <div class="seg" id="seg"><button id="segn" class="on">Nearby</button><button id="segr">Route</button></div>
 <div id="msg" aria-live="polite">Locating…</div>
 <form id="f"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="q" aria-label="ZIP or city, state" placeholder="ZIP or city, state" autocomplete="off" enterkeyhint="search"><button>Search</button></form>
-<form id="rf" class="hide"><input id="from" aria-label="Start location" placeholder="Start (blank = my location)" autocomplete="off"><input id="dest" aria-label="Destination" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><div id="legs"></div><button type="button" id="addleg" class="sec">Add leg</button><button>Plan route</button><button type="button" id="cleartrip" class="sec" hidden>Clear trip</button></form>
+<form id="rf" class="hide"><div class="fwrap"><input id="from" aria-label="Start location" placeholder="Start location" autocomplete="off"><button type="button" id="locbtn" aria-label="Use my location" title="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 20.5 3.5 12.8 20.5l-1.9-7.4z"/></svg></button></div><input id="dest" aria-label="Destination" placeholder="Destination, e.g. Tampa, FL" autocomplete="off" enterkeyhint="go"><div id="legs"></div><button type="button" id="addleg" class="sec">Add leg</button><button>Plan route</button><button type="button" id="cleartrip" class="sec" hidden>Clear trip</button></form>
 <div id="opts"><label id="ccsl"><input type="checkbox" id="ccs"> Also show CCS chargers</label>
 <div class="seg" id="sortseg" role="group" aria-label="Sort"><span class="sl">Sort:</span><button id="sortd" class="on">Distance</button><button id="sortp">Price</button></div></div>
 <div id="trip"></div><div id="fallback"></div>
