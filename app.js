@@ -714,8 +714,17 @@ async function loadPrices(list) { // never throws, never shows an error: failed 
     paintPrices();
   }
 }
-const SRC_TAG = {live: 'live', posted: 'posted', typical: 'typical', afdc: 'AFDC'};
-const srcTag = info => info.source === 'typical' && /app-only/i.test(info.notes || '') ? 'typical (app-only)' : SRC_TAG[info.source];
+const SRC_TAG = {live: 'live', posted: 'posted', afdc: 'AFDC'}; // typical/receipt/unknown carry their meaning in the price text itself
+const srcTag = info => SRC_TAG[info.source];
+const appOnly = info => /app-only/i.test(info.notes || '');
+// The one price string (card + plan row). null kind => 'Price not posted'. receipt (T2) renders only when present.
+function priceText(info, r) {
+  if (!info || r.kind === 'unknown') return 'Price not posted';
+  const base = r.kind === 'min' ? `$${r.rate.toFixed(2)}${r.hi > r.rate ? '–' + r.hi.toFixed(2) : ''}/min` : r.kind === 'park' ? `$${r.park.toFixed(2)}/hr parking` : `$${r.rate.toFixed(2)}/kWh`;
+  if (info.source === 'receipt' && r.kind === 'kwh') { const t = Date.parse(info.paid_at || info.fetched_at); return `You paid ${base}` + (t ? ' · ' + new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : ''); }
+  if (info.source === 'typical' && r.kind === 'kwh') return `~${base} typical` + (appOnly(info) ? ' · price in app' : '');
+  return base;
+}
 const dayLabel = d => Array.isArray(d) && d.length === 7 ? '' : d == null || d === '' || /^(all|any|daily)$/i.test(String(d)) ? '' : (Array.isArray(d) ? d.map(x => typeof x === 'number' ? DAYN[x] : x).join(',') : String(d)) + ' ';
 function paintRow(row, s) {
   paintPill(row, s);
@@ -729,9 +738,9 @@ function paintRow(row, s) {
     return;
   }
   const r = rateNow(info, Date.now());
-  if (r.kind === 'unknown') { p.classList.add('unk'); sp(p, 'pv', 'Price unknown'); }
+  if (r.kind === 'unknown') { p.classList.add('unk'); sp(p, 'pv', priceText(info, r)); }
   else {
-    sp(p, 'pv', r.kind === 'min' ? `$${r.rate.toFixed(2)}${r.hi > r.rate ? '–' + r.hi.toFixed(2) : ''}/min` : r.kind === 'park' ? `$${r.park.toFixed(2)}/hr parking` : `$${r.rate.toFixed(2)}/kWh`);
+    sp(p, 'pv', priceText(info, r));
     if (r.windowed) sp(p, 'sub', `· ${r.label ? r.label + ' ' : ''}until ${r.until}`);
     const tag = srcTag(info);
     if (tag) { const t = sp(p, 'tag ' + info.source, ''); if (info.source === 'live') t.append(Object.assign(document.createElement('i'), {className: 'dot'})); t.append(tag); if (info.notes) t.title = info.notes; }
@@ -1020,13 +1029,15 @@ function tlItem(it, next, last) {
     mk(body, 'div', 'pname tl-name', dn).title = c.name;
     mk(body, 'div', 'tl-sub tl-chg', `Arrive ${N0(c.arrive)}% → Charge to ${N0(c.chargeTo)}% · ${N0(c.minutes)} min`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(c.arriveAt)}`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
+    { const inf = priceCache.get(c.id), st = priceStatus.get(c.id), pr = c.pending ? 'Pricing…' : inf ? priceText(inf, rateNow(inf, c.arriveAt)) : st === 'fail' ? 'Price unknown' : 'Pricing…', ts = inf && Date.parse(inf.fetched_at);
+      mk(body, 'div', 'tl-det tl-price', pr + ((inf && (inf.source === 'live' || inf.source === 'posted') && ts) ? ' · ' + ago(ts) : '')); }
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
-    if (c.backup) { const bk = mk(body, 'button', 'tl-bk', 'Backup'), open = planBk === it.key; bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
+    if (c.backup) { const bk = mk(body, 'button', 'tl-bk'), open = planBk === it.key; mk(bk, 'span', 'tl-bkl', 'Backup: ' + displayName(c.backup.name, c.backup.net)); bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
       bk.onclick = e => { e.stopPropagation(); planBk = open ? null : it.key; focusKey = d.id; renderPlan(); }; }
     else if (!planFrozen) { const nb = mk(body, 'span', 'spill nobk'); nb.textContent = 'No backup'; nb.title = 'No other verified charger fits before and after this stop'; }
     const chip = mk(side, 'button', 'tl-chip' + (c.edited ? ' edited' : '')); chip.type = 'button'; chip.title = 'Change the charge level'; chip.setAttribute('aria-expanded', planEdit === c.id ? 'true' : 'false');
-    mk(chip, 'span', 'tl-c1', `${N0(c.minutes)} min → ${N0(c.chargeTo)}%`); const c2 = mk(chip, 'span', 'tl-c2', ''), k = c.cost, rt = k && (k.kind === 'kwh' || k.kind === 'min') ? `$${k.rate.toFixed(2)}/${k.kind === 'kwh' ? 'kWh' : 'min'}` : '';
-    mk(c2, 'span', 'tl-rec', 'Recommended · '); if (rt && !c.pending) mk(c2, 'span', 'tl-rate', rt + ' · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : k && k.cost != null ? '$' + k.cost.toFixed(2) : '—').title = costText(c); c2.title = 'Recommended charge';
+    const c2 = mk(chip, 'span', 'tl-c2', ''), k = c.cost; // the stop's minutes/% are already in the 'Arrive → Charge to' line
+    mk(c2, 'span', 'tl-rec', 'Recommended · '); mk(c2, 'span', 'tl-cost', c.pending ? 'Pricing…' : k && k.cost != null ? '$' + k.cost.toFixed(2) : '—').title = costText(c); c2.title = 'Recommended charge';
     chip.onclick = e => { e.stopPropagation(); planEdit = planEdit === c.id ? null : c.id; focusKey = d.id; renderPlan(); };
     if (planFrozen) chip.disabled = true;
     act = mk(side, 'div', 'tl-act'); if (hasPin()) act.append(tlSend(it, next));
@@ -1173,7 +1184,7 @@ function renderPlan0() {
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
   readyLine(p, items);
   if (totTxt) { const tt = el('tl-totals', totTxt); tt.id = 'plantotals'; tt.title = [totTip, /\$\d+\+/.test(totTxt) ? 'Some stops have no price yet; the total excludes them' : ''].filter(Boolean).join('\n');
-    if (CAR_MODE && totLong) { tt.textContent = totLong; if (tt.scrollWidth > tt.clientWidth + 1) tt.textContent = totTxt; } // long form only if it fits one line at 15 px
+    if (CAR_MODE && totLong) { tt.textContent = totLong; tt.style.whiteSpace = 'nowrap'; if (tt.scrollWidth > tt.clientWidth + 1) tt.textContent = totTxt; tt.style.whiteSpace = ''; } // measure on one line; the short form may then wrap, never clip // long form only if it fits one line at 15 px
     const av = avgRateLine(planNow); if (av) el('tl-avg', av).id = 'avgrate'; if (trade) el('tl-avg tl-trade', trade).id = 'tradeoff'; }
   { const tt = planFrozen ? '' : terrainLine(); if (tt) el('tl-terrain', tt).id = 'terrainline'; }
   const tl = el('tl', ''), start = document.createElement('div');
