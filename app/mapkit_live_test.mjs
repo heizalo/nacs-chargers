@@ -35,12 +35,14 @@ try {
     if (eng !== 'mapkit') { console.log('errs', await ev('JSON.stringify(window.__errs)')); }
     await sleep(9000); // nearby search + tiles
     const s = JSON.parse(await ev(`JSON.stringify((()=>{const m=document.getElementById('map'),r=m.getBoundingClientRect();return {canvas:m.querySelectorAll('canvas').length,leaf:m.querySelectorAll('.leaflet-tile').length,osm:m.classList.contains('osm'),rows:document.querySelectorAll('.row').length,
-      mk:[...m.querySelectorAll('div')].filter(d=>d.style&&d.style.borderRadius==='50%').length,errs:window.__errs,w:r.width,h:r.height}})())`));
+      mk:m.querySelectorAll('.np').length,errs:window.__errs,w:r.width,h:r.height}})())`));
     chk(name + ' canvas', s.canvas > 0, `canvas=${s.canvas} osm-class=${s.osm} leaflet-tiles=${s.leaf}`); chk(name + ' 0 JS errors', s.errs.length === 0, JSON.stringify(s.errs)); chk(name + ' rows', s.rows > 0, 'rows=' + s.rows);
     // every charger dot sits on its coordinate (anchor math): compare DOM centre to MapKit's own projection
     const al = JSON.parse(await ev(`JSON.stringify((()=>{if(!map||map.name!=='mapkit')return null;const m=map.raw,out=[];for(const [id,h] of markers){const ll=h.getLatLng(),p=m.convertCoordinateToPointOnPage(new mapkit.Coordinate(ll.lat,ll.lng));out.push([id,p.x,p.y]);}
-      const dots=[...document.querySelectorAll('#map div')].filter(d=>d.style.borderRadius==='50%'&&d.offsetWidth);let best=0,n=0;for(const [,x,y] of out){const d=dots.map(e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y)}).sort((a,b)=>a-b)[0];if(d!=null){n++;best=Math.max(best,d);}}return {n,maxOff:best,markers:out.length,dots:dots.length};})())`));
+      const dots=[...document.querySelectorAll('#map .np')].filter(d=>d.offsetWidth);let best=0,n=0;for(const [,x,y] of out){const d=dots.map(e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y)}).sort((a,b)=>a-b)[0];if(d!=null){n++;best=Math.max(best,d);}}return {n,maxOff:best,markers:out.length,dots:dots.length};})())`));
     chk(name + ' marker anchor', al && al.n > 0 && al.maxOff < 3, JSON.stringify(al));
+    { const nn = JSON.parse(await ev(`JSON.stringify({pins:[...document.querySelectorAll('#map .np')].map(e=>e.textContent).filter(Boolean).sort((a,b)=>a-b).join(),badges:[...document.querySelectorAll('.row .num')].map(e=>e.textContent).sort((a,b)=>a-b).join(),rec:(()=>{const b=document.getElementById('recentre').getBoundingClientRect();return b.width})()})`));
+      chk(name + ' numbered pins == card badges', nn.pins && nn.pins === nn.badges, nn.pins.slice(0, 40)); chk(name + ' recentre button', nn.rec >= (name === 'car' ? 56 : 44), String(nn.rec)); }
     // user drag: Follow/userMoved flips (programmatic moves never do)
     if (name === 'car') {
       const b = JSON.parse(await ev("JSON.stringify(document.getElementById('map').getBoundingClientRect())")), cx = b.left + b.width / 2, cy = b.top + b.height / 2, z0 = await ev('map.getZoom()'), c0 = JSON.parse(await ev('JSON.stringify(map.getCenter())'));
