@@ -1,0 +1,29 @@
+wide + car card (PIN set): {"cardH":128,"rr":[[345,575],[577,791],[793,1053]],"vis":2} | WIDE CARD OK
+checked dots: {"n":30,"posts":1,"dots":30,"ok":24,"typ":6,"red":0,"age":30,"titled":30,"w":"7px/7px","sum":"Prices checked just now · 24 live · 6 typical"}
+failed dots: {"n":30,"posts":1,"dots":0,"ok":0,"typ":0,"red":30,"age":0,"titled":0,"w":"7px/7px","sum":"Prices not checked · 30 failed"}
+PRICE flags: {"skeleton":true,"rows":true,"live":true,"red":true,"posted":true,"tier":true,"permin":true,"unknown":true,"parking":true,"typicalAppOnly":true,"chkOpen":true,"chkFail":true,"tier2330":true,"sort":true,"sortPersist":true,"sortBack":true,"fail":true}
+
+FAIL lines: 0 | OK lines: 43
+markers (35): ADAPT E2E OK, ADV OK, BACKUP E2E OK, CAR OK, CAR OVERFLOW OK, CCS OK, FOLLOW OK, GLASS OK, LEARN PAGE OK, MAPLOCK OK, NUMBERS OK, OFFLINE PLAN OK, OPT E2E OK, PACE E2E OK, PINBTN OK, PLAN30 OK, PLAN90 OK, PRECOND OK, PRICE OK, PRICES REAL OK, RATE OK, READY OK, RECENTRE OK, REGRESS OK, ROUND2 A OK ROUND2 B OK ROUND2 C OK ROUND2 D OK ROUND2 E OK, ROUND2 CAR OK, ROUND3 OK, SWAP OK, TERRAIN OK, TL OK, TRIP OK, TRUST OK, TRUST2 OK, WIDE CARD OK, WIDE OK
+
+--- tail ---
+OFFLINE local: {"ban":true,"n":1,"pill":true,"swHttp":true} OFFLINE PLAN OK
+TERRAIN: {"t1":{"kwh":64,"stops":2,"line":"Terrain and weather: +0% (48°F)","req":[{"n":59,"ts":1797872408}],"ready":"Ready car link OK · 2 of 2 stops verified"},"t13":{"kwh":84,"stops":3,"line":"Terr
+TERRAIN OK
+BACKUP: ["Backup · IONNA · Rechargery at Wawa · Futures Dr · +0.7 mi · 2 freeUse this stop","Backup · ChargePoint · FPL EVOLUTION FORTDRUM 1 · on route · 2 freeUse this stop"] | "Ready car link OK · 2
+BACKUP E2E OK
+ADAPT e2e: {"A":["Trip so far: 275 Wh/mi (plan 280)",false],"B":["Trip so far: 375 Wh/mi (plan 280)",true,"476636"],"C":["Trip so far: 825 Wh/mi (plan 280)","Consumption higher than planned — Destinat
+ADAPT E2E OK
+PACE e2e: {"B":[null,"Total 1 h 31 min · 85 mi · 1 charging stop · 7 kWh · $1","Driving 1 h 28 min · Charging 3 min · Average driving speed 58 mph · route estimate ×1.12"],"A":[0.8760439522159656,45,"
+PACE E2E OK
+RATE e2e: {"R":[["$0.37/kWh · $6.58"],"Average $0.37/kWh across 1 priced stop",0.37,1,1,true],"want":"Average $0.37/kWh across 1 priced stop","phone":[["$6.58"],true]}
+RATE OK
+OPT e2e: {"hs":[["Fastest",56,145],["Balanced",56,145],["Cheapest",56,145]],"O1":{"mode":"pm_balanced","tot":"Total 1 h 35 min · 85 mi · 1 charging stop · 18 kWh · $5","trade":"Cheapest picks the same
+OPT E2E OK
+CAR OVERFLOW: {"n":35,"bad":[],"car":true,"tot":"Total 1 h 35 min · 85 mi · 1 charging stop · 18 kWh · $5","totOk":true}
+CAR OVERFLOW OK
+ROUND2 phone: {"tag":"phone","dflt":"My location|1","glyph":{"typed":true,"after":"My location","loc":true,"inside":true,"sz":34},"clear":{"v":"","loc":false},"start":"{\"from\":\"\",\"s\":[-81.38,28.
+ROUND2 A OK ROUND2 B OK ROUND2 C OK ROUND2 D OK ROUND2 E OK
+ROUND2 car: {"tag":"car","dflt":"My location|1","glyph":{"typed":true,"after":"My location","loc":true,"inside":true,"sz":44},"clear":{"v":"","loc":false},"start":"{\"from\":\"\",\"s\":[-81.38,28.54]}
+ROUND2 CAR OK
+

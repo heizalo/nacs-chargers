@@ -76,14 +76,25 @@ try {
   await ev("document.querySelector('.row').scrollIntoView({block:'start'})");
   await shot('evidence/cards_phone.png', 390, 844, true);
   { // PRICE LABELS T1: one string per source, same .prc slot (paintRow on synthetic infos; receipt branch dormant until T2 sends it)
-    const L = await ev(`(()=>{const mk=info=>{const d=document.createElement('div');d.innerHTML='<div class="prc"></div><div class="pmeta"></div>';priceCache.set('zz',info);priceStatus.set('zz','done');paintRow(d,{id:'zz'});return d.querySelector('.prc').textContent};
+    const L = await ev(`(()=>{const mk=info=>{try{const d=document.createElement('div');d.innerHTML='<div class="prc"></div><div class="pmeta"></div>';priceCache.set('zz',info);priceStatus.set('zz','done');paintRow(d,{id:'zz'});return d.querySelector('.prc').textContent}catch(e){return 'ERR:'+e.message}};
       const b={ok:true,currency:'USD',price_kwh:0.52,source:'unknown',notes:'',fetched_at:new Date(Date.now()-120000).toISOString(),live:null};
       return {live:mk({...b,source:'live'}),posted:mk({...b,source:'posted'}),app:mk({...b,source:'typical',price_kwh:0.63,notes:'EVgo: app-only; typical national average.'}),oth:mk({...b,source:'typical',price_kwh:0.5,notes:'typical national average'}),afdc:mk({...b,source:'afdc'}),unk:mk({...b,price_kwh:null}),
         paid:mk({...b,source:'receipt',paid_at:'2026-12-20T15:00:00Z'}),min:mk({...b,price_kwh:null,source:'posted',tiers:[{start:null,price_min:0.37}]}),noPaid:!/You paid/.test(mk({...b,source:'posted'}))}})()`);
     console.log('price labels:', JSON.stringify(L));
-    const ok = /^\$0\.52\/kWh/.test(L.live) && /live.*2 min ago/.test(L.live) && /^\$0\.52\/kWh.*posted.*2 min ago/.test(L.posted) && L.app === '~$0.63/kWh typical · price in app' && L.oth === '~$0.50/kWh typical'
-      && /^\$0\.52\/kWh.*AFDC$/.test(L.afdc) && L.unk === 'Price not posted' && L.paid === 'You paid $0.52/kWh · Dec 20' && /\/min/.test(L.min) && L.noPaid;
+    const ok = /^\$0\.52\/kWh/.test(L.live) && /live.*2 min ago/.test(L.live) && /^\$0\.52\/kWh.*posted.*2 min ago/.test(L.posted) && L.app.replace(/checked.*$/,'') === '~$0.63/kWh typical · price in app' && L.oth.replace(/checked.*$/,'') === '~$0.50/kWh typical'
+      && /^\$0\.52\/kWh.*AFDC/.test(L.afdc) && L.unk.replace(/checked.*$/,'') === 'Price not posted' && L.paid.replace(/checked.*$/,'') === 'You paid $0.52/kWh · Dec 20' && /\/min/.test(L.min) && L.noPaid;
     if (!ok) fail('price labels');
+    { // price-checked dot: 4 states (checked-real green, checked-typical grey, pending ring, failed red) + age text, cards and plan rows
+      const D = await ev(`(()=>{const b={ok:true,currency:'USD',price_kwh:0.52,notes:'',live:null,fetched_at:new Date(Date.now()-180000).toISOString()};
+        const mk=(id,st,info)=>{const d=document.createElement('div');d.innerHTML='<div class="prc"></div><div class="pmeta"></div>';if(info)priceCache.set(id,info);else priceCache.delete(id);priceStatus.set(id,st);if(st==='done'||st==='fail')priceAt.set(id,Date.now()-180000);else priceAt.delete(id);paintRow(d,{id,ev_network:'Acme'});const p=d.querySelector('.prc'),i=p.querySelector(':scope > .pd');return {cls:i?i.className:'',first:p.firstChild===i,title:i?i.title:'',age:(p.querySelector(':scope > .age')||{}).textContent||'',w:i?getComputedStyle(i).width:''}};
+        const out={real:mk('c1','done',{...b,source:'live'}),typ:mk('c2','done',{...b,source:'typical',price_kwh:0.63,notes:'EVgo: app-only'}),ld:mk('c3','loading',null),fail:mk('c4','fail',null),none:mk('c5',undefined,null)};
+        const pl=document.createElement('div');priceCache.set('c1',{...b,source:'live'});priceStatus.set('c1','done');priceAt.set('c1',Date.now()-180000);chkMark(pl,'c1','age','Acme');out.plan=pl.firstChild.className+'|'+pl.lastChild.textContent;return out})()`);
+      console.log('checked dot states:', JSON.stringify(D));
+      const okd = D.real.cls === 'pd ok' && D.real.first && D.real.age === 'checked 3 min ago' && /^Price checked 3 min ago · live rate from Acme/.test(D.real.title)
+        && D.typ.cls === 'pd typ' && D.typ.age === 'checked 3 min ago' && /typical rate, real price is in the app$/.test(D.typ.title)
+        && D.ld.cls === 'pd ld' && D.ld.age === '' && D.fail.cls === 'pd fail' && D.fail.age === 'check failed' && D.none.cls === '' && D.plan === 'pd ok|checked 3 min ago';
+      if (!okd) fail('checked dot states'); else console.log('CHECKED DOT OK');
+    }
   }
   console.log(bad ? 'CARDS FAIL' : 'CARDS OK');
 } catch (e) { console.log('ERR', e); } finally { try { ws.close(); } catch (e) {} chrome.kill(); process.exit(0); }

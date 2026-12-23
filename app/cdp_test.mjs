@@ -308,8 +308,8 @@ try {
   console.log('price rows:', R.length, '| live:', live1?.price, '|', live0?.price, '| posted:', posted?.price, '| tier:', tier?.price, '| permin:', permin?.price, permin?.pm, '| unknown:', unk?.price);
   const priceFlags = {
     skeleton: skel > 0, rows: R.length > 4,
-    live: !!live1 && /live/.test(live1.price) && /2 min ago/.test(live1.price) && /1\/1 free/.test(live1.price) && /\$0\.40\/min after 10 min/.test(live1.pm) && /\$0\.50 session fee/.test(live1.pm),
-    red: !!live0 && /0\/2 free/.test(live0.price), posted: !!posted && /posted/.test(posted.price) && /2 min ago/.test(posted.price),
+    live: !!live1 && /live/.test(live1.price) && /checked just now/.test(live1.price) && /1\/1 free/.test(live1.price) && /\$0\.40\/min after 10 min/.test(live1.pm) && /\$0\.50 session fee/.test(live1.pm),
+    red: !!live0 && /0\/2 free/.test(live0.price), posted: !!posted && /posted/.test(posted.price) && /checked just now/.test(posted.price),
     tier: !!tier && /peak until 10 pm/.test(tier.price) && /Rates by time of day/.test(tier.pm) && /10 pm–8 am: \$0\.25\/kWh/.test(tier.pm),
     permin: !!permin && /per-minute state/.test(permin.pm), unknown: !!unk && !R.some(r => r.ld),
   };
@@ -317,9 +317,19 @@ try {
     const base={ok:true,currency:'USD',idle_fee:null,session_fee:null,fetched_at:new Date().toISOString(),live:null};
     return [mk({...base,source:'posted',price_kwh:0,parking_hr:0.85,tiers:null}),mk({...base,source:'typical',price_kwh:0.56,notes:'app-only; typical national average'})]})()`);
   console.log('parking/typical rows:', JSON.stringify(extra));
-  priceFlags.parking = /\$0\.85\/hr parking/.test(extra[0]) && !/0\.00\/kWh/.test(extra[0]); priceFlags.typicalAppOnly = /^~\$0\.56\/kWh typical · price in app$/.test(extra[1].split(' | ')[0]);
+  priceFlags.parking = /\$0\.85\/hr parking/.test(extra[0]) && !/0\.00\/kWh/.test(extra[0]); priceFlags.typicalAppOnly = /^~\$0\.56\/kWh typical · price in app$/.test(extra[1].split(' | ')[0].replace(/checked.*$/, ''));
   await ev("window.scrollTo(0,0)"); await sleep(500);
   fs0.writeFileSync('evidence/price_phone.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+  { // PRICE CHECKED dot: open => POST /prices (mocked); every card = dot checked-real|typical + 'checked' age; summary line; failed mock => red dots + 'N failed'
+    const CK = `(()=>{const rs=[...document.querySelectorAll('.row')];return {n:rs.length,posts:(window.__pbodies||[]).length,dots:rs.filter(r=>r.querySelector('.prc > .pd.ok,.prc > .pd.typ')).length,ok:rs.filter(r=>r.querySelector('.prc > .pd.ok')).length,typ:rs.filter(r=>r.querySelector('.prc > .pd.typ')).length,red:rs.filter(r=>r.querySelector('.prc > .pd.fail')).length,age:rs.filter(r=>/^checked (just now|\\d+ min ago)/.test((r.querySelector('.prc > .age')||{}).textContent||'')).length,titled:rs.filter(r=>/^Price checked/.test((r.querySelector('.prc > .pd')||{}).title||'')).length,w:(()=>{const d=document.querySelector('.row .prc > .pd');return d?getComputedStyle(d).width+'/'+getComputedStyle(d).height:''})(),sum:(document.getElementById('psum')||{}).textContent||''}})()`;
+    const A = await ev(CK); console.log('checked dots:', JSON.stringify(A));
+    priceFlags.chkOpen = A.posts >= 1 && A.n > 4 && A.dots === A.n && A.age === A.n && A.titled === A.n && A.w === '7px/7px' && A.ok > 0 && A.typ > 0
+      && A.sum === `Prices checked just now · ${A.ok} live · ${A.typ} typical`;
+    await ev("localStorage.__pm='fail'"); await send('Page.navigate', { url }); await sleep(4000);
+    const B = await ev(CK); console.log('failed dots:', JSON.stringify(B));
+    priceFlags.chkFail = B.posts >= 1 && B.n > 4 && B.red === B.n && B.dots === 0 && B.sum === `Prices not checked · ${B.n} failed`;
+    await ev("localStorage.__pm='slow'");
+  }
   await ev("localStorage.__fixdate='23:30'"); await send('Page.navigate', { url }); await sleep(9500);
   R = await rowsInfo(); const tier2 = R.find(r => /Rates by time of day/.test(r.pm));
   console.log('tier @23:30:', tier2?.price); priceFlags.tier2330 = !!tier2 && /\$0\.25\/kWh/.test(tier2.price) && /off-peak until 8 am/.test(tier2.price);
@@ -624,7 +634,7 @@ try {
     console.log(paceOk ? 'PACE E2E OK' : 'PACE E2E FAIL');
     // RATE: price every stop but the last (when there are >= 2), then chips show '$x/kWh · $y' and the summary line = sum($)/sum(kWh) of the priced stops
     await ev(`localStorage.removeItem('__terr');carData=null;localStorage.car_batt='30';renderPlan();const pl0=planNow.slice();cur.forEach(c=>{priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.80,source:'posted'});priceStatus.set(c.id,'done')});pl0.forEach((c,i)=>{if(pl0.length<2||i<planNow.length-1){priceCache.set(c.id,{status:(priceCache.get(c.id)||{}).status,price_kwh:0.37+0.04*i,source:'posted'});priceStatus.set(c.id,'done')}else{priceCache.delete(c.id);priceStatus.set(c.id,'fail')}});renderPlan();`); await sleep(500); // every other candidate is priced so the optimizer keeps the planned stops (an unpriced stop would otherwise be swapped for a priced one)
-    const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .pstop')].map(r=>(r.querySelector('.tl-price')||{innerText:''}).innerText.split(' · ')[0]+' · '+r.querySelector('.tl-c2').innerText.replace('Recommended · ','')),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
+    const R = await ev("(()=>{const pr=planNow.filter(c=>c.cost&&c.cost.cost!=null),kwh=pr.reduce((a,c)=>a+c.kwhAdded,0),sum=pr.reduce((a,c)=>a+c.cost.cost,0);return [[...document.querySelectorAll('#plan .pstop')].map(r=>(r.querySelector('.tl-price')||{innerText:''}).innerText.split('\\n')[0].split(' · ')[0]+' · '+r.querySelector('.tl-c2').innerText.replace('Recommended · ','')),(document.getElementById('avgrate')||{}).innerText||'',sum/kwh,pr.length,planNow.length,[...document.querySelectorAll('#plan .tl-c2')].every(e=>e.scrollWidth<=e.clientWidth+1)]})()");
     const nU = R[4] - R[3], want = `Average $${R[2].toFixed(2)}/kWh across ${R[3]} priced stop${R[3] === 1 ? '' : 's'}` + (nU ? ` · ${nU} stop${nU === 1 ? '' : 's'} unpriced` : '');
     const rateOk = R[3] >= 1 && R[0].slice(0, R[3]).every(t => /\$\d\.\d\d\/kWh · \$\d+\.\d\d$/.test(t)) && R[1] === want && R[5];
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(800);
