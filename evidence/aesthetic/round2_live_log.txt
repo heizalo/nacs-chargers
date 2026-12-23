@@ -1,0 +1,10 @@
+phone cards [{"tops":[660],"n":2,"rows":8,"arr":""},{"tops":[930],"n":2,"rows":8,"arr":""},{"tops":[1234],"n":2,"rows":8,"arr":""},{"tops":[1554],"n":2,"rows":8,"arr":""},{"tops":[1844],"n":2,"rows":8,"arr":""},{"tops":[2131],"n":2,"rows":8,"arr":""},{"tops":[2401],"n":2,"rows":8,"arr":""},{"tops":[2721],"n":2,"rows":8,"arr":""}]
+phone DIAG {"W":390,"doc":390,"body":390,"main":[388,388],"o":[]}
+phone from My location|1
+phone sheet full DIAG {"W":390,"doc":390,"body":390,"main":[388,388],"o":[]}
+phone cards [{"tops":[2463],"n":3,"rows":8,"arr":""},{"tops":[2751],"n":3,"rows":8,"arr":""},{"tops":[3021],"n":3,"rows":8,"arr":""},{"tops":[3325],"n":3,"rows":8,"arr":""},{"tops":[3645],"n":3,"rows":8,"arr":""},{"tops":[3990],"n":3,"rows":8,"arr":"Arrive 45% → charge to 65%"},{"tops":[4260],"n":3,"rows":8,"arr":""},{"tops":[4548],"n":3,"rows":8,"arr":""}]
+car cards [{"tops":[656,0],"n":2,"rows":8,"arr":""},{"tops":[901,0],"n":2,"rows":8,"arr":""},{"tops":[1178,0],"n":2,"rows":8,"arr":""},{"tops":[1475,0],"n":2,"rows":8,"arr":""},{"tops":[1746,0],"n":2,"rows":8,"arr":""},{"tops":[2011,0],"n":2,"rows":8,"arr":""},{"tops":[2256,0],"n":2,"rows":8,"arr":""},{"tops":[2552,0],"n":2,"rows":8,"arr":""}]
+car DIAG {"W":1200,"doc":1200,"body":1200,"main":[518,518],"o":[]}
+car from My location|1
+car sheet half DIAG {"W":1200,"doc":1200,"body":1200,"main":[518,518],"o":[]}
+car cards [{"tops":[2704,0],"n":3,"rows":8,"arr":""},{"tops":[2969,0],"n":3,"rows":8,"arr":""},{"tops":[3214,0],"n":3,"rows":8,"arr":""},{"tops":[3491,0],"n":3,"rows":8,"arr":""},{"tops":[3787,0],"n":3,"rows":8,"arr":""},{"tops":[4117,0],"n":3,"rows":8,"arr":"Arrive 45% → charge to 65%"},{"tops":[4362,0],"n":3,"rows":8,"arr":""},{"tops":[4626,0],"n":3,"rows":8,"arr":""}]
