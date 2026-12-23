@@ -268,7 +268,7 @@ body.car #carcard,body.car #plan,body.car #tripsum{padding:10px 18px}body.car #c
 /* phone: frosted bottom sheet, three snaps (peek: search only, half, full) */
 @media(max-width:899px){
 main{display:flex;flex-direction:column}main>*{flex:none}
-main,body.car main{left:8px;right:8px;bottom:8px;height:92vh;height:92dvh;max-width:none;margin:0;padding:0 12px calc(var(--off,0px) + 24px);border-radius:26px;transform:translateY(55%);will-change:transform}
+main,body.car main{left:0;right:0;bottom:0;height:92vh;height:92dvh;max-width:none;margin:0;padding:0 8px calc(var(--off,0px) + 24px);border-radius:22px 22px 0 0;transform:translateY(55%);will-change:transform}
 main[data-snap=peek]{overflow-y:hidden}
 main.dragging{user-select:none;-webkit-user-select:none}
 .grab{display:flex}
@@ -277,6 +277,7 @@ main>#seg,main>#msg{touch-action:none}
 main>*:not(.grab):not(#f):not(#rf){transition:opacity .2s}
 main[data-snap=peek]>*:not(.grab):not(#f):not(#rf){opacity:0;pointer-events:none}
 #plan,#carcard,#tripsum{scroll-margin-top:40px}
+main>.row,main>#list>.row,main>#f,main>#seg,main>#msg,main>#carcard,main>#plan,main>#tripsum{margin-left:0;margin-right:0}
 #mapctl{top:calc(12px + env(safe-area-inset-top))}
 }
 </style></head><body class="wide2"><div id="map"></div><main>
