@@ -411,7 +411,7 @@ function leafletEngine() {
   L.tileLayer(OSM_URL, {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(m); $('map').classList.add('osm');
   const fit = () => m.invalidateSize(); addEventListener('resize', fit); addEventListener('orientationchange', fit); setTimeout(fit, 300);
   const icon = (html, n) => L.divIcon({className: '', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2]});
-  const hnd = (l, n) => ({getLatLng: () => l.getLatLng(), move: ll => l.setLatLng(ll), set: html => l.setIcon(icon(html, n))});
+  const hnd = (l, n) => ({getLatLng: () => l.getLatLng(), move: ll => l.setLatLng(ll), set: html => l.setIcon(icon(html, n)), z: v => l.setZIndexOffset(v)});
   return {name: 'leaflet', raw: m,
     setView: (ll, z) => m.setView(ll, z == null ? m.getZoom() : z, {animate: false}), getZoom: () => m.getZoom(), getCenter: () => m.getCenter(),
     inView: ll => m.getBounds().contains(ll), panTo: ll => m.panTo(ll), fit: pts => m.fitBounds(pts, {padding: [40, 40], animate: false}),
@@ -449,7 +449,7 @@ function mapkitEngine() {
       clear() { m.removeAnnotations(g.a); m.removeOverlays(g.o); g.a = []; g.o = []; },
       line(pts, o) { const v = new mapkit.PolylineOverlay(pts.map(C), {style: new mapkit.Style({lineWidth: o.weight, strokeColor: o.color, strokeOpacity: o.opacity, lineCap: 'round', lineJoin: 'round'}), enabled: false}); m.addOverlay(v); g.o.push(v); },
       html(ll, html, n, o = {}) { const d = document.createElement('div'); d.style.cssText = `width:${n}px;height:${n}px`; d.innerHTML = html; const a = ann(g, ll, d, n, o);
-        return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), move: p => { a.coordinate = C(p); }, set: h => { d.innerHTML = h; }}; },
+        return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), move: p => { a.coordinate = C(p); }, set: h => { d.innerHTML = h; }, z: v => place(a, n, v)}; },
       dot(ll, o) { const d = document.createElement('div'); d.style.cssText = 'border-radius:50%;box-sizing:border-box;border-style:solid'; const a = ann(g, ll, d, 2 * o.r, o);
         return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), style(s) { const n = 2 * s.r + s.weight; d.style.width = d.style.height = n + 'px'; d.style.borderWidth = s.weight + 'px';
           d.style.borderColor = s.opacity ? s.color : 'transparent'; d.style.background = s.fill; d.style.opacity = s.fillOpacity; d.style.visibility = s.opacity || s.fillOpacity ? 'visible' : 'hidden'; place(a, n, s.front ? 900 : 500); }}; }}; }};
@@ -472,7 +472,7 @@ async function startMapkit() { // resolves with a ready engine, rejects (-> Leaf
 let fitNext = true, userMoved = false, follow = false, progr = false, carMk = null, recBtn = null, lastDraw = null;
 const refit = () => { fitNext = true; userMoved = false; };
 const mv = fn => { progr = true; try { fn(); } finally { progr = false; } };
-const syncRec = () => { if (recBtn) recBtn.style.display = CAR_MODE && carMk && !follow ? 'flex' : 'none'; };
+const syncRec = () => { if (recBtn) recBtn.classList.toggle('on', follow); }; // button is always visible; accent = Follow active
 const carHtml = h => `<div class="carpin">${typeof h === 'number' ? `<i class="arr" style="transform:rotate(${h}deg)"></i>` : ''}<div class="pin"></div></div>`;
 // Car marker (blue dot + heading arrow) follows the latest /car fix; the map re-centres on it (same zoom) while Follow is on.
 function updateCarOnMap() {
@@ -486,7 +486,7 @@ const $ = id => document.getElementById(id);
 function setEngine(e) { // install an engine and replay what was drawn before it was ready (or before a fallback)
   map = e; layer = e.group(); topLayer = e.group(); planLayer = e.group(); carMk = null; follow = CAR_MODE; fitNext = true;
   e.onUser(() => { if (progr) return; userMoved = true; follow = false; syncRec(); });
-  window.__mapEngine = e.name; window.__mapReady = true;
+  window.__mapEngine = e.name; window.__mapReady = true; syncRec();
   if (lastDraw) drawMap(...lastDraw); drawPlan(); updateCarOnMap();
 }
 function useLeaflet() {
@@ -494,16 +494,25 @@ function useLeaflet() {
   if (typeof L === 'undefined') { $('map').style.display = 'none'; return; }
   setEngine(leafletEngine());
 }
+function recentre() { // car fix when fresh, else the browser fix; same zoom; car mode also turns Follow back on. Never queries AFDC.
+  const f = carFix() || me; if (!map || !f) { $('msg').className = ''; $('msg').textContent = 'Locating…'; return; }
+  follow = CAR_MODE; userMoved = false; mv(() => map.setView([f.latitude, f.longitude], null)); if (CAR_MODE) updateCarOnMap(); syncRec();
+}
 function initMap() {
-  if (CAR_MODE) { recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.textContent = 'Re-centre'; recBtn.style.display = 'none';
-    recBtn.onclick = e => { e.stopPropagation(); follow = true; userMoved = false; updateCarOnMap(); syncRec(); };
-    ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => recBtn.addEventListener(t, e => e.stopPropagation())); $('map').append(recBtn); }
+  recBtn = document.createElement('button'); recBtn.id = 'recentre'; recBtn.setAttribute('aria-label', 'Re-centre on my location');
+  recBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.2 20.5 3.5 12.8 21l-1.9-7.9z" fill="currentColor"/></svg>';
+  recBtn.onclick = e => { e.stopPropagation(); recentre(); };
+  ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => recBtn.addEventListener(t, e => e.stopPropagation())); $('map').append(recBtn);
   if (!USE_MAPKIT) return useLeaflet();
   startMapkit().then(setEngine, () => { if (!map) useLeaflet(); });
 }
 const ACC = '#2997ff', youHtml = '<div class="pin"></div>', youSz = () => CAR_MODE ? 28 : 20;
-function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId, planned = planIds.has(id), dim = planIds.size > 0 && !planned && !sel && !stops.has(id); // planned chargers are the numbered markers; the rest recede
-  m.style({r: CAR_MODE ? (sel ? 17 : dim ? 4 : 14) : (sel ? 10 : dim ? 3 : 7), color: '#fff', weight: dim ? 0 : 2.5, opacity: planned ? 0 : 1, fill: dim ? '#8e8e93' : sel ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', fillOpacity: planned ? 0 : dim ? .6 : 1, front: sel}); }
+let numOf = new Map(); // station id -> list number (1..N in the displayed order); the card badge and the map pin share it
+const pinCol = id => id === selId ? ACC : stops.has(id) ? '#34c759' : showCcs ? (hasNacs.get(id) ? '#ff3b30' : '#8e8e93') : '#1d1d1f', PIN_BOX = () => CAR_MODE ? 36 : 28;
+function styleMarker(id) { const m = markers.get(id); if (!m) return; const sel = id === selId, planned = planIds.has(id), dim = planIds.size > 0 && !planned && !sel && !stops.has(id); // planned chargers show their stop marker instead; the rest recede
+  const d = CAR_MODE ? (sel ? 34 : dim ? 22 : 28) : (sel ? 26 : dim ? 18 : 22), col = dim ? '#8e8e93' : pinCol(id), n = numOf.get(id) ?? '';
+  m.set(planned ? '' : `<div class="npw"><div class="np" style="width:${d}px;height:${d}px;background:${col};font-size:${Math.max(10, Math.round(d * .5))}px;opacity:${dim ? .75 : 1}">${n}</div></div>`); m.z(sel ? 900 : 500);
+  const b = document.querySelector('#st' + CSS.escape(id) + ' .num'); if (b) b.style.background = col; }
 function select(id, scroll) {
   const prev = selId; selId = id; document.querySelectorAll('.row.hl').forEach(e => e.classList.remove('hl'));
   const e = $('st' + id); if (e) { e.classList.add('hl'); if (scroll) e.scrollIntoView({behavior: 'smooth', block: 'center'}); }
@@ -518,7 +527,7 @@ function drawMap(stations, line, extra) {
   (extra || []).forEach(l => { layer.line(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}); l.forEach(p => pts.push([p[1], p[0]])); });
   if (line) { layer.line(line.map(p => [p[1], p[0]]), {color: ACC, weight: 10, opacity: .2, interactive: false}); layer.line(line.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: 1}); line.forEach(p => pts.push([p[1], p[0]])); }
   stations.forEach(s => {
-    const m = layer.dot([s.latitude, s.longitude], {r: CAR_MODE ? 14 : 7, tip: networkLabel(s.ev_network) + ' · ' + displayName(s.station_name, s.ev_network), click: () => highlight(s.id)}); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id); pts.push([s.latitude, s.longitude]);
+    const m = layer.html([s.latitude, s.longitude], '', PIN_BOX(), {tip: networkLabel(s.ev_network) + ' · ' + displayName(s.station_name, s.ev_network), click: () => highlight(s.id)}); markers.set(s.id, m); hasNacs.set(s.id, !!plugs(s, 'TESLA')); styleMarker(s.id); pts.push([s.latitude, s.longitude]);
   });
   if (fitNext && pts.length) mv(() => { if (stations.length || line) { map.fit(pts); fitNext = false; } else map.setView(pts[0], 11); });
 }
@@ -576,14 +585,15 @@ function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS 
 function btn(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; }
 
 function render(stations) {
-  cur = stations; const list = $('list'); list.textContent = '';
+  cur = stations; const list = $('list'); list.textContent = ''; numOf = new Map();
   const view = sortMode === 'price' ? stations.map((s, i) => [s, i, priceKey(priceCache.get(s.id), Date.now())]).sort((a, b) => a[2] - b[2] || a[1] - b[1]).map(x => x[0]) : stations; // unknown price (Infinity) last
-  view.forEach(s => {
-    s.id = s.id ?? s.station_name;
+  view.forEach((s, k) => {
+    s.id = s.id ?? s.station_name; numOf.set(s.id, k + 1);
     const addr = addrOf(s);
     const d = document.createElement('div'); d.className = 'row' + (s.id === selId ? ' hl' : ''); d.id = 'st' + s.id;
     d.onclick = e => { if (!e.target.closest('button,a')) select(s.id, false); };
     const line = (cls, txt) => { const e = document.createElement('div'); e.className = cls; e.textContent = txt; d.append(e); return e; };
+    const nb = document.createElement('span'); nb.className = 'num'; nb.textContent = k + 1; nb.setAttribute('aria-label', 'Charger ' + (k + 1)); d.append(nb);
     line('net', networkLabel(s.ev_network));
     line('name', displayName(s.station_name, s.ev_network)).title = s.station_name;
     const pt = showCcs ? plugText(s) : nacs(s);
@@ -602,7 +612,7 @@ function render(stations) {
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
     d.append(bar); list.append(d); paintRow(d, s);
   });
-  if (mode === 'nearby') drawMap(stations, null);
+  if (mode === 'nearby') drawMap(stations, null); else markers.forEach((m, id) => styleMarker(id)); // route mode: the map is drawn elsewhere, just renumber
   if (stations.length) loadPrices(stations);
 }
 

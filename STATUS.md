@@ -142,3 +142,9 @@
 - Page: `mapkitEngine()` / `leafletEngine()` adapter in app.js (setView/getZoom/getCenter/inView/panTo/fit/onUser/group); `USE_MAPKIT` (localStorage `use_mapkit==='0'` disables). Any failure (script load, 4 s token timeout, init/auth error) falls back to Leaflet/OSM silently. `window.__mapEngine` = 'mapkit'|'leaflet'.
 - localhost can't get Apple tiles (token origin pinned), so cdp_test/cards_test mock /mapkit_token 503 -> Leaflet path; `MAPKIT=0` forces use_mapkit=0. Real check: `node app/mapkit_live_test.mjs` (live URL; `LOCAL=1` serves local files over the live origin). Screenshots: evidence/mapkit_{car,phone}.png.
 - sw.js bypasses apple-mapkit.com / apple.com and /mapkit_token.
+
+## 2026-12-22 Numbered chargers + always-on Re-centre (Worker)
+- List order (after Distance|Price sort) = numbers 1..N. Each card has a round `.num` badge (24 px phone / 32 px car, white digit on the marker colour); each map pin is a numbered circle (`.np`, 22 px phone / 28 px car; selected larger, accent; dim when a plan is active) built through `group.html()` so it works on both engines (Leaflet divIcon, MapKit custom-DOM Annotation). Re-sort/re-render renumber both in the same render (`numOf` map). Planned stops keep their stop markers (the underlying pin is hidden); their cards still carry the list number.
+- `#recentre` is a permanent round location-arrow button bottom-right of the map (44 px phone / 56 px car, aria-label "Re-centre on my location"); accent colour while Follow is on, grey otherwise. Tap = car fix (fresh /car) else browser fix, same zoom; car mode also re-enables Follow. No fix yet -> "Locating…" in the status line. No AFDC query.
+- Tests: new e2e markers NUMBERS OK, RECENTRE OK. Re-targeted (not loosened): FOLLOW/MAPLOCK read the button's `on` class + display:flex instead of display none/flex, since the button is never hidden.
+- Untested: MapKit pin tap on a real phone/car; real car GPS recentre.

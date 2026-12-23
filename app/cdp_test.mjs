@@ -183,22 +183,45 @@ try {
 
   // ---- FOLLOW + MAPLOCK (car mode, /car mocked by __carmock/__cp): car marker follows fixes; user zoom survives refresh/re-render; Re-centre restores ----
   { await ev("localStorage.tesla_pin='000000'; localStorage.__carmock='online'; localStorage.__cp='28.5421,-81.3790,90'"); await send('Page.navigate', { url: carUrl }); await sleep(9000);
-    const st = () => ev(`(()=>{const c=map.getCenter();return {z:map.getZoom(),lat:c.lat,lng:c.lng,car:carMk?[carMk.getLatLng().lat,carMk.getLatLng().lng]:null,arrow:!!document.querySelector('.carpin .arr'),follow,rec:getComputedStyle(document.getElementById('recentre')).display,recH:document.getElementById('recentre').getBoundingClientRect().height}})()`);
+    const st = () => ev(`(()=>{try{const c=map.getCenter();return {z:map.getZoom(),lat:c.lat,lng:c.lng,car:carMk?[carMk.getLatLng().lat,carMk.getLatLng().lng]:null,arrow:!!document.querySelector('.carpin .arr'),follow,rec:getComputedStyle(document.getElementById('recentre')).display,on:document.getElementById('recentre').classList.contains('on'),recH:document.getElementById('recentre').getBoundingClientRect().height}}catch(e){return {err:String(e.stack||e)}}})()`);
     const near = (a, b) => Math.abs(a - b) < 1e-4;
     const a0 = await st(); console.log('follow start:', JSON.stringify(a0));
     await ev("localStorage.__cp='28.60,-81.30,180'; fetchCar(false)"); await sleep(1500);
     const a1 = await st(); console.log('follow after 2nd fix:', JSON.stringify(a1));
-    const fOk = a0.car && a1.car && near(a0.car[0], 28.5421) && near(a1.car[0], 28.60) && Math.abs(a1.lat - 28.60) < 1e-3 && Math.abs(a1.lng + 81.30) < 1e-3 && a1.arrow && a1.follow && a1.rec === 'none' && near(a1.z, a0.z);
+    const fOk = a0.car && a1.car && near(a0.car[0], 28.5421) && near(a1.car[0], 28.60) && Math.abs(a1.lat - 28.60) < 1e-3 && Math.abs(a1.lng + 81.30) < 1e-3 && a1.arrow && a1.follow && a1.rec === 'flex' && a1.on && near(a1.z, a0.z);
     console.log(fOk ? 'FOLLOW OK' : 'FOLLOW FAIL');
     // a user gesture (zoomstart outside mv) turns Follow off and shows Re-centre; zoom 14 + centre must survive a /car refresh and list re-renders
     await ev("map.setView([28.50,-81.20],14)"); await sleep(1200); const z1 = await st();
     await ev("localStorage.__cp='28.70,-81.10,10'; fetchCar(false)"); await sleep(1500);
     await ev("render(cur); setSort(sortMode==='price'?'distance':'price'); setSort('distance'); dispatchEvent(new Event('resize'))"); await sleep(1500);
     const z2 = await st(); console.log('maplock before/after:', JSON.stringify(z1), JSON.stringify(z2));
-    const lOk = z2.z === 14 && near(z2.lat, z1.lat) && near(z2.lng, z1.lng) && !z2.follow && z2.rec === 'flex' && z2.recH >= 56 && near(z2.car[0], 28.70);
+    const lOk = z2.z === 14 && near(z2.lat, z1.lat) && near(z2.lng, z1.lng) && !z2.follow && z2.rec === 'flex' && !z2.on && z2.recH >= 56 && near(z2.car[0], 28.70);
     await ev("document.getElementById('recentre').click()"); await sleep(1000); const z3 = await st(); console.log('after Re-centre:', JSON.stringify(z3));
-    console.log(lOk && near(z3.lat, 28.70) && near(z3.lng, -81.10) && z3.follow && z3.z === 14 && z3.rec === 'none' ? 'MAPLOCK OK' : 'MAPLOCK FAIL');
+    console.log(lOk && near(z3.lat, 28.70) && near(z3.lng, -81.10) && z3.follow && z3.z === 14 && z3.rec === 'flex' && z3.on ? 'MAPLOCK OK' : 'MAPLOCK FAIL');
     await ev("localStorage.removeItem('__cp'); localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock')"); }
+
+  // ---- NUMBERS + RECENTRE (Leaflet fallback on localhost; the live MapKit page is checked by mapkit_live_test.mjs) ----
+  { await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('__carmock'); localStorage.removeItem('__cp'); localStorage.setItem('sort_mode','distance'); localStorage.removeItem('plan_v1'); localStorage.removeItem('trip_v1')"); // a restored plan would swap its stops' pins for stop markers
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await send('Page.navigate', { url }); await sleep(10000);
+    const chk = () => ev(`(()=>{const rows=[...document.querySelectorAll('.row')],pins={};
+      map.raw.eachLayer(l=>{const h=l.options&&l.options.icon&&l.options.icon.options.html;const m=h&&/class="np"[^>]*>(\\d+)</.exec(h);if(m)pins[m[1]]=[l.getLatLng().lat,l.getLatLng().lng]});
+      let ok=rows.length>0,why='';rows.forEach((r,k)=>{const n=r.querySelector('.num'),s=cur.find(x=>'st'+x.id===r.id),p=pins[k+1];
+        if(!n||n.textContent!=String(k+1)){ok=false;why+=' badge'+k}else if(!p||!s||Math.abs(p[0]-s.latitude)>1e-6||Math.abs(p[1]-s.longitude)>1e-6){ok=false;why+=' pin'+k}});
+      return {rows:rows.length,pins:Object.keys(pins).length,ok,why,tesla:rows.filter(r=>/tesla/i.test(r.querySelector('.net').textContent)).length,bw:rows[0]&&rows[0].querySelector('.num').getBoundingClientRect().width,order:rows.map(r=>r.id).join()}})()`);
+    const n1 = await chk(); await ev("setSort('price')"); await sleep(2500); const n2 = await chk(); await ev("setSort('distance')"); await sleep(1500); const n3 = await chk();
+    console.log('numbers phone:', JSON.stringify(n1), '| after price sort:', JSON.stringify({ ...n2, order: n2.order !== n1.order }), '| back:', n3.ok);
+    console.log(n1.ok && n2.ok && n3.ok && n1.rows > 2 && n1.pins === n1.rows && n2.pins === n2.rows && n1.tesla === 0 && n2.tesla === 0 && n1.bw >= 24 && n2.order !== n1.order ? 'NUMBERS OK' : 'NUMBERS FAIL');
+    const rc = async tag => { const r = await ev(`(()=>{const b=document.getElementById('recentre'),q=b.getBoundingClientRect();return {vis:getComputedStyle(b).display!=='none'&&q.width>0,w:q.width,h:q.height,label:b.getAttribute('aria-label')}})()`);
+      await ev("map.raw.setView([29.3,-80.4], map.getZoom(), {animate:false})"); await sleep(600);
+      const far = await ev("map.getCenter().lat"); await ev("document.getElementById('recentre').click()"); await sleep(1200);
+      const o = await ev("({lat:map.getCenter().lat,lng:map.getCenter().lng,me:[me.latitude,me.longitude],follow,on:document.getElementById('recentre').classList.contains('on')})");
+      const ok = r.vis && r.w >= (tag === 'car' ? 56 : 44) && r.h >= (tag === 'car' ? 56 : 44) && r.label === 'Re-centre on my location' && far > 29 && Math.abs(o.lat - o.me[0]) < .01 && Math.abs(o.lng - o.me[1]) < .01 && (tag !== 'car' || (o.follow && o.on));
+      console.log('recentre', tag, JSON.stringify({ ...r, far, ...o })); return ok; };
+    const rp = await rc('phone');
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    await send('Page.navigate', { url: carUrl }); await sleep(9000); const rcar = await rc('car');
+    console.log(rp && rcar ? 'RECENTRE OK' : 'RECENTRE FAIL'); }
   // ---- REGRESSION (QA fixes): /car hang, send guard, route race, trip/plan layout, plan settings. /car and /send are fully mocked. ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;let osrmN=0;window.__rgSends=0;window.fetch=function(u,o){const s=String(u);
     const J=(b,st)=>new Response(JSON.stringify(b),{status:st||200,headers:{'Content-Type':'application/json'}});

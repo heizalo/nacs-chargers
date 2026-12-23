@@ -32,3 +32,4 @@
 
 - [worker] KV write diet shipped: cron */30, write-on-change everywhere, `kv_writes` in /selftest?light=1. Charging samples are now 30-min on free tier. App untouched.
 - [worker+app] Apple MapKit JS map shipped behind flag (use_mapkit=0 -> Leaflet), Worker GET /mapkit_token; Leaflet fallback automatic. See STATUS.md.
+- 2026-12-22 [app] Numbered chargers (card badge == map pin, both engines) + always-visible Re-centre button shipped; e2e NUMBERS OK, RECENTRE OK. See STATUS.md.
