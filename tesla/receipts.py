@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Charging receipts -> Worker /prices/ingest (Mac-side; run by cron, no human needed).
+
+  python3 tesla/receipts.py --emails tesla/fixtures/receipts            # dry run (default): parse + geocode + print table
+  python3 tesla/receipts.py --emails DIR --post                        # also POST to the Worker (PIN from ~/.secrets/tesla/pin.txt)
+  python3 tesla/receipts.py --gmail [--post]                           # search Gmail (last 180 d); skips cleanly if auth is invalid
+  python3 tesla/receipts.py --tesla                                    # stub: needs tesla/charging_scope_ok (re-consent first)
+
+Ingest row: {network,lat,lon,price_kwh,kwh,total,paid_at,source:'receipt'}. `network` uses AFDC ids so the Worker can match.
+Only station addresses are sent (geocoded to lat/lon); no name/email/card data ever leaves the Mac except the PIN header to our Worker.
+"""
+import argparse, email, email.policy, email.utils, hashlib, html, json, os, re, subprocess, sys, tempfile, time
+import urllib.parse, urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CACHE = HERE / "geocode_cache.json"
+POSTED = HERE / "receipts_posted.json"  # dedupe so the weekly cron never double-posts
+FLAG = HERE / "charging_scope_ok"
+PIN_FILE = Path.home() / ".secrets/tesla/pin.txt"
+GOOGLE_API = Path.home() / ".hermes/skills/productivity/google-workspace/scripts/google_api.py"
+WORKER = "https://tesla-send.heizalo.workers.dev"
+UA = "nacs-chargers-receipts/1.0 (personal EV price logger)"
+
+# network id (AFDC style) -> (sender-domain fragments, body keywords). Formats: EA is a public verbatim sample (label/value lines);
+# the rest are inferred from the networks' help pages (kWh, rate, total, address) so the parser is label-driven, not layout-driven.
+NETWORKS = {
+    "EVGO": (["evgo.com"], ["evgo"]),
+    "ChargePoint Network": (["chargepoint.com"], ["chargepoint"]),
+    "Electrify America": (["electrifyamerica.com"], ["electrify america"]),
+    "Blink Network": (["blinkcharging.com", "blinknetwork.com", "semaconnect.com"], ["blink charging", "blink network"]),
+    "Shell Recharge": (["shellrecharge.com", "newmotion.com", "greenlots.com"], ["shell recharge"]),
+    "FLO": (["flo.com", "addenergie.com"], ["flo "]),
+    "RED_E": (["rede.", "redecharging", "reddenergy"], ["red e charging", "red e "]),
+    "ZEFNET": (["zefenergy.com", "zefnet"], ["zef energy", "zefnet"]),
+    "EV Connect": (["evconnect.com"], ["ev connect"]),
+}
+SENDER_QUERY = "(" + " OR ".join(sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")})) + ")"
+GMAIL_QUERY = f"(from:{SENDER_QUERY} OR subject:(charging receipt)) newer_than:180d"
+
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+NUM = r"([\d,]*\.?\d+)"
+MONEY = r"\$\s*([\d,]+(?:\.\d{1,2})?)"
+
+
+def to_text(msg):
+    """Plain text of an email.Message (prefers text/plain; strips HTML otherwise)."""
+    if msg.is_multipart():
+        part = msg.get_body(("plain", "html"))
+        raw = part.get_content() if part else ""
+        is_html = part is not None and part.get_content_type() == "text/html"
+    else:
+        raw, is_html = msg.get_content(), msg.get_content_type() == "text/html"
+    if is_html or re.search(r"<(table|br|p|div)\b", raw, re.I):
+        raw = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|h\d|li)>", "\n", raw)
+        raw = re.sub(r"(?i)</t[dh]>", "  ", raw)
+        raw = re.sub(r"(?s)<(script|style).*?</\1>", "", raw)
+        raw = html.unescape(re.sub(r"<[^>]+>", "", raw))
+    return re.sub(r"[ \t\xa0]+", " ", raw)
+
+
+def detect_network(sender, subject, body):
+    s = sender.lower()
+    for net, (doms, _) in NETWORKS.items():
+        if any(d in s for d in doms):
+            return net
+    blob = (subject + " " + body[:1500]).lower()  # forwarded mail: From is Sol, so fall back to the text
+    for net, (_, kws) in NETWORKS.items():
+        if any(k in blob for k in kws):
+            return net
+    return None
+
+
+def num(s):
+    return float(s.replace(",", ""))
+
+
+def first(pats, text, flags=re.I):
+    for p in pats:
+        m = re.search(p, text, flags)
+        if m:
+            return m
+    return None
+
+
+def parse_when(body, header_date):
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:,?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*[AP]M))?", body, re.I)
+    day = None
+    if m:
+        day = datetime(int(m[3]), int(m[1]), int(m[2]))
+        t = m[4]
+    else:
+        m = re.search(r"\b(%s)[a-z]*\.? (\d{1,2}),? (\d{4})(?:,?\s+(?:at )?(\d{1,2}:\d{2}(?::\d{2})?\s*[AP]M))?" % "|".join(MONTHS), body, re.I)
+        if m:
+            day = datetime(int(m[3]), MONTHS.index(m[1].lower()) + 1, int(m[2]))
+            t = m[4]
+        else:
+            m = re.search(r"\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?", body)
+            if m:
+                day, t = datetime(int(m[1]), int(m[2]), int(m[3])), m[4]
+    if day is None:
+        return header_date.isoformat(timespec="seconds") if header_date else None
+    if t:
+        t = t.upper().replace(" ", "")
+        for f in ("%I:%M:%S%p", "%I:%M%p", "%H:%M"):
+            try:
+                tt = datetime.strptime(t, f)
+                day = day.replace(hour=tt.hour, minute=tt.minute, second=tt.second)
+                break
+            except ValueError:
+                pass
+    elif header_date and header_date.date() == day.date():
+        return header_date.isoformat(timespec="seconds")
+    return day.astimezone().isoformat(timespec="seconds")  # shortcut: naive receipt time = Mac's local tz, fine while Sol is home-zone
+
+
+ADDR = re.compile(r"(\d{1,6}[ ]+[A-Za-z][^\n,]{2,50}?)[,\s]*\n?\s*([A-Za-z][A-Za-z .'-]{1,30}),\s*([A-Za-z]{2,}\.?)\s+(\d{5})")
+
+
+def parse_text(text, sender="", subject="", header_date=None):
+    """-> dict (network, name, address, kwh, total, price_kwh, paid_at) or None when it isn't a priced receipt."""
+    net = detect_network(sender, subject, text)
+    m = first([r"(?:total energy delivered|energy delivered|energy (?:used|consumed|dispensed)|kwh delivered|total energy)\s*[:\-]?\s*" + NUM + r"\s*kwh",
+               r"\b" + NUM + r"\s*kwh\b"], text)
+    kwh = num(m[1]) if m else None
+    m = first([r"(?:total paid|total amount(?: paid| charged)?|amount (?:paid|charged)|total (?:cost|charged|due)|grand total|order total)\s*[:\-]?\s*" + MONEY,
+               r"\btotal\b\s*[:\-]?\s*" + MONEY], text)
+    total = num(m[1]) if m else None
+    rate = first([r"(?:charging price|price per kwh|energy rate|rate|price)\s*[:\-]?\s*" + MONEY + r"\s*(?:/|per)\s*kwh", MONEY + r"\s*(?:/|per)\s*kwh"], text)
+    price = num(rate[1]) if rate else None
+    if price is None and kwh:  # energy-only line beats total (which carries session fee + tax)
+        m = first([r"(?:charging cost|energy (?:cost|charge|fee)|electricity)\s*[:\-]?\s*" + MONEY], text)
+        price = num(m[1]) / kwh if m else (total / kwh if total else None)
+    if net is None or not kwh or kwh < 0.5 or price is None or price <= 0:
+        return None
+    am = ADDR.search(text)
+    address = name = None
+    if am:
+        address = f"{am[1].strip()}, {am[2].strip()}, {am[3].strip('.')} {am[4]}"
+        prev = [l.strip() for l in text[:am.start()].splitlines() if l.strip()]
+        name = prev[-1][:60] if prev and len(prev[-1]) < 60 else None
+    return dict(network=net, name=name, address=address, kwh=round(kwh, 3), total=total, price_kwh=round(price, 4), paid_at=parse_when(text, header_date))
+
+
+def parse_message(raw_bytes_or_str):
+    """Accepts .eml bytes/str, or a bare .txt (parsed as headers-less message)."""
+    msg = email.message_from_bytes(raw_bytes_or_str, policy=email.policy.default) if isinstance(raw_bytes_or_str, bytes) \
+        else email.message_from_string(raw_bytes_or_str, policy=email.policy.default)
+    try:
+        hd = email.utils.parsedate_to_datetime(msg["Date"]) if msg["Date"] else None
+    except (TypeError, ValueError):
+        hd = None
+    return parse_text(to_text(msg), str(msg["From"] or ""), str(msg["Subject"] or ""), hd)
+
+
+def geocode(addr, cache):
+    k = addr.lower()
+    if k in cache:
+        return cache[k]
+    time.sleep(1.1)  # Nominatim policy: max 1 request/second
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({"q": addr, "format": "json", "limit": 1, "countrycodes": "us"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=20) as r:
+            j = json.load(r)
+        cache[k] = [float(j[0]["lat"]), float(j[0]["lon"])] if j else None
+    except Exception as e:  # network blip: don't cache, row is skipped this run
+        print(f"  geocode failed ({type(e).__name__}) for {addr}", file=sys.stderr)
+        return None
+    CACHE.write_text(json.dumps(cache, indent=1))
+    return cache[k]
+
+
+def load_json(p, default):
+    try:
+        return json.loads(p.read_text())
+    except Exception:
+        return default
+
+
+def to_rows(parsed, geo=geocode):
+    cache, rows, skipped = load_json(CACHE, {}), [], []
+    for r in parsed:
+        ll = geo(r["address"], cache) if r["address"] else None
+        if not ll or not r["paid_at"]:
+            skipped.append((r, "no address/geocode" if not ll else "no date"))
+            continue
+        rows.append({"network": r["network"], "lat": ll[0], "lon": ll[1], "price_kwh": r["price_kwh"], "kwh": r["kwh"],
+                     "total": r["total"], "paid_at": r["paid_at"], "source": "receipt", "_name": r["name"]})
+    return rows, skipped
+
+
+def key(r):
+    return hashlib.sha1(f"{r['network']}|{r['paid_at']}|{r['kwh']}".encode()).hexdigest()[:16]
+
+
+def post(rows):
+    done = set(load_json(POSTED, []))
+    new = [r for r in rows if key(r) not in done]
+    if not new:
+        print("nothing new to post")
+        return 0
+    if not PIN_FILE.exists():
+        print("no PIN file; cannot post")
+        return 1
+    payload = [{k: v for k, v in r.items() if not k.startswith("_")} for r in new]
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(payload, f)
+    try:  # curl, not urllib: the Worker 403s Python's default client; PIN goes via stdin so it never hits argv/logs
+        p = subprocess.run(["curl", "-s", "-m", "60", "-w", "\n%{http_code}", "-H", "@-", "-H", "content-type: application/json",
+                            "--data-binary", "@" + f.name, WORKER + "/prices/ingest"],
+                           input=f"x-pin: {PIN_FILE.read_text().strip()}\n", capture_output=True, text=True)
+    finally:
+        os.unlink(f.name)
+    body, _, code = p.stdout.rpartition("\n")
+    print(f"POST /prices/ingest -> HTTP {code} {body[:200]}")
+    if code.strip() == "200":
+        POSTED.write_text(json.dumps(sorted(done | {key(r) for r in new})))
+        return 0
+    return 1
+
+
+def table(rows):
+    print("%-20s %-24s %7s %7s %8s  %s" % ("network", "lat,lon", "kWh", "total", "$/kWh", "paid_at / station"))
+    for r in rows:
+        print("%-20s %-24s %7.2f %7s %8.4f  %s %s" % (r["network"], f"{r['lat']:.4f},{r['lon']:.4f}", r["kwh"],
+              "-" if r["total"] is None else f"{r['total']:.2f}", r["price_kwh"], r["paid_at"], r.get("_name") or ""))
+
+
+def from_dir(d):
+    out = []
+    for p in sorted(Path(d).iterdir()):
+        if p.suffix.lower() in (".eml", ".txt"):
+            r = parse_message(p.read_bytes())
+            print(f"{p.name}: {'parsed ' + r['network'] if r else 'no receipt data found'}")
+            if r:
+                out.append(r)
+    return out
+
+
+def from_gmail():
+    py = Path.home() / ".hermes/hermes-agent/venv/bin/python"
+    base = [str(py if py.exists() else sys.executable), str(GOOGLE_API), "gmail"]
+
+    def run(*a):
+        p = subprocess.run(base + list(a), capture_output=True, text=True, timeout=120)
+        if p.returncode:
+            lines = [l for l in (p.stderr or p.stdout).splitlines() if l.strip() and "Warning" not in l and "warnings.warn" not in l]
+            raise RuntimeError(" ".join(lines[-2:])[:200] or "failed")
+        return json.loads(p.stdout)
+    try:
+        hits = run("search", GMAIL_QUERY, "--max", "100")
+        if not isinstance(hits, list):
+            hits = []
+        out = []
+        for h in hits:
+            m = run("get", h["id"])
+            try:
+                hd = email.utils.parsedate_to_datetime(m.get("date")) if m.get("date") else None
+            except (TypeError, ValueError):
+                hd = None
+            r = parse_text(m.get("body") or "", m.get("from", ""), m.get("subject", ""), hd)
+            if r:
+                out.append(r)
+        print(f"gmail: {len(hits)} candidate mails, {len(out)} parsed")
+        return out
+    except Exception as e:  # invalid_grant etc.: weekly cron must stay quiet-but-honest, not crash
+        print(f"gmail skipped: {e}")
+        return []
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--emails", metavar="DIR")
+    ap.add_argument("--gmail", action="store_true")
+    ap.add_argument("--tesla", action="store_true")
+    ap.add_argument("--post", action="store_true", help="send to the Worker (default is dry run)")
+    a = ap.parse_args(argv)
+    if a.tesla:
+        if not FLAG.exists():
+            print("Tesla charging history needs the vehicle_charging_cmds scope. Revoke + re-consent per "
+                  "references/tesla-developer-portal.md, then `touch tesla/charging_scope_ok`. Nothing was called.")
+            return 2
+        print("--tesla: scope flag present, but the GET /api/1/dx/charging/history import is not implemented yet (stub).")
+        return 3
+    if not (a.emails or a.gmail):
+        ap.error("pick --emails DIR, --gmail or --tesla")
+    parsed = (from_dir(a.emails) if a.emails else []) + (from_gmail() if a.gmail else [])
+    if not parsed:
+        print("no receipts parsed")
+        return 0
+    rows, skipped = to_rows(parsed)
+    table(rows)
+    for r, why in skipped:
+        print(f"skipped {r['network']} {r['paid_at']}: {why}")
+    print(f"\n{len(rows)} ingestible, {len(skipped)} skipped. " + ("" if a.post else "DRY RUN (add --post to send)."))
+    return post(rows) if a.post and rows else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

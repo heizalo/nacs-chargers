@@ -1,0 +1,16 @@
+From: ChargePoint <no-reply@chargepoint.com>
+To: driver@example.com
+Subject: Your ChargePoint receipt
+Date: Wed, 16 Dec 2026 09:40:00 -0600
+Content-Type: text/html; charset=utf-8
+
+<html><body><h2>Charging session receipt (FAKE FIXTURE)</h2>
+<table>
+<tr><td>Station</td><td>FAKE GARAGE 1 - STATION 2</td></tr>
+<tr><td>Address</td><td>200 Pretend Ave<br>Minneapolis, MN 55402</td></tr>
+<tr><td>Date</td><td>December 16, 2026</td></tr>
+<tr><td>Energy Delivered</td><td>20.00 kWh</td></tr>
+<tr><td>Energy Cost</td><td>$7.00</td></tr>
+<tr><td>Session Fee</td><td>$1.00</td></tr>
+<tr><td>Total Amount</td><td>$8.00</td></tr>
+</table></body></html>

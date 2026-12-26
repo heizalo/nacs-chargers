@@ -50,3 +50,19 @@ Never: call `/admin/seed_tokens` without a fresh `exchange` in the same session;
 ## Other PIN-gated routes
 - `GET /curves` -> `{ok, curves:{<network>:{buckets:[{soc_lo,kw_median,n}],sessions}}, cached, ts}`; learned from the car's own sessions, 5% SoC buckets, cached 1 h, newest 35 sessions.
 - `/prices` and `/status` now carry `status.used_by_you {count,last_ts,last_kwh,last_max_kw}|null`; a station you charged at in the last 180 days is `trusted` (reason `you-charged-here YYYY-MM-DD`) unless live data says offline.
+
+## Receipts -> real $/kWh (`tesla/receipts.py`)
+Sol's own charging receipts become `source: receipt` prices ("You paid $0.52/kWh · Dec 20" on the card). Flow: receipt email -> `tesla/receipts.py` parses kWh, total, $/kWh, station address, date -> address geocoded by Nominatim (1 req/s, cached in `tesla/geocode_cache.json`) -> PIN-gated `POST /prices/ingest` with `[{network,lat,lon,price_kwh,kwh,total,paid_at,source:'receipt'}]`. Only station coordinates and amounts leave the Mac; sent rows are remembered in `tesla/receipts_posted.json`, so re-runs never double-post.
+- Dry run (default, prints the parsed table): `python3 tesla/receipts.py --emails DIR` · send: add `--post`.
+- Networks parsed: EVgo, ChargePoint, Electrify America, Blink, Shell Recharge, FLO, Red E, ZEFNET, EV Connect. The Electrify America layout is verified against public verbatim samples; the others are label-driven from their help pages (kWh / rate / total / address) and need one real receipt each to confirm — a mail that finds no kWh + price is reported as "no receipt data found", never guessed.
+- Tests: `unset PYTHONPATH; python3 -I tesla/test_receipts.py` (fixtures in `tesla/fixtures/receipts/` are FAKE; their addresses do not geocode, so they show as "skipped" in a dry run — expected).
+
+**What Sol must do once (pick one):**
+1. Gmail: the `kairos.proto@gmail.com` refresh token is `invalid_grant`. Re-authorize it (google-workspace skill setup), or
+2. Simpler: set the networks' receipt emails (or forward past ones) to `kairos.proto@gmail.com`. `--gmail` searches the last 180 days from the networks' sender domains plus subject "charging receipt"; forwarded mails are recognised by body text. Until auth works it prints `gmail skipped: …` and exits 0.
+3. Tesla (`--tesla`): `GET /api/1/dx/charging/history` needs scope `vehicle_charging_cmds`. Revoke the app and re-consent per `references/tesla-developer-portal.md`, then `touch tesla/charging_scope_ok`. Until then `--tesla` exits 2 and calls nothing. After the flag, the import itself is still a stub (exit 3).
+
+**Weekly cron** (Mondays 07:30, after the watchdog gap report; LaunchAgent/cron on the Mac):
+`30 7 * * 1 cd $HOME/nacs-chargers && unset PYTHONPATH && python3 tesla/receipts.py --gmail --post >> $HOME/.hermes/logs/receipts.log 2>&1`
+
+The `/gaps` report in `~/.hermes/scripts/nacs_watchdog.sh` (Mondays or `NACS_GAPS=1`) lists the networks you met without a price — those are the receipts worth forwarding first. It is silent when empty or while the Worker lacks `/gaps` (404).

@@ -1,0 +1,15 @@
+From: EVgo <receipts@evgo.com>
+Date: Thu, 17 Dec 2026 18:20:00 -0600
+Subject: Your EVgo charging receipt
+
+FAKE FIXTURE - not a real receipt.
+Thanks for charging with EVgo!
+
+Pilot Test Center 000
+300 Imaginary Blvd, Minneapolis, MN 55403
+Session summary
+Energy delivered: 40.0 kWh
+Duration: 28 min
+Rate: $0.50/kWh
+Session fee: $0.99
+Total: $20.99
