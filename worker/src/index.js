@@ -3,6 +3,7 @@ import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions
 import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
+import {gapsList, ingestReceipts} from './coverage.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -122,6 +123,18 @@ export default {
         if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
         if (url.pathname === '/curves') return json({ok: true, ...await getCurves(env)}, 200, origin);
         return json(await runSelftest(env, url.searchParams.get('light') === '1', c), 200, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/gaps' || url.pathname === '/prices/ingest') {   // PIN-gated coverage loop
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        if (url.pathname === '/gaps') {
+          if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+          return json(await gapsList(env, Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 14)), 200, origin);
+        }
+        if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
+        const r = await ingestReceipts(env, await req.json().catch(() => null));
+        return json(r.body, r.status, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/send' && req.method === 'POST') {

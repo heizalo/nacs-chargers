@@ -8,7 +8,7 @@ const jget = async (env, k) => JSON.parse((await env.TOKENS.get(k)) || 'null');
 const jput = (env, k, v) => env.TOKENS.put(k, JSON.stringify(v));
 
 // Wrap the KV binding so every put in this request/cron run is counted (c.n). Only TOKENS is wrapped.
-export const countKV = (env, c) => ({...env, TOKENS: {get: (...a) => env.TOKENS.get(...a), list: (...a) => env.TOKENS.list(...a),
+export const countKV = (env, c) => ({...env, TOKENS: {get: (...a) => env.TOKENS.get(...a), list: (...a) => env.TOKENS.list(...a), getWithMetadata: (...a) => env.TOKENS.getWithMetadata(...a),
   delete: (...a) => env.TOKENS.delete(...a), put: (...a) => (c.n++, env.TOKENS.put(...a))}});
 
 export function hav(a1, o1, a2, o2) {

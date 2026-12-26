@@ -26,6 +26,7 @@ export async function rateLimited(env, ip) {
 }
 
 import {hav, withHistory} from './robust.js';
+import {afdcTypical, findReceipt, receiptNote, logGap} from './coverage.js';
 // ---- helpers ----
 const norm = s => String(s || '').toLowerCase();
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
@@ -511,23 +512,42 @@ async function priceCore(env, q, budget) {
   } catch (e) {
     out = null; var err = String(e.message || e).slice(0, 100);
   }
+  // Ladder: live > posted (adapters above) > afdc site figure > receipt > typical-state (AFDC median) > typical-national (TABLE) > afdc text only > AFDC national > unknown.
+  // A non-null `out` from an adapter (incl. EA per-minute tiers / Blink time-of-use with null price_kwh) is never replaced below.
   const t = TABLE[cls];
-  if (out && out.live && out.price_kwh == null && t && t.kwh != null) {
+  const typ = afdcTypical(q.network, q.state);
+  const stateTyp = typ && typ.scope === 'state' ? typ : null;
+  const typState = x => blank({price_kwh: x.price, session_fee: t && t.session || null, source: 'typical', source_url: 'https://afdc.energy.gov/stations/',
+    notes: `typical for ${x.state} from ${x.n} AFDC sites (median posted $/kWh)` + (err ? ` Live lookup failed: ${err}.` : '')});
+  if (out && out.live && out.price_kwh == null && (stateTyp || (t && t.kwh != null))) {
     // live station without per-kWh fee: keep live ports, add typical price
-    out.price_kwh = t.kwh; out.source = 'typical'; out.source_url = t.url;
-    out.notes += ` No per-kWh fee returned; showing typical (${t.asof}).`;
+    const f = stateTyp ? typState(stateTyp) : {price_kwh: t.kwh, source_url: t.url, notes: `No per-kWh fee returned; showing typical (${t.asof}).`};
+    out.price_kwh = f.price_kwh; out.source = 'typical'; out.source_url = f.source_url;
+    out.notes += stateTyp ? ` No per-kWh fee returned; ${f.notes}` : ' ' + f.notes;
   }
-  if (!out && q.afdc && afdcParse(q.afdc) != null) {   // a $/kWh figure the site itself reports beats a national average
+  if (!out && q.afdc && afdcParse(q.afdc) != null) {   // a $/kWh figure the site itself reports beats an average
     out = blank({price_kwh: afdcParse(q.afdc), source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
   }
+  if (!out) {
+    const same = (a, b) => { const ca = classify(a); return ca !== 'other' ? ca === classify(b) : norm(a).replace(/\W/g, '') === norm(b).replace(/\W/g, ''); };
+    let r = null;
+    try { r = await findReceipt(env, budget, q, same); } catch {}
+    if (r) {
+      out = blank({price_kwh: r.price_kwh, source: 'receipt', source_url: r.source_url, notes: receiptNote(r)});
+      out.fetched_at = r.paid_at; out.paid_at = r.paid_at;
+    }
+  }
+  if (!out && stateTyp) out = typState(stateTyp);
   if (!out && t && t.kwh != null) {
     out = blank({price_kwh: t.kwh, session_fee: t.session || null, source: t.src, source_url: t.url, notes: `${t.note} (as of ${t.asof})` + (err ? ` Live lookup failed: ${err}.` : '')});
   }
-  if (!out) {
-    const a = afdcParse(q.afdc);
-    if (q.afdc) out = blank({price_kwh: a, source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
-    else out = blank({source: 'unknown', notes: (TABLE[cls] ? TABLE[cls].note + ' ' : '') + 'No price available for this network.' + (err ? ' Live lookup failed: ' + err + '.' : '')});
+  if (!out && q.afdc) {
+    out = blank({price_kwh: afdcParse(q.afdc), source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
   }
+  if (!out && typ) {   // national AFDC median for networks with no dcfctracker row
+    out = blank({price_kwh: typ.price, source: 'typical', source_url: 'https://afdc.energy.gov/stations/', notes: `typical nationwide from ${typ.n} AFDC sites (median posted $/kWh)` + (err ? ` Live lookup failed: ${err}.` : '')});
+  }
+  if (!out) out = blank({source: 'unknown', notes: (t ? t.note + ' ' : '') + 'No price available for this network.' + (err ? ' Live lookup failed: ' + err + '.' : '')});
   out.cached = !!out._cached || !!q._neg; delete out._cached;
   if (out.source === 'live') mem.set('res:' + key, {t: Date.now(), v: out});
   return out;
@@ -537,6 +557,7 @@ export async function priceOne(env, q0, budget) {
   const q = normQ(q0 && typeof q0 === 'object' ? q0 : {});
   const out = await priceCore(env, q, budget);
   out.status = await statusOne(env, q, budget);
+  if (out.source === 'unknown') await logGap(env, budget, q.network, q.state);   // coverage loop: <=1 KV write per network+state per day
   out.checked_at = new Date().toISOString();   // when THIS request ran; fetched_at = when the underlying data was fetched
   return out;
 }
