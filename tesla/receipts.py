@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Charging receipts -> Worker /prices/ingest (Mac-side; run by cron, no human needed).
 
+  python3 tesla/receipts.py [--mail] [--post]                          # DEFAULT: Apple Mail.app (all accounts, last 180 d); dry run unless --post
   python3 tesla/receipts.py --emails tesla/fixtures/receipts            # dry run (default): parse + geocode + print table
   python3 tesla/receipts.py --emails DIR --post                        # also POST to the Worker (PIN from ~/.secrets/tesla/pin.txt)
   python3 tesla/receipts.py --gmail [--post]                           # search Gmail (last 180 d); skips cleanly if auth is invalid
@@ -16,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "geocode_cache.json"
+SEEN = HERE / "receipts_seen.json"  # Message-IDs already processed by a --mail --post run
 POSTED = HERE / "receipts_posted.json"  # dedupe so the weekly cron never double-posts
 FLAG = HERE / "charging_scope_ok"
 PIN_FILE = Path.home() / ".secrets/tesla/pin.txt"
@@ -37,6 +39,38 @@ NETWORKS = {
     "EV Connect": (["evconnect.com"], ["ev connect"]),
 }
 SENDER_QUERY = "(" + " OR ".join(sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")})) + ")"
+MAIL_DOMAINS = sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")} | {"red-e.com"})
+# Mail predicate: Mail's own whose-clause (server-side-fast) instead of iterating every message.
+_MAIL_SCRIPT = '''
+on iso(d)
+  return ((year of d) as string) & "-" & text -2 thru -1 of ("0" & ((month of d) as integer)) & "-" & text -2 thru -1 of ("0" & (day of d)) & "T" & text -2 thru -1 of ("0" & (hours of d)) & ":" & text -2 thru -1 of ("0" & (minutes of d)) & ":" & text -2 thru -1 of ("0" & (seconds of d))
+end iso
+set out to ""
+tell application "Mail"
+  set cut to (current date) - 180 * days
+  repeat with a in accounts
+    if enabled of a then
+      repeat with mb in mailboxes of a
+        if (name of mb) is in {"INBOX", "Inbox", "Archive", "All Mail", "Receipts"} then
+          try
+            set ms to (messages of mb whose date received > cut and (%s))
+            repeat with m in ms
+              try
+                set b to content of m
+              on error
+                set b to ""
+              end try
+              if (length of b) > 20000 then set b to text 1 thru 20000 of b
+              set out to out & (message id of m) & (ASCII character 31) & (sender of m) & (ASCII character 31) & (subject of m) & (ASCII character 31) & my iso(date received of m) & (ASCII character 31) & b & (ASCII character 30)
+            end repeat
+          end try
+        end if
+      end repeat
+    end if
+  end repeat
+end tell
+return out
+''' % " or ".join([f'sender contains "{d}"' for d in MAIL_DOMAINS] + ['subject contains "receipt"'])
 GMAIL_QUERY = f"(from:{SENDER_QUERY} OR subject:(charging receipt)) newer_than:180d"
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -238,6 +272,37 @@ def from_dir(d):
     return out
 
 
+def from_mail():
+    """Apple Mail.app: every enabled account's INBOX/Archive/All Mail, last 180 d. Local only; senders/bodies are never printed."""
+    try:
+        r = subprocess.run(["osascript", "-e", _MAIL_SCRIPT], capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        print("mail skipped: osascript timed out (macOS may be waiting for an Automation 'Allow' click for Mail)")
+        return [], []
+    if r.returncode:
+        print(f"mail skipped: {r.stderr.strip()[:200]}")
+        return [], []
+    seen, out, new_ids, found, ids = set(load_json(SEEN, [])), [], [], {}, set()
+    for rec in r.stdout.split("\x1e"):
+        f = rec.split("\x1f")
+        if len(f) < 5 or f[0].strip() in ids:
+            continue
+        mid, sender, subject, date, body = f[0].strip(), f[1], f[2], f[3], f[4]
+        ids.add(mid)
+        if mid in seen:
+            continue
+        net = detect_network(sender, subject, body)
+        if net is None and not re.search(r"kwh|charging (session|receipt)|ev charging", subject + body[:3000], re.I):  # generic 'receipt' subject that isn't ours
+            continue
+        found[net or "?"] = found.get(net or "?", 0) + 1
+        new_ids.append(mid)
+        r2 = parse_text(body, sender, subject, datetime.fromisoformat(date).astimezone())
+        if r2:
+            out.append(r2)
+    print(f"mail: {sum(found.values())} candidate mails (new), {len(out)} parsed; candidates per network: {found}")
+    return out, new_ids
+
+
 def from_gmail():
     py = Path.home() / ".hermes/hermes-agent/venv/bin/python"
     base = [str(py if py.exists() else sys.executable), str(GOOGLE_API), "gmail"]
@@ -272,6 +337,8 @@ def from_gmail():
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--emails", metavar="DIR")
+    ap.add_argument("--mail", action="store_true", help="Apple Mail.app (default when no source flag)")
+    ap.add_argument("--dry-run", action="store_true", help="explicit no-post (already the default)")
     ap.add_argument("--gmail", action="store_true")
     ap.add_argument("--tesla", action="store_true")
     ap.add_argument("--post", action="store_true", help="send to the Worker (default is dry run)")
@@ -283,18 +350,24 @@ def main(argv=None):
             return 2
         print("--tesla: scope flag present, but the GET /api/1/dx/charging/history import is not implemented yet (stub).")
         return 3
-    if not (a.emails or a.gmail):
-        ap.error("pick --emails DIR, --gmail or --tesla")
-    parsed = (from_dir(a.emails) if a.emails else []) + (from_gmail() if a.gmail else [])
+    a.mail = a.mail or not (a.emails or a.gmail)
+    mail_parsed, mail_ids = from_mail() if a.mail else ([], [])
+    parsed = (from_dir(a.emails) if a.emails else []) + (from_gmail() if a.gmail else []) + mail_parsed
+    a.post = a.post and not a.dry_run
     if not parsed:
         print("no receipts parsed")
+        if a.post and a.mail and mail_ids:
+            SEEN.write_text(json.dumps(sorted(set(load_json(SEEN, [])) | set(mail_ids))))
         return 0
     rows, skipped = to_rows(parsed)
     table(rows)
     for r, why in skipped:
         print(f"skipped {r['network']} {r['paid_at']}: {why}")
     print(f"\n{len(rows)} ingestible, {len(skipped)} skipped. " + ("" if a.post else "DRY RUN (add --post to send)."))
-    return post(rows) if a.post and rows else 0
+    rc = post(rows) if a.post and rows else 0
+    if a.post and a.mail and not rc:  # only after a successful post (or nothing to post) so failures get retried
+        SEEN.write_text(json.dumps(sorted(set(load_json(SEEN, [])) | set(mail_ids))))
+    return rc
 
 
 if __name__ == "__main__":

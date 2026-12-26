@@ -1,5 +1,5 @@
 """Run: unset PYTHONPATH; python3 -I tesla/test_receipts.py   (no network; geocoder is stubbed)"""
-import sys, unittest
+import re, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import receipts as R
@@ -41,6 +41,26 @@ class T(unittest.TestCase):
         rows, skipped = R.to_rows([parse("ea_fake.eml"), parse("evgo_fake.txt")], geo=lambda a, c: [44.97, -93.26] if "Fake" in a else None)
         self.assertEqual(len(rows), 1); self.assertEqual(len(skipped), 1)
         self.assertEqual(set(rows[0]) - {"_name"}, {"network", "lat", "lon", "price_kwh", "kwh", "total", "paid_at", "source"})
+
+    def test_network_ids_match_worker_matcher(self):
+        # Python port of price.js classify()/same(): emitted ids must equal what AFDC sends for the same network.
+        def cls(n):
+            n = n.lower()
+            for rx, k in [(r"charge\s*point", "chargepoint"), (r"electrify", "ea"), (r"ev\s*go", "evgo"), (r"blink", "blink"), (r"shell|greenlots", "shell")]:
+                if re.search(rx, n):
+                    return k
+            sn = re.sub(r"[^a-z0-9]", "", n)
+            return "zef" if "zef" in sn else "rede" if sn == "rede" else "other"
+        def same(a, b):
+            return cls(a) == cls(b) if cls(a) != "other" else re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
+        afdc = {"EVGO": "EVGO", "ChargePoint Network": "ChargePoint Network", "Electrify America": "Electrify America", "Blink Network": "BLINK",
+                "Shell Recharge": "SHELL_RECHARGE", "FLO": "FLO", "RED_E": "RED_E", "ZEFNET": "ZEFNET", "EV Connect": "EV Connect"}
+        self.assertEqual(set(afdc), set(R.NETWORKS))
+        for ours, theirs in afdc.items():
+            self.assertTrue(same(ours, theirs), ours)
+        self.assertFalse(same("FLO", "EV Connect"))
+        for d in ("evgo.com", "red-e.com", "zefenergy.com", "evconnect.com"):
+            self.assertIn(d, R._MAIL_SCRIPT)
 
     def test_tesla_stub_blocks_without_flag(self):
         if not R.FLAG.exists():
