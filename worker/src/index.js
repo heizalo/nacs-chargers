@@ -4,6 +4,7 @@ import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, 
 import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts} from './coverage.js';
+import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -100,6 +101,7 @@ async function car(env, wake) {
   return out;
 }
 
+const TRIP_CRON = '* * * * *';
 let lastCron = null;   // KV puts of the last cron run seen by this isolate (not persisted: persisting would cost a write)
 const runSelftest = (env, light, c) => selftest(env, {light, version: VERSION, vcheck: async () => (await vapi(env, '')).status,
   price: () => priceOne(env, {network: 'ChargePoint', id: '20419431'}, {n: 44, ro: true}),
@@ -148,6 +150,23 @@ export default {
         if (r.status === 200 && resp && resp.result) return json({ok: true, queued: !!resp.queued}, 200, origin);
         return json({ok: false, status: r.status, error: r.body}, 502, origin);
       } catch (e) { return json({ok: false, status: 500, error: String(e.message || e)}, 500, origin); }
+    }
+    if (['/trip', '/trip/start', '/trip/stop'].includes(url.pathname)) { // trip mode: PIN-gated; KV writes only on change
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        const cur = JSON.parse((await env.TOKENS.get(TRIP_KEY)) || 'null');
+        if (url.pathname === '/trip') return req.method === 'GET' ? json(publicTrip(cur), 200, origin) : json({ok: false, error: 'GET required'}, 405, origin);
+        if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
+        if (url.pathname === '/trip/stop') {
+          if (!cur || !cur.active) return json(publicTrip(cur), 200, origin);
+          cur.active = false; cur.ended_at = Date.now(); tripEv(cur, cur.ended_at, 'Trip ended by you');
+          await env.TOKENS.put(TRIP_KEY, JSON.stringify(cur)); return json(publicTrip(cur), 200, origin);
+        }
+        const r = newTrip(await req.json().catch(() => null), Date.now());
+        if (r.error) return json({ok: false, error: r.error}, 400, origin);
+        if (sameTrip(cur, r.trip)) return json({...publicTrip(cur), resumed: true}, 200, origin);
+        await env.TOKENS.put(TRIP_KEY, JSON.stringify(r.trip)); return json(publicTrip(r.trip), 200, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/send_waypoints' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
@@ -214,6 +233,12 @@ export default {
   },
   async scheduled(event, env0, ctx) {
     const c = {n: 0}, env = countKV(env0, c);
+    if (event.cron === TRIP_CRON) { // every minute: returns at once when no trip is active (one KV read, no write, no Tesla call)
+      return ctx.waitUntil(tripTick(env, {
+        readCar: () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data'),
+        send: async text => { const r = await send(env, text), x = r.body && r.body.response; return r.status === 200 && !!(x && x.result); },
+        wake: () => vapi(env, '/wake_up', 'POST')}).catch(() => {}));
+    }
     ctx.waitUntil(logTick(env, () => car(env, false)).then(() => runSelftest(env, true, c)).then(() => { lastCron = c.n; }).catch(() => {}));
   },
 };

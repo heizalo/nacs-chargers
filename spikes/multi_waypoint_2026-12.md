@@ -183,3 +183,6 @@ Do A first, ship the poll trigger. Then run a single live test of B only if Sol 
 - That the Worker can run the signer (Web Crypto) and that Funnel passes TLS to the proxy as described.
 - Handshake billing; key-card tap in the app-link flow; cable-type strings on a NACS DC session.
 - The Suv4o field test is one person's report with photos, not Tesla's; I did not run any code from it.
+
+## Built (2026-12-26): trip mode
+Sections 3-4 recommendation implemented as Worker-side trip mode (worker/src/trip.js, KV `trip`, `* * * * *` cron). Page: Start trip in the plan card. Pure state machine covered by worker/trip_test.mjs; not yet run against the real car.

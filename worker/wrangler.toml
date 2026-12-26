@@ -16,4 +16,4 @@ namespace_id = "1001"
 
 # charging/consumption logger: adaptive polling decided in code (30/30/120 min; 30 = cron period, KV free-tier write quota), never wakes the car
 [triggers]
-crons = ["*/30 * * * *"]
+crons = ["*/30 * * * *", "* * * * *"] # second = trip mode poller: exits at once unless a trip is active (cadence decided in code: 1 min charging, 2 min driving)

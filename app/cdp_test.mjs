@@ -558,6 +558,50 @@ try {
     const okR = n >= 2 && /^(Ready|Check)\b/.test(good || '') && clean(good) && /car link OK/.test(good) && new RegExp(`${n} of ${n} stops verified`).test(good) && new RegExp(`Stop 2 \\(.*\\) not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && clean(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad) && /Offline/.test(pill2) && !/Online/.test(pill2);   // pill and readiness agree (single source of truth)
     console.log(okR ? 'READY OK' : 'READY FAIL ' + JSON.stringify({n, good, bad, dot, fk, carBad, pill2}));
   }
+  { // TRIPMODE: /trip mocked by a fetch override (never reaches the Worker); /car and /send are not called by trip mode at all
+    await ev(`(()=>{if(window.__tmWrapped)return;window.__tmWrapped=1;window.__tmReq=[];window.__tmSt=null;window.__tmReal=0;const f=window.fetch;window.fetch=function(u,o){const s=String(u);
+      if(/workers\\.dev\\/trip/.test(s)){const m=(o&&o.method)||'GET',b=o&&o.body?JSON.parse(o.body):null;window.__tmReq.push({u:s.replace(/^.*workers\\.dev/,''),m,pin:!!(o&&o.headers&&o.headers['x-pin']),b});
+        if(/\\/trip\\/start$/.test(s)&&b){window.__tmSt={ok:true,active:true,started_at:1,current_index:0,mode:'parked',asleep:false,auto_send:b.auto_send,car:null,last_event:'Trip started',stops:b.stops.map(x=>({...x,status:'pending',sent_at:null})),destination:{...b.destination,status:'pending',sent_at:null},log:[]}}
+        if(/\\/trip\\/stop$/.test(s)&&window.__tmSt){window.__tmSt={...window.__tmSt,active:false,last_event:'Trip ended by you',ended_at:2}}
+        return Promise.resolve(new Response(JSON.stringify(window.__tmSt||{ok:true,active:false}),{status:200,headers:{'content-type':'application/json'}}))}
+      if(/workers\\.dev\\/(car|send)/.test(s))window.__tmReal++;return f.apply(this,arguments)}})()`);
+    const shots = async (tag) => { const pl = "document.documentElement.style.scrollBehavior='auto';(document.getElementById('tripmode')||document.getElementById('plan')).scrollIntoView({block:'center'})";
+      await ev(pl); await sleep(500); fs0.writeFileSync(`evidence/tripmode/${tag}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
+    const T = {};
+    await ev("localStorage.removeItem('trip_on'); localStorage.tesla_pin='000000'; localStorage.car_batt='25'; tm.data=null; tm.sig=''; preSig=''; renderPlan()"); await sleep(1500);
+    T.btn = await ev(`(()=>{const b=document.getElementById('tripstart');return b?{t:b.textContent,dis:b.disabled,h:Math.round(b.getBoundingClientRect().height),w:Math.round(b.getBoundingClientRect().width)}:null})()`);
+    T.manual = await ev(`({send:document.querySelectorAll('#plan .tl-send, #plan .tl-sent').length,replan:!!document.getElementById('plansend')||document.querySelectorAll('#plan .tl-send').length>0,rck:document.querySelectorAll('#plan .rck').length>0,adjust:!!document.getElementById('planadjust')})`);
+    await ev("localStorage.removeItem('tesla_pin'); syncPin(); preSig=''; renderPlan()"); await sleep(600);
+    T.nopin = await ev(`(()=>{const b=document.getElementById('tripstart');return {dis:b&&b.disabled,hint:(document.getElementById('triphint')||{}).textContent}})()`);
+    await ev("localStorage.tesla_pin='000000'; syncPin(); preSig=''; renderPlan()"); await sleep(600);
+    await ev("document.getElementById('tripstart').click()"); await sleep(1200);
+    T.req = await ev("window.__tmReq.map(r=>({u:r.u,m:r.m,pin:r.pin,n:r.b&&r.b.stops&&r.b.stops.length,d:r.b&&!!r.b.destination,e:r.b&&r.b.stops&&r.b.stops.every(x=>typeof x.est_kwh==='number'&&typeof x.distance_mi==='number'&&x.lat&&x.name),dl:r.b&&r.b.destination&&typeof r.b.destination.est_kwh==='number'}))");
+    const line = () => ev("(document.getElementById('tripstatus')||{innerText:''}).innerText.replace(/\\s+/g,' ').trim()");
+    T.l0 = await line(); T.end = await ev("!!document.getElementById('tripend')");
+    T.manual2 = await ev(`document.querySelectorAll('#plan .tl-send').length>0`);
+    const setSt = async (patch) => { await ev(`window.__tmSt=Object.assign({},window.__tmSt,${JSON.stringify(patch)});tmPoll()`); await sleep(900); return line(); };
+    const stp = async (i, status, extra = {}) => ev(`window.__tmSt.stops[${i}]=Object.assign({},window.__tmSt.stops[${i}],${JSON.stringify({status, ...extra})})`);
+    await ev("window.__tmSt.stops[0].status='pending'");
+    T.drive = await setSt({mode: 'driving', car: {soc: 71}});
+    await stp(0, 'charging'); T.chg = await setSt({mode: 'charging', car: {soc: 68, charging_state: 'Charging'}});
+    await stp(0, 'sent', {sent_at: Date.now()}); T.sent = await setSt({mode: 'driving', current_index: 0});
+    T.sentMark = await ev("document.querySelectorAll('#plan .tl-sent').length>0");
+    await stp(0, 'replan_needed'); T.replan = await setSt({mode: 'driving'});
+    await stp(0, 'pending'); T.asleep = await setSt({mode: 'driving', asleep: true});
+    await shots('car_or_phone_' + (await ev("innerWidth")));
+    const n = await ev("window.__tmReq.length"); await ev("document.dispatchEvent(new Event('visibilitychange'))"); await sleep(300);
+    await ev("document.getElementById('tripend').click()"); await sleep(1200);
+    T.after = await ev(`({start:!!document.getElementById('tripstart'),status:!!document.getElementById('tripstatus'),stopReq:window.__tmReq.some(r=>/\\/trip\\/stop$/.test(r.u)&&r.m==='POST')})`);
+    T.real = await ev("window.__tmReal"); T.adv = await ev("(()=>{const c=document.getElementById('adv_autosend');return c?{on:c.checked,poll:/every 2 min/.test(document.getElementById('adv_pollinfo').textContent)}:null})()");
+    console.log('TRIPMODE:', JSON.stringify(T));
+    const okT = T.btn && /Start trip/.test(T.btn.t) && !T.btn.dis && T.btn.h >= 44 && T.manual.send && T.manual.rck && T.manual.adjust && T.nopin.dis && /PIN/.test(T.nopin.hint || '')
+      && T.req.length >= 1 && T.req[0].u === '/trip/start' && T.req[0].m === 'POST' && T.req[0].pin && T.req[0].n >= 1 && T.req[0].d && T.req[0].e && T.req[0].dl
+      && /^Trip on · /.test(T.l0) && /End trip/.test(T.l0) && T.manual2 && /driving to Stop 1/.test(T.drive) && /Charging at Stop 1 · 68 %/.test(T.chg) && /sends when done/.test(T.chg)
+      && /Stop 1 sent to car/.test(T.sent) && T.sentMark && /Check: Stop 1 not reachable — replan/.test(T.replan) && /car asleep/.test(T.asleep)
+      && T.after.start && !T.after.status && T.after.stopReq && T.real === 0 && T.adv && T.adv.on && T.adv.poll;
+    console.log(okT ? 'TRIPMODE OK' : 'TRIPMODE FAIL');
+    await ev("localStorage.removeItem('trip_on'); tm.data=null; tm.sig=''; window.__tmSt=null");
+  }
   { // LEARN: /car learned value drives the planner only when n >= 10 and no manual Wh/mi
     const t = await ev("(()=>{const p=k=>{carData={wh_per_mi_learned:262,wh_per_mi_n:k};return effWhMi()};const a=p(38),b=p(9);localStorage.setItem('car_whmi','300');localStorage.setItem('wh_manual','1');const c=p(38);localStorage.removeItem('car_whmi');localStorage.removeItem('wh_manual');carData=null;return [a.v+a.src,b.src,c.v+c.src]})()");
     console.log('LEARN (page):', JSON.stringify(t), t.join() === '262learned,default,300manual' ? 'LEARN PAGE OK' : 'LEARN PAGE FAIL');

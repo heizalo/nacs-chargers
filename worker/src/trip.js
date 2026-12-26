@@ -1,0 +1,124 @@
+import {hav} from './robust.js';
+// Trip mode: KV `trip` follows the car through the planned stops and pushes the NEXT stop (or the destination) when charging at a stop is done.
+// Pure step function (tested in ../trip_test.mjs, no network) + tripTick orchestrator. Never writes KV unless something that matters changed.
+export const KEY = 'trip', ARRIVE_M = 300, ARRIVE_CHG_M = 500, END_IDLE_MS = 90 * 60000, WAKE_GAP_MS = 600000, SNAP_MS = 300000, MAX_TRIES = 3, ROAD = 1.25;
+const num = v => typeof v === 'number' && isFinite(v) ? v : null;
+const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
+
+export function parseCar(R) { // whitelist: nothing else from Tesla is kept
+  const c = R.charge_state || {}, d = Object.assign({}, R.drive_state || {}, R.location_data || {});
+  return {cs: c.charging_state || null, soc: num(c.battery_level), limit: num(c.charge_limit_soc), door: typeof c.charge_port_door_open === 'boolean' ? c.charge_port_door_open : null,
+    fast: !!c.fast_charger_present, shift: d.shift_state || null, speed: num(d.speed) || 0, lat: num(d.latitude), lon: num(d.longitude)};
+}
+
+// body = the page's computed plan. Returns {trip} or {error}.
+export function newTrip(b, now) {
+  if (!b || !Array.isArray(b.stops) || b.stops.length > 12 || !b.destination) return {error: 'stops[] and destination required'};
+  const pt = (p, i) => {
+    const lat = num(p && p.lat), lon = num(p && p.lon);
+    if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return {name: clip(p.name, 120), address: clip(p.address, 160), lat, lon, key: clip(p.key, 60), distance_mi: num(p.distance_mi), est_kwh: num(p.est_kwh)};
+  };
+  const stops = b.stops.map((s, i) => { const p = pt(s, i); return p && {...p, network: clip(s.network, 40), id: clip(s.id, 60), status: 'pending', arrive: num(s.arrive), charge_to: num(s.charge_to)}; });
+  const dest = pt(b.destination);
+  if (!dest || stops.some(s => !s)) return {error: 'every stop and the destination need lat/lon'};
+  const lim = (v, d, lo, hi) => num(v) != null && v >= lo && v <= hi ? v : d;
+  return {trip: {active: true, started_at: now, stops, destination: {...dest, status: 'pending'}, current_index: 0, last_poll: null, last_event: 'Trip started', log: [{ts: now, e: 'Trip started'}],
+    auto_send: b.auto_send !== false, usable_kwh: lim(b.usable_kwh, 75, 30, 200), floor: lim(b.floor, 20, 0, 90), dest_floor: lim(b.dest_floor, 10, 0, 90), lead_min: lim(b.lead_min, 15, 1, 60),
+    mode: 'parked', asleep: false, car: null, idle_since: null, last_wake: 0}};
+}
+export const sameTrip = (a, b) => a && b && a.active && JSON.stringify([a.stops.map(s => s.id + s.lat), a.destination.lat, a.destination.lon]) === JSON.stringify([b.stops.map(s => s.id + s.lat), b.destination.lat, b.destination.lon]);
+
+const target = t => t.current_index < t.stops.length ? t.stops[t.current_index] : t.destination;
+const tname = (t, i) => i < t.stops.length ? `Stop ${i + 1}` : 'the destination';
+export function ev(t, now, e) { t.log = [...t.log, {ts: now, e}].slice(-20); t.last_event = e; }
+export const pushText = x => (x.name && x.address ? x.name + ', ' + x.address : x.address || x.name).slice(0, 300); // name first so the car can snap to the charger POI
+
+// One observation. car=null means asleep/unreachable (408). Mutates and returns t; flags: t.wake_now (caller wakes once).
+export function step(t, car, now) {
+  t.wake_now = false;
+  if (!car) {
+    t.asleep = true;
+    if (t.mode === 'driving' && now - t.last_wake >= WAKE_GAP_MS) { t.last_wake = now; t.wake_now = true; ev(t, now, 'Car asleep while driving · wake requested'); }
+    const c0 = t.car; return idle(t, now, c0 && c0.lat != null ? p => hav(c0.lat, c0.lon, p.lat, p.lon) : null);
+  }
+  t.asleep = false;
+  const moving = car.speed > 0;
+  t.mode = car.cs === 'Charging' ? 'charging' : moving ? 'driving' : 'parked';
+  t.car = {soc: car.soc, cs: car.cs, lat: car.lat, lon: car.lon, speed: car.speed, spd: moving ? Math.round(((t.car && t.car.spd) || car.speed) * 0.7 + car.speed * 0.3) : (t.car && t.car.spd) || 0, ts: now};
+  const dist = p => car.lat != null && car.lon != null ? hav(car.lat, car.lon, p.lat, p.lon) : Infinity;
+  const i = t.current_index, tg = target(t);
+  if (i < t.stops.length) {
+    const s = tg, d = dist(s), near = d <= ARRIVE_M || (d <= ARRIVE_CHG_M && (car.fast || car.cs === 'Charging'));
+    if (['pending', 'sent', 'replan_needed'].includes(s.status) && near) { s.status = 'arrived'; delete s.push_due; ev(t, now, `Arrived at Stop ${i + 1}`); }
+    if (s.status === 'arrived' && car.cs === 'Charging') { s.status = 'charging'; s.seen_charging = true; ev(t, now, `Charging at Stop ${i + 1}`); }
+    const gone = car.door === false || car.soc != null && car.limit != null && car.soc >= car.limit - 2 || (['D', 'R'].includes(car.shift) && car.speed > 0);
+    const complete = car.cs === 'Complete' && (s.status === 'arrived' || s.status === 'charging');
+    const ended = ['Disconnected', 'Stopped', 'NoPower'].includes(car.cs) && s.status === 'charging' && s.seen_charging && gone; // NoPower alone before Charging never counts
+    if (complete || ended) {
+      s.status = 'done'; ev(t, now, `Charging done at Stop ${i + 1} · ${car.cs}${car.soc != null ? ' · ' + car.soc + ' %' : ''}`);
+      t.current_index = i + 1; const nx = target(t), isD = t.current_index >= t.stops.length;
+      if (t.auto_send && nx.status === 'pending' && !nx.sent_at) {
+        const kwh = num(nx.est_kwh), arrive = kwh != null && car.soc != null ? car.soc - kwh / t.usable_kwh * 100 : null, floor = isD ? t.dest_floor : t.floor;
+        if (arrive == null || arrive >= floor) nx.push_due = 'charge done';
+        else { nx.status = 'replan_needed'; ev(t, now, `Check: ${isD ? 'Destination' : 'Stop ' + (i + 2)} not reachable (${Math.round(arrive)} % arrival, floor ${floor} %) · replan`); }
+      }
+    }
+  }
+  const cur = target(t);
+  if (t.auto_send && cur.status === 'pending' && !cur.sent_at && !cur.push_due && t.mode === 'driving') { // precondition lead: push when the ETA is inside lead_min
+    const eta = dist(cur) * ROAD / 1609.34 / Math.max((t.car && t.car.spd) || 0, 25) * 60;
+    if (eta <= t.lead_min) { cur.push_due = 'lead time'; ev(t, now, `${tname(t, t.current_index)} is about ${Math.max(1, Math.round(eta))} min away · sending`); }
+  }
+  const dd = dist(t.destination);
+  if (dd <= ARRIVE_M && !moving && (car.shift == null || car.shift === 'P') && car.cs !== 'Charging') return end(t, now, 'Arrived at destination');
+  return idle(t, now, dist);
+}
+function idle(t, now, dist) { // 90 min parked/asleep away from every stop -> auto-end
+  const away = !dist || t.stops.every(s => dist(s) > ARRIVE_M);
+  if ((t.asleep || t.mode === 'parked') && away) {
+    if (!t.idle_since) t.idle_since = now;
+    else if (now - t.idle_since >= END_IDLE_MS) return end(t, now, 'Trip ended: parked away from every stop for 90 min');
+  } else t.idle_since = null;
+  return t;
+}
+function end(t, now, why) { t.active = false; t.ended_at = now; ev(t, now, why); return t; }
+
+// The push that is due (at most one), or null. Idempotent: a stop with sent_at is never pushed again.
+export function dueSend(t) {
+  const x = target(t); if (!t.active || !x.push_due || x.sent_at || (x.tries || 0) >= MAX_TRIES) return null;
+  return {text: t.current_index < t.stops.length ? pushText(x) : (x.address || x.name).slice(0, 300), index: t.current_index}; // destination: the typed address only
+}
+export function applyPush(t, ok, now) {
+  const x = target(t), what = tname(t, t.current_index), why = x.push_due;
+  if (ok) { x.sent_at = now; x.status = 'sent'; delete x.push_due; ev(t, now, `${what} sent to car (${why})`); }
+  else { x.tries = (x.tries || 0) + 1; ev(t, now, `${what} send failed (${x.tries}/${MAX_TRIES})`); }
+  return t;
+}
+
+// ---- orchestrator: deps = {readCar: () => {status, body}, send: text => ok, wake: () => void} ----
+const sig = t => JSON.stringify({...t, last_poll: 0, car: 0, wake_now: 0});
+export async function tripTick(env, deps, now = Date.now()) {
+  const raw = await env.TOKENS.get(KEY); if (!raw) return {skip: 'no trip'};
+  const t0 = JSON.parse(raw); if (!t0.active) return {skip: 'inactive'};
+  const every = t0.asleep ? 5 : t0.mode === 'charging' ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides)
+  if (Math.floor(now / 60000) % every) return {skip: 'cadence'};
+  let car = null, t = JSON.parse(raw);
+  try {
+    const r = await deps.readCar();
+    if (r.status === 200 && r.body && r.body.response) car = parseCar(r.body.response); else if (r.status !== 408) return {skip: 'tesla ' + r.status};
+  } catch (e) { return {skip: 'error'}; }
+  step(t, car, now); t.last_poll = now;
+  if (t.wake_now) await deps.wake().catch(() => {});
+  const due = dueSend(t);
+  if (due) applyPush(t, await deps.send(due.text).catch(() => false), now);
+  delete t.wake_now;
+  if (sig(t) !== sig(t0) || now - (t0.last_poll || 0) >= SNAP_MS || !t.active) await env.TOKENS.put(KEY, JSON.stringify(t));
+  return {polled: true, mode: t.mode, active: t.active, pushed: !!due};
+}
+
+// page-facing view: no secrets exist in the trip, but keep the shape explicit
+export const publicTrip = t => !t ? {ok: true, active: false} : {ok: true, active: !!t.active, started_at: t.started_at, ended_at: t.ended_at || null, current_index: t.current_index, mode: t.mode, asleep: !!t.asleep,
+  last_poll: t.last_poll, last_event: t.last_event, auto_send: t.auto_send, car: t.car ? {soc: t.car.soc, charging_state: t.car.cs, ts: t.car.ts} : null,
+  stops: t.stops.map(s => ({name: s.name, address: s.address, lat: s.lat, lon: s.lon, network: s.network, id: s.id, key: s.key, status: s.status, sent_at: s.sent_at || null})),
+  destination: {name: t.destination.name, address: t.destination.address, lat: t.destination.lat, lon: t.destination.lon, key: t.destination.key, status: t.destination.status, sent_at: t.destination.sent_at || null}, log: t.log};
