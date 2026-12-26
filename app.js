@@ -888,6 +888,9 @@ function renderCar() {
     if (setHint[hk]) { const h = document.createElement('div'); h.className = 'meta err hint'; h.id = 'hint_' + hk; h.textContent = setHint[hk]; ad.append(h); } });
   const ul = document.createElement('label'); const uc = document.createElement('input'); uc.type = 'checkbox'; uc.id = 'adv_allowUnverified'; uc.checked = A.allowUnverified; uc.setAttribute('aria-label', 'Allow unverified chargers');
   uc.onchange = () => { advSet('allowUnverified', uc.checked); upd(); }; ul.append('Allow unverified chargers ', uc); ad.append(ul);
+  const ta = document.createElement('label'); const tc = document.createElement('input'); tc.type = 'checkbox'; tc.id = 'adv_autosend'; tc.checked = tmAuto(); tc.setAttribute('aria-label', 'Auto-send next stop');
+  tc.onchange = () => { try { localStorage.setItem('trip_auto', tc.checked ? '1' : '0'); } catch (e) {} }; ta.append('Auto-send next stop ', tc); ad.append(ta);
+  const tp = document.createElement('div'); tp.className = 'meta'; tp.id = 'adv_pollinfo'; tp.textContent = 'Applies when you start a trip. Trip polling: every 2 min while driving, every minute while charging.'; ad.append(tp);
   const rs = btn('Reset to defaults', () => { advSet('*'); upd(); }); rs.className = 'sec'; rs.id = 'adv_reset'; ad.append(rs);
   det.append(ad);
   c.append(det);
@@ -1030,7 +1033,7 @@ const sentAt = new Map(); // row key ('leg:chargerId' | 'leg:dest') -> clock tim
 let planItems = [], planSel = null, planEdit = null, planAlt = null, planLayer = null; // planItems: stop/destination points for drawPlan(); planSel: focused row; planEdit: stop whose charge stepper is open
 const planIds = new Set();
 const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
-function markSent(key) { sentAt.set(key, fmtTime(Date.now())); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
+function markSent(key, ts = Date.now()) { sentAt.set(key, fmtTime(ts)); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
 const isSent = key => sentAt.has(key);
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
   const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
@@ -1144,6 +1147,64 @@ async function preTrip() {
   const selfP = hasPin() ? selftest() : Promise.resolve(null), rc = planNow.map(c => recheck(c.s, false, true)); // no wake, no /car: /selftest?light=1 + /status per stop
   const car = await selfP; await Promise.all(rc); if (my === preSeq) { preSt = {busy: false, car}; renderPlan(); }
 }
+// ---- trip mode: the Worker follows the car and pushes the next stop when charging at a stop is done; the page only starts/ends it and shows its status (manual Send buttons stay) ----
+const TRIPMODE_URL = 'https://tesla-send.heizalo.workers.dev/trip', TRIPMODE_POLL_MS = 60000;
+let tm = {data: null, busy: false, polling: false, msg: '', seq: 0, sig: ''};
+const tmAuto = () => lsGet('trip_auto') !== '0', tmActive = () => !!(tm.data && tm.data.active);
+async function tmCall(path, method, body) { // 4 s timeout; request id: an older reply never overwrites a newer one
+  const my = ++tm.seq, ac = new AbortController(), to = setTimeout(() => ac.abort(), 4000);
+  try {
+    const r = await fetch(TRIPMODE_URL + path, {method, headers: {'x-pin': lsGet('tesla_pin') || '', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined, signal: ac.signal});
+    const j = await r.json().catch(() => ({}));
+    if (my !== tm.seq) return null;
+    if (!r.ok || !j.ok) { tm.msg = r.status === 401 ? 'Wrong PIN' : 'Trip error ' + r.status; return null; }
+    tm.msg = ''; return j;
+  } catch (e) { if (my === tm.seq) tm.msg = 'Trip status unavailable'; return null; } finally { clearTimeout(to); }
+}
+function tmLine(d) { // one sentence for the plan card
+  const n = d.stops.length, i = d.current_index, tg = i < n ? d.stops[i] : d.destination, nm = i < n ? 'Stop ' + (i + 1) : 'Destination', soc = d.car && d.car.soc != null ? ` · ${Math.round(d.car.soc)} %` : '';
+  const nxt = i + 1 < n ? 'Stop ' + (i + 2) : 'destination';
+  if (tg.status === 'replan_needed') return `Check: ${nm} not reachable — replan`;
+  if (d.mode === 'charging' && i < n) return `Charging at Stop ${i + 1}${soc}` + (d.auto_send ? ` · ${nxt} sends when done` : '');
+  if (tg.status === 'sent') return `${nm} sent to car`;
+  if (tg.status === 'arrived') return `Arrived at ${nm}`;
+  if (d.asleep) return `Trip on · car asleep · heading to ${nm}`;
+  return `Trip on · ${d.mode === 'driving' ? 'driving to' : 'parked · next is'} ${nm}` + (d.auto_send && i < n ? ` · ${i + 1 < n ? 'next stop' : 'destination'} auto-sends when charging finishes` : '');
+}
+function tmSync(j) { // keep sent rows in step with what the Worker pushed; re-render only when the visible status changed
+  tm.data = j; try { localStorage.setItem('trip_on', j.active ? '1' : '0'); } catch (e) {}
+  let hit = false; [...(j.stops || []), j.destination].forEach(x => { if (x && x.sent_at && x.key && !isSent(x.key)) { markSent(x.key, x.sent_at); hit = true; } });
+  const sig = JSON.stringify([j.active, j.current_index, j.mode, j.asleep, j.car && j.car.soc, (j.stops || []).map(s => s.status), j.destination && j.destination.status, tm.msg, tm.busy]);
+  if (hit || sig !== tm.sig) { tm.sig = sig; renderPlan(); }
+}
+async function tmPoll() { if (!hasPin() || tm.polling || tm.busy || document.visibilityState !== 'visible') return; tm.polling = true; try { const j = await tmCall('', 'GET'); if (j) tmSync(j); } finally { tm.polling = false; } }
+function tmBody() { // the computed plan: ordered stops + destination with per-leg distance and energy (from the plan's own arrive/charge-to %)
+  const st = planItems.filter(x => x.kind === 'stop'), ds = planItems.filter(x => x.kind === 'dest'), ss = planStart(); if (!st.length || ds.length !== 1 || !ss || planFrozen) return null;
+  const kwh = setting('car_kwh'); let soc = ss.soc, mile = 0;
+  const leg = (m, arrive) => { const o = {distance_mi: Math.round(Math.max(0, m - mile) * 10) / 10, est_kwh: Math.round(Math.max(0, soc - arrive) / 100 * kwh * 10) / 10}; mile = m; return o; };
+  const stops = st.map(it => { const c = it.c, o = {name: c.name, address: addrOf(c.s), lat: it.ll[0], lon: it.ll[1], network: networkLabel(c.s.ev_network), id: String(c.id), key: it.key, arrive: Math.round(c.arrive), charge_to: Math.round(c.chargeTo), ...leg(c.mile || 0, c.arrive)}; soc = c.chargeTo; return o; });
+  const d = ds[0], destination = {name: d.name, address: d.text, lat: d.ll[0], lon: d.ll[1], key: d.key, ...leg(trip && trip.miles || mile, d.soc)};
+  return {stops, destination, usable_kwh: kwh, floor: setting('car_floor'), dest_floor: setting('car_dest'), lead_min: PRECONDITION_LEAD_MIN, auto_send: tmAuto()};
+}
+async function tmRun(path, body) { if (tm.busy) return; tm.busy = true; tm.sig = ''; renderPlan(); try { const j = await tmCall(path, 'POST', body); if (j) tmSync(j); } finally { tm.busy = false; renderPlan(); } }
+function tripBlock(p) {
+  if (!planNow.length) return;
+  const w = mk0(p, 'div', 'tl-trip'), d = tm.data, one = planItems.filter(x => x.kind === 'dest').length === 1; w.id = 'tripmode';
+  if (tmActive()) {
+    const s = mk0(w, 'div', 'tl-ready tl-tripst'); s.id = 'tripstatus'; s.setAttribute('role', 'status'); mk0(s, 'i', 'rdot ' + (/^Check/.test(tmLine(d)) ? 'warn' : 'ok')); s.append(tmLine(d) + (tm.msg ? ' · ' + tm.msg : ' '));
+    const e = mk0(s, 'button', 'rdl tripend', 'End trip'); e.id = 'tripend'; e.type = 'button'; e.disabled = tm.busy; e.onclick = () => tmRun('/stop');
+    return;
+  }
+  const b = mk0(w, 'button', 'tripgo', tm.busy ? 'Starting…' : 'Start trip'); b.id = 'tripstart'; b.type = 'button'; b.disabled = tm.busy || !hasPin() || !one;
+  b.onclick = () => { const body = tmBody(); if (body) tmRun('/start', body); };
+  const hint = !hasPin() ? 'Set the Car PIN to start a trip.' : !one ? 'Trip mode follows trips with one destination.' : tm.msg || (d && d.ended_at ? 'Last trip: ' + d.last_event : '');
+  if (hint) mk0(w, 'div', 'triphint' + (tm.msg ? ' err' : ''), hint).id = 'triphint';
+}
+if (typeof document !== 'undefined') {
+  setInterval(() => { if (document.visibilityState === 'visible' && tmActive()) tmPoll(); }, TRIPMODE_POLL_MS); // only while the page is visible and a trip is on
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tmActive()) tmPoll(); });
+  if (lsGet('trip_on') === '1' && hasPin()) setTimeout(tmPoll, 500); // resume after a reload; pages that never started a trip make no /trip call
+}
 function readyLine(p, items) {
   if (!planNow.length || !preSt) return;
   const okSt = c => { const st = latestStat(c.s); return st.trusted === true && st.state !== 'offline'; },
@@ -1213,7 +1274,7 @@ function renderPlan0() {
   planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c);
   const sig = planNow.map(c => c.id).join(',') + (planFrozen ? '|f' : ''); // pre-trip check once per distinct plan
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
-  readyLine(p, items);
+  readyLine(p, items); tripBlock(p);
   if (totTxt) { const tt = el('tl-totals', totTxt); tt.id = 'plantotals'; tt.title = [totTip, /\$\d+\+/.test(totTxt) ? 'Some stops have no price yet; the total excludes them' : ''].filter(Boolean).join('\n');
     if (CAR_MODE && totLong) { tt.textContent = totLong; tt.style.whiteSpace = 'nowrap'; if (tt.scrollWidth > tt.clientWidth + 1) tt.textContent = totTxt; tt.style.whiteSpace = ''; } // measure on one line; the short form may then wrap, never clip // long form only if it fits one line at 15 px
     const av = avgRateLine(planNow); if (av) el('tl-avg', av).id = 'avgrate'; if (trade) el('tl-avg tl-trade', trade).id = 'tradeoff'; }
