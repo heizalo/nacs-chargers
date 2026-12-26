@@ -112,3 +112,24 @@ Status live cache 2 min (isolate memory; ChargePoint also KV 120 s). ChargePoint
 | EVgo, Shell, bp pulse, Francis, 7Charge, Rivian, other | none | AFDC only | `state:'unknown'`, `source:null` |
 
 Verified 2026-12-20: CP 20419431 -> 1/1 DC free, trusted live; Blink Altis Grand (L2, 2/2 free, ports_dc 0) -> trusted false `live-no-dc-ports`; EA Florida Mall 100255 -> online snapshot, 6 EVSEs, trusted only with AFDC fields; IONNA West Palm Beach 8/8 -> trusted live; AFDC-only E/30 d/open_date -> `afdc-confirmed`, 200 d -> false.
+
+## 2026-12-26 coverage audit (Minneapolis / Orlando / Atlanta samples + nationwide AFDC list)
+AFDC host is now `developer.nlr.gov` (developer.nrel.gov no longer resolves). Script: `spikes/pricing/audit.py` (AFDC nearest r=50 dc_fast, with/without TESLA connector, non-Tesla networks -> POST /prices). Nationwide list: `v1.json?fuel_type=ELEC&ev_charging_level=dc_fast&status=E&access=public&limit=all` (16,292 non-Tesla sites).
+
+Ladder change: a `$x/kWh` figure parsed from AFDC `ev_pricing` (`source:afdc`) now beats a typical national average; typical only when AFDC text has no figure. `checked_at` (this request) is added to every response next to `fetched_at` (when the underlying data was fetched).
+Classification: AFDC strings like `RED_E`, `DIRT_ROAD`, `BP_PULSE`, `CIRCLE_K`, `Non-Networked` are matched after stripping non-alphanumerics (before, underscores broke `bp pulse` and `circle k`).
+
+| Network (AFDC ev_network, DC sites) | Before | After | Source URL |
+|---|---|---|---|
+| ZEFNET (98) | unknown | typical 0.40 (app-only; AFDC text wins when present) | https://dcfctracker.com/networks/zef-network |
+| RED_E (624) | unknown | typical 0.51 | https://dcfctracker.com/networks/red-e |
+| DIRT_ROAD (34) | unknown | typical 0.36 | https://dcfctracker.com/networks/dirtroad |
+| Non-Networked (498) | afdc null / unknown | afdc if figure, else typical 0.48 | https://dcfctracker.com/networks/non-networked |
+| BP_PULSE (94) | unknown (underscore miss) | typical 0.48 | https://dcfctracker.com/networks/bp-pulse |
+| UNIVERSAL 0.49, APPLEGREEN 0.61, SWTCH 0.53, EVOLV 0.62, IN_CHARGE 0.46, LOOP 0.42, NAYAX 0.51, AUTEL 0.44, KWIK_CHARGE 0.49, POWERFLEX 0.33, JULE 0.50, FPLEV 0.33, WALMART 0.47 | afdc only when text had a figure, else null/unknown | afdc if figure, else typical (value shown) | https://dcfctracker.com/networks/<slug> (universal-ev-chargers, applegreen-electric, swtch-energy, evolv-charging, incharge, loop, nayax-energy, autel-energy, kwik-charge, powerflex, jule, fpl-evolution, walmart) |
+| ChargePoint, IONNA, Mercedes, EA, Blink, EVgo, Shell, Rivian | unchanged | unchanged | see above |
+| EV Connect (729), FORD_CHARGE (353), EVCS (217), FCN (149), VIALYNK (141), FLO, CHARGESMART_EV, CHARGELAB, EVGATEWAY, NOODOE, SYNERGEV, QUICKCHARGE, OpConnect, ELECTRIC_ERA, CHAEVI, GRAVITI_ENERGY, EVRANGE, RACETRAC | unknown | unknown (afdc when the row has a figure) | DCFC Tracker network pages publish no average; EV Connect page says $0.85 (tiny sample, rejected as misleading) |
+
+ZEF Energy sources checked (public only): zefenergy.com is Squarespace marketing (no map/prices; `/api/` robots-disallowed), support.zefenergy.com, chargehub.com/en/networks/zef.html ("check the ZEF app"), chargingnear.me, MnDOT NEVI third-party API list (docId 39088720: Francis, Kwik Trip, Tesla, Pilot only; no ZEF), AFDC (1 of 98 sites carries `ev_pricing`). Verdict: app-only (ZEFNET Charge) -> typical.
+
+Cache TTLs: ChargePoint live 5 min (KV `price:r:cp:*` 300 s; status 2 min) | Blink live 5 min (was 1 h), no-plan negative cache 24 h (was 7 d), keyed per Blink site so a never-seen station always fetches | IONNA, Mercedes, EA index/bundle 24 h (stale index used only if rebuild fails) | typical/afdc: no cache (computed per request). Every item has `fetched_at` + `checked_at`.

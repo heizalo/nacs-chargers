@@ -86,6 +86,10 @@ async function loadIndex(env, budget, key, build) {
 }
 
 // ---- network classification ----
+// Smaller AFDC networks: regex on norm(ev_network) -> TABLE key (typical row from dcfctracker network page).
+const MORE_NETS = [[/^bp(pulse)?$/, 'bppulse'], [/zef/, 'zef'], [/^rede$/, 'rede'], [/universal/, 'universal'], [/applegreen/, 'applegreen'], [/swtch/, 'swtch'],
+  [/evolv/, 'evolv'], [/^incharge$/, 'incharge'], [/^loop$/, 'loop'], [/dirtroad/, 'dirtroad'], [/nayax/, 'nayax'], [/autel/, 'autel'],
+  [/kwikcharge/, 'kwik'], [/powerflex/, 'powerflex'], [/^jule$/, 'jule'], [/^fpl/, 'fpl'], [/walmart/, 'walmart'], [/nonnetworked/, 'nonnet']];
 export function classify(network) {
   const n = norm(network);
   if (/charge\s*point/.test(n)) return 'chargepoint';
@@ -98,9 +102,11 @@ export function classify(network) {
   if (/\bbp\b|bp\s*pulse/.test(n)) return 'bppulse';
   if (/francis/.test(n)) return 'francis';
   if (/7\s*-?charge|7-?eleven/.test(n)) return '7charge';
-  if (/circle\s*k/.test(n)) return 'circlek';
+  if (/circle[\s_]*k/.test(n)) return 'circlek';
   if (/wawa/.test(n)) return 'wawa';
   if (/rivian/.test(n)) return 'rivian';
+  const sn = n.replace(/[^a-z0-9]/g, '');   // AFDC strings: RED_E, DIRT_ROAD, Non-Networked
+  for (const [re, k] of MORE_NETS) if (re.test(sn)) return k;
   return 'other';
 }
 
@@ -118,6 +124,24 @@ const TABLE = {
   '7charge': {kwh: null, src: 'typical', url: 'https://www.7-eleven.com/7charge', asof: '2026-12-20', note: '7Charge: app-only; no typical figure available.'},
   circlek:  {kwh: null, src: 'typical', url: 'https://www.circlek.com/', asof: '2026-12-20', note: 'Circle K publishes no price (IONNA-operated Circle K sites are matched via IONNA).'},
   wawa:     {kwh: 0.39, src: 'typical', url: 'https://www.ionna.com/rechargeries/find-a-rechargery/', asof: '2026-12-20', note: 'Wawa chargers are IONNA-operated; IONNA posts $0.39 at every Florida site seen. Not matched to a specific site.'},
+  // DCFC Tracker network-page averages read 2026-12-26 (public aggregator, credit dcfctracker.com); app-only = no public per-site price.
+  zef: {kwh: 0.40, src: 'typical', url: DCF + 'zef-network', asof: '2026-12-26', note: 'ZEF Energy (ZEFNET): app-only; typical national average (dcfctracker.com).'},
+  rede: {kwh: 0.51, src: 'typical', url: DCF + 'red-e', asof: '2026-12-26', note: 'Red E: app-only; typical national average (dcfctracker.com).'},
+  universal: {kwh: 0.49, src: 'typical', url: DCF + 'universal-ev-chargers', asof: '2026-12-26', note: 'Universal EV Chargers: app-only; typical national average (dcfctracker.com).'},
+  applegreen: {kwh: 0.61, src: 'typical', url: DCF + 'applegreen-electric', asof: '2026-12-26', note: 'Applegreen Electric: app-only; typical national average (dcfctracker.com).'},
+  swtch: {kwh: 0.53, src: 'typical', url: DCF + 'swtch-energy', asof: '2026-12-26', note: 'SWTCH Energy: app-only; typical national average (dcfctracker.com).'},
+  evolv: {kwh: 0.62, src: 'typical', url: DCF + 'evolv-charging', asof: '2026-12-26', note: 'Evolv Charging: app-only; typical national average (dcfctracker.com).'},
+  incharge: {kwh: 0.46, src: 'typical', url: DCF + 'incharge', asof: '2026-12-26', note: 'InCharge: app-only; typical national average (dcfctracker.com).'},
+  loop: {kwh: 0.42, src: 'typical', url: DCF + 'loop', asof: '2026-12-26', note: 'Loop: app-only; typical national average (dcfctracker.com).'},
+  dirtroad: {kwh: 0.36, src: 'typical', url: DCF + 'dirtroad', asof: '2026-12-26', note: 'DirtRoad: app-only; typical national average (dcfctracker.com).'},
+  nayax: {kwh: 0.51, src: 'typical', url: DCF + 'nayax-energy', asof: '2026-12-26', note: 'Nayax Energy: app-only; typical national average (dcfctracker.com).'},
+  autel: {kwh: 0.44, src: 'typical', url: DCF + 'autel-energy', asof: '2026-12-26', note: 'Autel Energy: app-only; typical national average (dcfctracker.com).'},
+  kwik: {kwh: 0.49, src: 'typical', url: DCF + 'kwik-charge', asof: '2026-12-26', note: 'Kwik Charge: app-only; typical national average (dcfctracker.com).'},
+  powerflex: {kwh: 0.33, src: 'typical', url: DCF + 'powerflex', asof: '2026-12-26', note: 'PowerFlex: app-only; typical national average (dcfctracker.com).'},
+  jule: {kwh: 0.50, src: 'typical', url: DCF + 'jule', asof: '2026-12-26', note: 'Jule: app-only; typical national average (dcfctracker.com).'},
+  fpl: {kwh: 0.33, src: 'typical', url: DCF + 'fpl-evolution', asof: '2026-12-26', note: 'FPL EVolution: app-only; typical national average (dcfctracker.com).'},
+  walmart: {kwh: 0.47, src: 'typical', url: DCF + 'walmart', asof: '2026-12-26', note: 'Walmart: app-only; typical national average (dcfctracker.com).'},
+  nonnet: {kwh: 0.48, src: 'typical', url: DCF + 'non-networked', asof: '2026-12-26', note: 'Non-networked sites: app-only; typical national average (dcfctracker.com).'},
   // fallbacks when a live adapter misses:
   chargepoint: {kwh: 0.51, src: 'typical', url: DCF + 'chargepoint', asof: '2026-12-20', note: 'ChargePoint national average; hosts set their own price.'},
   ea:       {kwh: 0.60, src: 'typical', url: DCF + 'electrify-america', asof: '2026-12-20', note: 'Electrify America national average.'},
@@ -294,8 +318,8 @@ async function ea(env, budget, q) {
 // Index: GET chargermap.blinknetwork.com/v1/stations -> {locations:[{l_id,lat,long}]} (6.8k, ~0.4 MB trimmed; fits KV 25 MB). 24h.
 // Details: GET apigw.blinknetwork.com/v3/locations/{id} -> [{level,isFlexiblePricingPlan,chargers:[{serialNumber,level,..}]}]
 // Price: GET apigw.blinknetwork.com/pricing/api/index.php/flexi_pricing?serial_number=SN -> {energySlots/parkingSlots by weekday, serviceFee}
-// Non-flexible sites answer {"message":"Slim Application Error"} -> negative cache 7 d. <=2 Blink fetches per station.
-const BLINK_TTL = 3600 * 1000, BLINK_NEG_TTL = 7 * 24 * 3600;
+// Non-flexible sites answer {"message":"Slim Application Error"} -> negative cache 24 h. <=2 Blink fetches per station.
+const BLINK_TTL = 5 * 60 * 1000, BLINK_NEG_TTL = 24 * 3600;
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];   // index = JS getDay()
 const ST_TZ = {FL: 'America/New_York', GA: 'America/New_York', SC: 'America/New_York', NC: 'America/New_York', VA: 'America/New_York', MD: 'America/New_York', DC: 'America/New_York', DE: 'America/New_York', NJ: 'America/New_York', NY: 'America/New_York', PA: 'America/New_York', CT: 'America/New_York', RI: 'America/New_York', MA: 'America/New_York', VT: 'America/New_York', NH: 'America/New_York', ME: 'America/New_York', OH: 'America/New_York', MI: 'America/New_York', IN: 'America/Indiana/Indianapolis', KY: 'America/New_York', WV: 'America/New_York',
   AL: 'America/Chicago', MS: 'America/Chicago', TN: 'America/Chicago', IL: 'America/Chicago', WI: 'America/Chicago', MN: 'America/Chicago', IA: 'America/Chicago', MO: 'America/Chicago', AR: 'America/Chicago', LA: 'America/Chicago', TX: 'America/Chicago', OK: 'America/Chicago', KS: 'America/Chicago', NE: 'America/Chicago', ND: 'America/Chicago', SD: 'America/Chicago',
@@ -435,9 +459,9 @@ async function blink(env, budget, q) {
       }
     }
     mem.set(key, {t: r._t, v: r});
-    await kvPut(env, budget, 'price:r:' + key, r, r.none ? BLINK_NEG_TTL : 3600);
+    await kvPut(env, budget, 'price:r:' + key, r, r.none ? BLINK_NEG_TTL : 300);
   }
-  if (r.none) { q._neg = hit; return null; }     // no flexible plan / no price -> typical table (negative-cached 7 d)
+  if (r.none) { q._neg = hit; return null; }     // no flexible plan / no price -> typical table (negative-cached 24 h)
   const cur = blinkNow(r.tiers, q.state);
   const uniq = [...new Set(r.tiers.map(t => t.price_kwh))];
   const price_kwh = cur ? cur.price_kwh : (uniq.length === 1 ? uniq[0] : null);
@@ -493,6 +517,9 @@ async function priceCore(env, q, budget) {
     out.price_kwh = t.kwh; out.source = 'typical'; out.source_url = t.url;
     out.notes += ` No per-kWh fee returned; showing typical (${t.asof}).`;
   }
+  if (!out && q.afdc && afdcParse(q.afdc) != null) {   // a $/kWh figure the site itself reports beats a national average
+    out = blank({price_kwh: afdcParse(q.afdc), source: 'afdc', source_url: 'https://afdc.energy.gov/stations/', notes: 'AFDC pricing text: ' + String(q.afdc).slice(0, 300)});
+  }
   if (!out && t && t.kwh != null) {
     out = blank({price_kwh: t.kwh, session_fee: t.session || null, source: t.src, source_url: t.url, notes: `${t.note} (as of ${t.asof})` + (err ? ` Live lookup failed: ${err}.` : '')});
   }
@@ -510,6 +537,7 @@ export async function priceOne(env, q0, budget) {
   const q = normQ(q0 && typeof q0 === 'object' ? q0 : {});
   const out = await priceCore(env, q, budget);
   out.status = await statusOne(env, q, budget);
+  out.checked_at = new Date().toISOString();   // when THIS request ran; fetched_at = when the underlying data was fetched
   return out;
 }
 
