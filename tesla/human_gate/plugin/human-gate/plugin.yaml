@@ -1,0 +1,12 @@
+name: human-gate
+version: 0.1.0
+description: >
+  /gate x y  |  /gate skip — answer a pending NACS bot-check (Telegram). Writes
+  ~/.hermes/state/nacs_gate/answer.json; the waiting tesla/human_gate job does the click.
+author: Sol
+license: MIT
+config_schema:
+  chat_id:
+    type: str
+    default: "7931093818"
+    description: "Only this Telegram chat may answer."
