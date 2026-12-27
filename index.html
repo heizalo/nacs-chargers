@@ -2,6 +2,11 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="NACS">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23000%27/%3E%3Cpath d=%27M18 4 8 18h7l-1 10 10-14h-7z%27 fill=%27%232997ff%27/%3E%3C/svg%3E">
 <title>Non-Tesla NACS fast chargers</title>
@@ -206,7 +211,7 @@ body.car button.tl-chip{font-size:16px!important;padding:6px 4px}body.car .tl-c2
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tl-ready{display:block;line-height:1.5;padding:8px 12px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.06);font-size:14px}body.car .tl-ready{font-size:16px}.tl-ready .rlab{font-weight:600}
 .tl-ready .rdot{width:10px;height:10px;border-radius:50%;background:#8e8e93;display:inline-block;margin-right:8px;vertical-align:baseline}.tl-ready .rdot.ok{background:#30d158}.tl-ready .rdot.warn{background:#ff9f0a}.tl-ready .rdot.bad{background:#ff453a}
-.tl-trip{margin:6px 0 10px}button.tripgo{display:block;width:100%;min-height:48px;border-radius:999px}button.tripgo:disabled{opacity:.4}body.car button.tripgo{min-height:56px!important}.triphint{font-size:13px;color:var(--sec);margin:6px 4px 0}body.car .triphint{font-size:16px}button.tripend{margin-left:8px;color:var(--sec)}body.car button.tripend{min-height:56px;padding:0 8px!important}.tl-tripst .rdot.warn{background:#ff9f0a}
+.tl-trip{margin:6px 0 10px}button.tripgo{display:block;width:100%;min-height:48px;border-radius:999px}button.tripgo:disabled{opacity:.4}body.car button.tripgo{min-height:56px!important}.triphint{font-size:13px;color:var(--sec);margin:6px 4px 0}body.car .triphint{font-size:16px}button.wtgo{margin-top:8px}.wt{margin-top:0}button.tripend{margin-left:8px;color:var(--sec)}body.car button.tripend{min-height:56px;padding:0 8px!important}.tl-tripst .rdot.warn{background:#ff9f0a}
 .tl-ready .rdl{display:inline;background:none;border:0;padding:6px 0;min-height:0;color:#64d2ff;font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
 .tl-bk{display:inline-flex;align-items:center;margin:4px 0 0 -4px;padding:0 4px;min-height:36px;background:none;border:0;color:var(--sec);font-size:14px;font-weight:500;line-height:1}.tl-bk{max-width:100%}.tl-bkl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tl-bk[aria-expanded=true]{color:var(--acct)}body.car button.tl-bk{font-size:16px!important;min-height:44px;padding:0 4px}body.car button.tl-alt{padding:0}body.car button.tl-bku{padding:0 12px;font-size:16px!important}.tl-bkd{grid-column:2/4;display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;color:var(--sec);white-space:nowrap}.tl-bkt{flex:1 1 auto;min-width:0;display:flex}.tl-bkt>span{flex:none;white-space:pre}.tl-bkt .tl-bkn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}button.tl-bku{flex:none;min-height:36px;padding:0 12px;font-size:14px;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acct)}body.car .tl-bkd{font-size:16px}body.car button.tl-bku{min-height:44px}.tl-sub .spill.src{height:18px;margin-left:6px;font-size:11px;padding:0 8px;vertical-align:1px}body.car .tl-sub .spill.src{font-size:13px;height:22px}
 .spill.nobk{margin-top:6px;background:rgba(255,159,10,.18);color:#ffd60a}.tl-terrain{font-size:13px;color:var(--sec);margin-top:8px;line-height:1.35}body.car .tl-terrain{font-size:16px}
@@ -372,8 +377,21 @@ body.car #locbtn{width:44px;height:44px;padding:0}
 .prc .age{font-weight:400}.tl-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.tl-price .pd{align-self:center}.tl-price .age{font-size:var(--t3);color:var(--sec)}
 #psum{order:1;flex:none;position:relative;z-index:6;font-size:var(--t3)!important;color:var(--sec);margin:0 4px;line-height:16px}#psum:empty{display:none}
 @media(min-width:900px){body .row,body:not(.car) .row{margin-top:2px;margin-bottom:2px;padding-top:3px;padding-bottom:4px}} /* pays for the one summary line so two cards still fit the 1200x800 car screen */
+/* ---- Next stop bar (sticky), offline line, passed rows (additive) ---- */
+#nextbar{position:sticky;top:26px;z-index:7;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;margin:0 0 8px;background:rgba(28,28,30,.94);-webkit-backdrop-filter:blur(20px) saturate(130%);backdrop-filter:blur(20px) saturate(130%);border:1px solid var(--hair);border-radius:14px}
+#nextbar{order:-9}#offline2{order:-8}#nextbar[hidden]{display:none}
+#nextbar .nb-t{flex:1;min-width:0}#nextbar .nb-k{font-size:12px;font-weight:500;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}
+#nextbar .nb-n{font-size:17px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nextbar .nb-m{font-size:13px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nextbar button{flex:none;min-width:88px;min-height:48px;padding:0 20px}#nextbar .sendst{flex:none;max-width:30%;font-size:12px}
+body.car #nextbar{min-height:56px;gap:16px;padding:8px 16px}body.car #nextbar .nb-n{font-size:22px}body.car #nextbar .nb-m{font-size:16px}body.car #nextbar button{min-width:120px;min-height:56px}
+@media(min-width:900px){#nextbar{top:8px;margin-top:8px}}
+body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.hasnext h1{top:var(--nbh,60px)}}
+.tl-item{scroll-margin-top:96px}.tl-item.isdone{opacity:.5}
+#offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
+.prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
+<div id="nextbar" hidden></div><div id="offline2" role="status" hidden></div>
 <button id="pinbtn">Enter car PIN</button>
 <div id="carcard"></div>
 <div id="tripsum"></div>
