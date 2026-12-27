@@ -186,7 +186,7 @@ export function matchPosted(idx, q, now, sameNet = (a, b) => nk(a) === nk(b)) {
   return best;
 }
 // 'Posted $0.45/kWh (FLO map, Dec 27) · $0.29 session fee · idle $1/min after 10 min'
-export const postedNote = r => 'Posted $' + (+r.price_kwh.toFixed(3)) + '/kWh (' + r.src + ', ' + new Date(r.asof).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...(new Date(r.asof).getUTCFullYear() !== new Date().getUTCFullYear() && {year: 'numeric'})}) + ')' +
+export const postedNote = r => 'Posted $' + (Math.round(r.price_kwh * 1000) % 10 ? r.price_kwh.toFixed(3) : r.price_kwh.toFixed(2)) + '/kWh (' + r.src + ', ' + new Date(r.asof).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC', ...(new Date(r.asof).getUTCFullYear() !== new Date().getUTCFullYear() && {year: 'numeric'})}) + ')' +
   (r.session_fee ? ' · $' + (+r.session_fee.toFixed(2)) + ' session fee' : '') + (r.idle ? ' · idle ' + r.idle : '') + (r.tod ? ' · ' + r.tod : '');
 export async function findPosted(env, budget, q, sameNet, now = Date.now()) {
   if (!postedMem || now - postedMem.t > 60000) {
