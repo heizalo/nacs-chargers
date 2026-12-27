@@ -71,9 +71,10 @@ try {
     await geo(P.trip.start[1], P.trip.start[0]); await goto(base + '?car=1', 7000);
     const q = `(()=>{const b=document.getElementById('nextbar'),r=b.getBoundingClientRect(),s=document.getElementById('nextsend'),sr=s&&s.getBoundingClientRect(),f=document.querySelector('footer').getBoundingClientRect(),mc=document.getElementById('mapctl'),mr=mc&&mc.getBoundingClientRect();
       const hit=(a,c)=>!!c&&a.left<c.right&&a.right>c.left&&a.top<c.bottom&&a.bottom>c.top;
-      return {hidden:b.hidden,h:Math.round(r.height),btnH:sr&&Math.round(sr.height),name:(document.getElementById('nextname')||{}).textContent,meta:(document.getElementById('nextmeta')||{}).textContent,top:Math.round(r.top),hitFooter:hit(r,f),hitMapctl:hit(r,mr),sends:window.__sends.length}})()`;
+      const nmE=document.getElementById('nextmeta'),clip=nmE?Math.round((nmE.getBoundingClientRect().bottom-r.bottom)*10)/10:null;
+      return {hidden:b.hidden,h:Math.round(r.height),clip,sh:b.scrollHeight-b.clientHeight,btnH:sr&&Math.round(sr.height),name:(document.getElementById('nextname')||{}).textContent,meta:(document.getElementById('nextmeta')||{}).textContent,top:Math.round(r.top),hitFooter:hit(r,f),hitMapctl:hit(r,mr),sends:window.__sends.length}})()`;
     let a = await ev(q), n0 = nm(stops[0]);
-    const goodA = a && !a.hidden && a.h >= 56 && a.btnH >= 56 && a.name.includes('Stop 1') && /\d+(\.\d)? mi · \d+ min|\d+ h/.test(a.meta) && !a.hitFooter && !a.hitMapctl;
+    const goodA = a && !a.hidden && a.h >= 56 && a.clip <= -4 && a.sh <= 0 && a.btnH >= 56 && a.name.includes('Stop 1') && /\d+(\.\d)? mi · \d+ min|\d+ h/.test(a.meta) && !a.hitFooter && !a.hitMapctl;
     await shot('car_nextstop.png');
     await ev(`(()=>{const b=document.getElementById('nextsend');b.click();b.click();b.click();})()`); await sleep(1500);
     const b2 = await ev(`({sends:window.__sends.slice(),sent:/Sent/.test(document.getElementById('nextbar').innerText),done:!!document.getElementById('nextdone'),status:(document.querySelector('#nextbar .sendst')||{}).textContent,row:/Sent/.test((document.getElementById('tl_${stops[0].key}')||{innerText:''}).innerText)})`);

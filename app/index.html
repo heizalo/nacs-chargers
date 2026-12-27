@@ -378,7 +378,7 @@ body.car #locbtn{width:44px;height:44px;padding:0}
 #psum{order:1;flex:none;position:relative;z-index:6;font-size:var(--t3)!important;color:var(--sec);margin:0 4px;line-height:16px}#psum:empty{display:none}
 @media(min-width:900px){body .row,body:not(.car) .row{margin-top:2px;margin-bottom:2px;padding-top:3px;padding-bottom:4px}} /* pays for the one summary line so two cards still fit the 1200x800 car screen */
 /* ---- Next stop bar (sticky), offline line, passed rows (additive) ---- */
-#nextbar{position:sticky;top:26px;z-index:7;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;margin:0 0 8px;background:rgba(28,28,30,.94);-webkit-backdrop-filter:blur(20px) saturate(130%);backdrop-filter:blur(20px) saturate(130%);border:1px solid var(--hair);border-radius:14px}
+#nextbar{flex:none;position:sticky;top:26px;z-index:7;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 12px;margin:0 0 8px;background:rgba(28,28,30,.94);-webkit-backdrop-filter:blur(20px) saturate(130%);backdrop-filter:blur(20px) saturate(130%);border:1px solid var(--hair);border-radius:14px}
 #nextbar{order:-9}#offline2{order:-8}#nextbar[hidden]{display:none}
 #nextbar .nb-t{flex:1;min-width:0}#nextbar .nb-k{font-size:12px;font-weight:500;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}
 #nextbar .nb-n{font-size:17px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nextbar .nb-m{font-size:13px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

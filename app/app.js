@@ -593,20 +593,21 @@ function setPin() {
   if (v.trim()) localStorage.setItem('tesla_pin', v.trim()); else localStorage.removeItem('tesla_pin');
   syncPin(); if (CAR_MODE) { location.reload(); return; } renderCar(); if (hasPin()) fetchCar(false); renderPlan();
 }
-const inflight = new Set(), sendMsg = new Map(); // send in flight / last error, keyed by stop key: survives the row being re-rendered
+const SEND_TIMEOUT_MS = 15000, inflight = new Set(), sendMsg = new Map(); // send in flight / last error, keyed by stop key: survives the row being re-rendered
 function announce(m) { const e = typeof document !== 'undefined' && $('live'); if (e) { e.textContent = ''; setTimeout(() => { e.textContent = m; }, 50); } } // the one aria-live region for send results
 async function postSend(b, st, text, label, key) { // one in-flight POST per stop key (and per button); resolves true on success
   if (b.disabled || (key && inflight.has(key))) return false;
   if (key) { inflight.add(key); sendMsg.delete(key); }
   b.disabled = true; b.textContent = 'Sending…'; st.className = 'sendst'; st.textContent = 'Sending…';
   const fail = m => { st.className = 'sendst err'; st.textContent = m; if (key) sendMsg.set(key, m); announce(m); };
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), SEND_TIMEOUT_MS); // a hung POST must not leave 'Sending…' forever
   try {
-    const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text})});
+    const r = await fetch(TESLA_SEND_URL, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-pin': localStorage.getItem('tesla_pin') || ''}, body: JSON.stringify({text}), signal: ac.signal});
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) { st.textContent = 'Sent to car'; announce('Sent to car: ' + text.split(',')[0]); return true; }
     fail(r.status === 401 ? 'Wrong PIN' : 'Error ' + r.status + (j.error ? ': ' + (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)).slice(0, 80) : ''));
-  } catch (e) { fail('Error: ' + e.message); }
-  finally { if (key) inflight.delete(key); b.disabled = false; b.textContent = label; if (key && !b.isConnected && typeof renderPlan === 'function') renderPlan(); }
+  } catch (e) { fail(e.name === 'AbortError' ? 'Timed out — check the car before sending again' : 'Error: ' + e.message); }
+  finally { clearTimeout(to); if (key) inflight.delete(key); b.disabled = false; b.textContent = label; if (key && !b.isConnected && typeof renderPlan === 'function') renderPlan(); }
   return false;
 }
 function sendBtn(text) { // 'Send to car' button + inline status; hidden by CSS unless body.car. text=null -> caller sets onclick
@@ -1261,9 +1262,9 @@ function tripBlock(p) {
     const e = mk0(s, 'button', 'rdl tripend', 'End trip'); e.id = 'tripend'; e.type = 'button'; e.disabled = tm.busy; e.onclick = () => tmRun('/stop');
     return;
   }
-  const b = mk0(w, 'button', 'tripgo', tm.busy ? 'Starting…' : 'Start trip'); b.id = 'tripstart'; b.type = 'button'; b.disabled = tm.busy || !hasPin() || !one;
+  const b = mk0(w, 'button', 'tripgo', tm.busy ? 'Starting…' : 'Start trip'); b.id = 'tripstart'; b.type = 'button'; b.disabled = tm.busy || !hasPin() || !one || !!planFrozen; // tmBody() is null on a restored plan: a live button that did nothing
   b.onclick = () => { const body = tmBody(); if (body) tmRun('/start', body); };
-  const hint = !hasPin() ? 'Set the Car PIN to start a trip.' : !one ? 'Trip mode follows trips with one destination.' : tm.msg || (d && d.ended_at ? 'Last trip: ' + d.last_event : '');
+  const hint = !hasPin() ? 'Set the Car PIN to start a trip.' : planFrozen ? 'Plan the trip again to start trip mode.' : !one ? 'Trip mode follows trips with one destination.' : tm.msg || (d && d.ended_at ? 'Last trip: ' + d.last_event : '');
   if (hint) mk0(w, 'div', 'triphint' + (tm.msg ? ' err' : ''), hint).id = 'triphint';
 }
 if (typeof document !== 'undefined') {
