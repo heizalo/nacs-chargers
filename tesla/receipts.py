@@ -18,6 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "geocode_cache.json"
 SEEN = HERE / "receipts_seen.json"  # Message-IDs already processed by a --mail --post run
+ROWS = HERE / "receipts_rows.json"  # parsed rows kept locally so trip_summary.py can cross-check telemetry (no PII: network, lat/lon, kWh, $)
 POSTED = HERE / "receipts_posted.json"  # dedupe so the weekly cron never double-posts
 FLAG = HERE / "charging_scope_ok"
 PIN_FILE = Path.home() / ".secrets/tesla/pin.txt"
@@ -366,6 +367,10 @@ def main(argv=None):
     for r, why in skipped:
         print(f"skipped {r['network']} {r['paid_at']}: {why}")
     print(f"\n{len(rows)} ingestible, {len(skipped)} skipped. " + ("" if a.post else "DRY RUN (add --post to send)."))
+    if a.post and rows:
+        have = {key(r): r for r in load_json(ROWS, [])}
+        have.update({key(r): {k: v for k, v in r.items() if not k.startswith("_")} for r in rows})
+        ROWS.write_text(json.dumps(list(have.values()), indent=1))
     rc = post(rows) if a.post and rows else 0
     if a.post and a.mail and not rc:  # only after a successful post (or nothing to post) so failures get retried
         SEEN.write_text(json.dumps(sorted(set(load_json(SEEN, [])) | set(mail_ids))))

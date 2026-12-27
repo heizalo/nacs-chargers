@@ -1,0 +1,119 @@
+{
+ "ok": true,
+ "active": false,
+ "started_at": 1766750000000,
+ "ended_at": 1766762000000,
+ "current_index": 2,
+ "stops": [
+  {
+   "name": "EA Fargo",
+   "lat": 46.87,
+   "lon": -96.79,
+   "status": "done",
+   "est_kwh": 40,
+   "price_kwh": 0.48
+  },
+  {
+   "name": "Rivian Waypoints Alexandria",
+   "lat": 45.88,
+   "lon": -95.37,
+   "status": "done",
+   "est_kwh": 25,
+   "price_kwh": 0.35
+  }
+ ],
+ "destination": {
+  "name": "Home",
+  "lat": 44.97,
+  "lon": -93.26,
+  "status": "pending"
+ },
+ "log": [
+  {
+   "ts": 1766750000000,
+   "e": "Trip started"
+  },
+  {
+   "ts": 1766751800000,
+   "e": "Arrived at Stop 1"
+  },
+  {
+   "ts": 1766751920000,
+   "e": "Charging at Stop 1"
+  },
+  {
+   "ts": 1766753300000,
+   "e": "Charging done at Stop 1 \u00b7 Complete \u00b7 80 %"
+  },
+  {
+   "ts": 1766756600000,
+   "e": "Arrived at Stop 2"
+  },
+  {
+   "ts": 1766756720000,
+   "e": "Charging at Stop 2"
+  },
+  {
+   "ts": 1766757800000,
+   "e": "Charging done at Stop 2 \u00b7 Disconnected"
+  },
+  {
+   "ts": 1766762000000,
+   "e": "Arrived at destination"
+  }
+ ],
+ "sessions": [
+  {
+   "start_ts": 1766751920000,
+   "end_ts": 1766753240000,
+   "start_soc": 22,
+   "end_soc": 78,
+   "kwh_added": 37.2,
+   "minutes": 22,
+   "lat": 46.8702,
+   "lon": -96.7901,
+   "network": "Electrify America",
+   "cost": 17.5
+  },
+  {
+   "start_ts": 1763294000000,
+   "end_ts": 1763295800000,
+   "kwh_added": 30.0,
+   "minutes": 30,
+   "lat": 41.0,
+   "lon": -90.0,
+   "network": "EVGO"
+  }
+ ],
+ "samples": [
+  {
+   "ts": 1766750000001,
+   "odometer": 1000.0
+  },
+  {
+   "ts": 1766761940000,
+   "odometer": 1243.6
+  }
+ ],
+ "receipts": [
+  {
+   "network": "Electrify America",
+   "lat": 46.8701,
+   "lon": -96.79,
+   "kwh": 37.0,
+   "total": 18.9,
+   "price_kwh": 0.51,
+   "paid_at": "2025-12-26T07:47:20-05:00"
+  },
+  {
+   "network": "EVGO",
+   "lat": 41.0001,
+   "lon": -90.0,
+   "kwh": 30.0,
+   "total": 15.0,
+   "price_kwh": 0.5,
+   "paid_at": "2025-11-16T07:23:20-05:00"
+  }
+ ],
+ "now": 1766762060000
+}
