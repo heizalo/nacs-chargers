@@ -5,6 +5,7 @@ import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts} from './coverage.js';
 import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
+import {sendNav, status as vcpStatus, waypointString, placeId, PAIRED_KEY} from './vcp.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -63,6 +64,16 @@ async function vapi(env, path, method = 'GET') {
   const body = await r.json().catch(() => ({}));
   return {status: r.status, body};
 }
+
+// Fleet API signed_command transport for the VCP signer (VIN stays in the Worker). Retries once on 401.
+async function signedCommand(env, b64) {
+  let t = await getTok(env);
+  const go = () => fetch(`${API}/api/1/vehicles/${env.TESLA_VIN}/signed_command`, {method: 'POST', headers: {'Authorization': 'Bearer ' + t.access_token, 'Content-Type': 'application/json'}, body: JSON.stringify({routable_message: b64})});
+  let r = await go();
+  if (r.status === 401) { t = await refresh(env, t); r = await go(); }
+  return {status: r.status, body: await r.json().catch(() => ({}))};
+}
+const vcpDeps = env => ({signedCommand: b => signedCommand(env, b), now: () => Date.now(), rand: n => crypto.getRandomValues(new Uint8Array(n))});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const CAR_TTL = 120, WAKE_GAP = 600;
 
@@ -166,6 +177,49 @@ export default {
         if (r.error) return json({ok: false, error: r.error}, 400, origin);
         if (sameTrip(cur, r.trip)) return json({...publicTrip(cur), resumed: true}, 200, origin);
         await env.TOKENS.put(TRIP_KEY, JSON.stringify(r.trip)); return json(publicTrip(r.trip), 200, origin);
+      } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (['/vcp/status', '/trip/send_route', '/place_id'].includes(url.pathname)) { // signed VCP path: PIN-gated; /send above is untouched
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try {
+        if (url.pathname === '/vcp/status') {
+          if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+          let fs = null;
+          if (url.searchParams.get('check') === '1') {   // the ONE read-only Fleet call: POST /vehicles/fleet_status
+            let t = await getTok(env);
+            const go = () => fetch(`${API}/api/1/vehicles/fleet_status`, {method: 'POST', headers: {'Authorization': 'Bearer ' + t.access_token, 'Content-Type': 'application/json'}, body: JSON.stringify({vins: [env.TESLA_VIN]})});
+            let r = await go(); if (r.status === 401) { t = await refresh(env, t); r = await go(); }
+            fs = r.status === 200 ? await r.json().catch(() => null) : null;
+            const st0 = await vcpStatus(env, fs);
+            if (st0.paired !== 'unknown') await env.TOKENS.put(PAIRED_KEY, String(st0.paired));
+            return json({ok: true, ...st0, fleet_status_http: r.status}, 200, origin);
+          }
+          const known = await env.TOKENS.get(PAIRED_KEY), st = await vcpStatus(env, null);
+          return json({ok: true, ...st, paired: known === 'true' ? true : known === 'false' ? false : 'unknown'}, 200, origin);
+        }
+        if (url.pathname === '/place_id') {
+          if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
+          const r = await placeId(env, url.searchParams.get('name') || '', Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon')), fetch);
+          return json(r, r.ok ? 200 : (r.not_configured ? 503 : 404), origin);
+        }
+        if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
+        const b = await req.json().catch(() => ({}));
+        if (!env.VCP_PRIVATE_KEY) return json({ok: false, error: 'VCP_PRIVATE_KEY is not set; signed routes are disabled'}, 503, origin);
+        if (!b.force && await env.TOKENS.get(PAIRED_KEY) !== 'true') return json({ok: false, error: 'key not confirmed paired with the car; pair it (see spikes/vcp_pairing_steps.md) then GET /vcp/status?check=1'}, 409, origin);
+        const all = [...(Array.isArray(b.stops) ? b.stops : []), b.destination];
+        if (!b.destination || all.length > 11) return json({ok: false, error: 'stops (max 10) and destination required'}, 400, origin);
+        for (const x of all) if (x && !x.place_id && x.name && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lon))) {   // resolve missing Place IDs
+          const r = await placeId(env, x.name, Number(x.lat), Number(x.lon), fetch);
+          if (!r.ok) return json({ok: false, error: r.error}, r.not_configured ? 503 : 404, origin);
+          x.place_id = r.place_id;
+        }
+        const wp = waypointString(b.stops, b.destination);
+        if (!wp) return json({ok: false, error: 'every stop and the destination need a Google place_id'}, 400, origin);
+        const soe = Number(b.arrival_soc);
+        const r = await sendNav(env, {waypoints: wp, arrivalSoe: soe > 0 && soe <= 100 ? Math.round(soe) : 0}, vcpDeps(env));
+        const note = 'Non-Tesla chargers appear as plain stops; the car plans no charging at them.';
+        return r.ok ? json({ok: true, result: r.result, raw_status: r.raw_status, note}, 200, origin)
+          : json({ok: false, error: r.error, raw_status: r.raw_status || null, note}, 502, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/send_waypoints' && req.method === 'POST') {
