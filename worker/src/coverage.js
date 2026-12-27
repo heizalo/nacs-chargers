@@ -143,8 +143,8 @@ const snum = v => { const x = Number(v); return v != null && isFinite(x) && x > 
 export async function ingestPosted(env, body, now = Date.now()) {
   const name = body && typeof body.posted === 'string' && /^[a-z0-9_]{2,24}$/.test(body.posted) ? body.posted : null;
   const ttl = Number(body && body.ttl_days);
-  if (!name || !Array.isArray(body.rows) || !body.rows.length || body.rows.length > POSTED_MAX_ROWS || !(ttl >= 1 && ttl <= 400))
-    return {status: 400, body: {ok: false, error: `{posted:'name', ttl_days:1-400, rows:[1-${POSTED_MAX_ROWS}]} required`}};
+  if (!name || !Array.isArray(body.rows) || !body.rows.length || body.rows.length > POSTED_MAX_ROWS || !(ttl >= 1 && ttl <= 800))
+    return {status: 400, body: {ok: false, error: `{posted:'name', ttl_days:1-800, rows:[1-${POSTED_MAX_ROWS}]} required`}};
   const rows = [], rejected = [], seen = new Set();
   body.rows.forEach((r0, i) => {
     const r = r0 || {}, bad = e => rejected.push({i, error: e});

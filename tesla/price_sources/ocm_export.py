@@ -7,7 +7,7 @@ NAME = "ocm_export"
 NETWORKS = ["ChargePoint Network", "Electrify America", "eVgo Network", "EV Connect", "Blink Network", "RED_E", "IONNA", "SHELL_RECHARGE", "FLO", "Non-Networked",
             "FORD_CHARGE", "EVCS", "RIVIAN_ADVENTURE", "WALMART", "UNIVERSAL", "FPLEV", "ZEFNET", "BP_PULSE", "Francis Energy"]   # informational: matching is by operator name
 rate_limit_s = 0.0
-TTL_DAYS = 548   # ~18 months: rows verified earlier than that die on their own
+TTL_DAYS = 730   # keeps rows verified since 2025-01; older die on their own (Worker max ttl_days is 800)
 SRC = "OCM"
 CACHE = os.path.expanduser("~/.hermes/cache/nacs_ocm")
 STATS = {}   # runner reads STATS['sites'] = POIs that passed the $/kWh + date filter

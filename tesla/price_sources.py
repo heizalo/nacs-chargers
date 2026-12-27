@@ -107,7 +107,7 @@ def run_source(mod, afdc, a):
         log(line + f" wrote {f.name}")
         return 0, rows
     code, body = post_rows(name, mod.TTL_DAYS, rows)
-    log(line + f" POST /prices/ingest -> HTTP {code} stored={body.get('stored')} written={body.get('written')} rejected={body.get('rejected')}")
+    log(line + f" POST /prices/ingest -> HTTP {code} stored={body.get('stored')} written={body.get('written')} rejected={body.get('rejected') if code == '200' else body.get('error') or body}")
     return (0 if code == "200" and body.get("ok") else 1), rows
 
 

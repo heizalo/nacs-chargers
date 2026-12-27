@@ -65,6 +65,33 @@ Sol's own charging receipts become `source: receipt` prices ("You paid $0.52/kWh
 
 **Weekly cron** (installed 2026-12-26): Hermes job `NACS receipts weekly`, Mondays 07:30 local, no-agent, delivers to Telegram origin. It runs `~/.hermes/scripts/nacs_receipts_weekly.sh` (= `python3 tesla/receipts.py --mail --post`, ~3 min of Mail.app scanning). Silent unless new rows were posted (`POST /prices/ingest -> HTTP 200`) or it failed (non-zero exit, `mail skipped`, Traceback, non-2xx); the full output always goes to `~/.hermes/logs/receipts.log`. Check: `hermes cron list | grep -A6 receipts`; run now: `bash ~/.hermes/scripts/nacs_receipts_weekly.sh`. Posted rows are also kept in `tesla/receipts_rows.json` (network, lat/lon, kWh, $ — no names) for the trip cross-check below.
 
+## Price sources (`tesla/price_sources.py` + `tesla/price_sources/`)
+Site-specific, dated posted $/kWh from public endpoints -> `POST /prices/ingest {posted:NAME, ttl_days, rows:[...]}` (PIN-gated) -> ONE KV key `posted:idx` (`{sources:{NAME:{at,ttl_days,rows}}}`; logical cell `posted:NETWORK:GEOHASH6`). `/prices` returns `source:"posted"` with a note like `Posted $0.45/kWh (FLO map, Dec 27) · idle $1/min after 10 min`. Ladder: live > Worker adapters > **Mac posted** > AFDC site figure > receipt > typical. Match = same network within 150 m. A row dies when `asof + ttl_days` passes even if nothing posts again. A post REPLACES that source's rows. Everything below: `cd ~/nacs-chargers; unset PYTHONPATH`.
+
+| source | covers | how | ttl |
+|---|---|---|---|
+| `flo_map` | Shell Recharge, EV Connect, FLO DC sites | FLO roaming map backend `emobility.servicesflo.com/v3.0`: POST `map/markers/search` per 1 deg tile (split if >=480 parks) + GET `parks/station/{stationId}` per matched site; ~1 h full run at 1 req/3 s | 7 d |
+| `ohio_nevi` | Ohio NEVI sites (EVgo, Francis=`FCN`) | one GET `api.etch.app/nevi/locations` | 7 d |
+| `ocm_export` | any network with `$x/kWh` in Open Charge Map, verified >= 2025-01 | sparse git clone `~/.hermes/cache/nacs_ocm/repo` (342 MB, `git pull` every 3 d) | 730 d |
+
+**Commands**
+- Test, nothing posted: `python3 tesla/price_sources.py --source flo_map --dry --limit 5` (also: `--source ohio_nevi --dry`).
+- Real: `python3 tesla/price_sources.py --source all --post` (what the cron runs). One source: `--source ohio_nevi --post`. `--limit N` runs write `price_rows/<source>.smoke.json`; do not `--post` a `--limit` run in production (it would replace that source's rows with N sites; the next full run restores them).
+- Health: `python3 tesla/price_sources.py --probe` (silent = OK; prints `PROBE FAIL name: reason`). KV writes today: `python3 tesla/price_sources.py --kv` (free tier 1,000/day; analytics lag a few minutes). Tests: `python3 -I tesla/test_price_sources.py` and `cd worker && node coverage_test.mjs`.
+- Output line: `name: sites=S rows=R (pct%) changed=C ... HTTP 200 stored=R written=True`. `changed` ignores the date; `written=False` = identical table, 0 KV writes.
+- Cron (Hermes no-agent, Telegram origin): `NACS price sources daily` 05:10 -> `~/.hermes/scripts/nacs_price_sources_daily.sh` (silent unless some source `changed>0` or an error); `NACS price sources probe weekly` Mon 07:00 -> `nacs_price_sources_probe.sh` (silent unless broken). Logs: `~/.hermes/logs/price_sources.log`. Budget: <= 1 KV write per source per day (3 total; the Worker skips the write when the table is unchanged).
+
+**Failure modes -> action**
+- `ERROR no rows` / `rows dropped A -> B` / `PROBE FAIL`: the endpoint or parser changed. Nothing was posted, old rows keep serving until their ttl. Run `--source X --dry --limit 5`, compare with the fixture in `tesla/fixtures/price_sources/`, fix the parser, add the new string to `test_price_sources.py`. If not fixable in one sitting: retire (below), never guess prices.
+- `3 consecutive errors` / `request error ... 429|5xx`: the run stops by design. Do NOT loop or retry in a loop; wait for the next day's cron. Repeated for 3 days -> retire the source and tell Sol.
+- `HTTP 401/403 on POST`: PIN file `~/.secrets/tesla/pin.txt` stale; see "Other PIN-gated routes". `HTTP 400`: read the printed error (ttl_days must be 1-800, <= 3000 rows, name `[a-z0-9_]{2,24}`).
+- `AFDC returned only N`: AFDC fetch failed; `NREL_API_KEY` in `.env`; cache `tesla/price_rows/_afdc_dc.json` (20 h).
+- Stop rules: public endpoints only; never add logins, cookies, tokens, captcha/bot-wall bypass; FLO <= 1 req/3 s; never raise a source's rate; never print the PIN.
+
+**Add a source** (<10 min): copy `tesla/price_sources/TEMPLATE.py`, fill NAME/NETWORKS/fetch_rows, save a real response as a fixture, add asserts to `tesla/test_price_sources.py`, `--dry --limit 5`, then `--post`. Nothing else to register: cron and probe discover it. Endpoint discovery with Obscura network capture: `tesla/price_sources/README.md`. Add a row to the table above and to `references/pricing-sources.md` in the nacs-charger-finder skill.
+
+**Retire a source**: move its file out of `tesla/price_sources/` (`git mv tesla/price_sources/X.py spikes/retired_X.py`), commit. Its rows expire on their own within ttl; to drop them now post a one-row table with an old asof: not possible by design, so instead `cd worker && npx wrangler kv key delete posted:idx --binding TOKENS --remote` (removes ALL posted sources; the next daily run re-posts the rest).
+
 ## Post-trip summary + audit (`tesla/trip_summary.py`)
 Telemetry is the primary "actual"; receipts are the cross-check. Per stop: Estimate (plan est_kwh, price_kwh/est_cost when the trip carries them) | Telemetry (Worker `/sessions`: kWh, SoC start→end, minutes; $ only if the session has cost/price/rate_kwh) | Receipt (`receipts_rows.json`), deltas (telemetry vs estimate, receipt vs telemetry) and a verdict (`matches` within 5%, `receipt 8% higher than telemetry ($) — check rate`, `no receipt yet`, `no telemetry session`). Plus miles (odometer span from `/samples`), trip time, log tail. Anything missing prints `n/a`, never a guess.
 - Matching: session↔stop = trip window + 300 m; receipt↔session = 150 m (or same network) + within 12 h.
