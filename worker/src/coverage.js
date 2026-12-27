@@ -131,3 +131,68 @@ export async function ingestReceipts(env, rows, now = Date.now()) {
   idxMem = null;
   return {status: 200, body: {ok: true, stored, deleted, rejected}};
 }
+
+// ---- (4) posted prices from Mac-side price sources (tesla/price_sources/*). ONE KV key `posted:idx` = {sources:{NAME:{at,ttl_days,rows}}}.
+// Each row's logical cell key is posted:NETWORK:GEOHASH6 (field k); a post REPLACES that source's rows (write-on-change) => <=1 KV write per source per day.
+// Rows die on their own: a row is ignored once asof + ttl_days has passed (7 d for flo_map/ohio_nevi), whether or not the source posts again.
+const POSTED_IDX = 'posted:idx', POSTED_MAX_ROWS = 3000;
+const sstr = (v, n) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null;
+const snum = v => { const x = Number(v); return v != null && isFinite(x) && x > 0 && x <= 50 ? Math.round(x * 1000) / 1000 : null; };
+
+// body: {posted:'flo_map', ttl_days:7, rows:[{network,lat,lon,price_kwh,session_fee?,idle_fee_text?,tod_text?,asof,src,source_url?}]}
+export async function ingestPosted(env, body, now = Date.now()) {
+  const name = body && typeof body.posted === 'string' && /^[a-z0-9_]{2,24}$/.test(body.posted) ? body.posted : null;
+  const ttl = Number(body && body.ttl_days);
+  if (!name || !Array.isArray(body.rows) || !body.rows.length || body.rows.length > POSTED_MAX_ROWS || !(ttl >= 1 && ttl <= 400))
+    return {status: 400, body: {ok: false, error: `{posted:'name', ttl_days:1-400, rows:[1-${POSTED_MAX_ROWS}]} required`}};
+  const rows = [], rejected = [], seen = new Set();
+  body.rows.forEach((r0, i) => {
+    const r = r0 || {}, bad = e => rejected.push({i, error: e});
+    const lat = Number(r.lat), lon = Number(r.lon), p = Number(r.price_kwh), t = Date.parse(r.asof);
+    if (!r.network || typeof r.network !== 'string') return bad('network required');
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return bad('lat/lon required');
+    if (!(p > 0 && p <= 5)) return bad('price_kwh must be 0-5');
+    if (!isFinite(t) || t > now + 36e5 * 36 || t + ttl * DAY < now) return bad('asof invalid or already past ttl');
+    const k = 'posted:' + nk(r.network) + ':' + geohash(lat, lon);
+    if (seen.has(k)) return bad('duplicate cell ' + k);
+    seen.add(k);
+    rows.push({k, network: r.network.slice(0, 60), lat, lon, price_kwh: Math.round(p * 1000) / 1000, session_fee: snum(r.session_fee), idle: sstr(r.idle_fee_text, 100),
+      tod: sstr(r.tod_text, 100), asof: new Date(t).toISOString(), src: sstr(r.src, 40) || name, url: sstr(r.source_url, 300)});
+  });
+  if (!rows.length) return {status: 400, body: {ok: false, error: 'no valid rows', rejected: rejected.slice(0, 5)}};
+  const cur = JSON.parse((await env.TOKENS.get(POSTED_IDX)) || '{"sources":{}}');
+  cur.sources = cur.sources || {};
+  const old = (cur.sources[name] || {}).rows || [];
+  const changed = rows.filter(n => JSON.stringify(old.find(o => o.k === n.k) || null) !== JSON.stringify(n)).length + old.filter(o => !seen.has(o.k)).length;
+  if (changed || (cur.sources[name] || {}).ttl_days !== ttl) {
+    cur.sources[name] = {at: new Date(now).toISOString(), ttl_days: ttl, rows};
+    await env.TOKENS.put(POSTED_IDX, JSON.stringify(cur), {expirationTtl: 30 * 86400});   // the only KV write of a posted ingest
+    postedMem = null;
+  }
+  return {status: 200, body: {ok: true, source: name, stored: rows.length, changed, written: !!changed, rejected: rejected.length, rejected_sample: rejected.slice(0, 3)}};
+}
+
+let postedMem = null;   // {t, v}
+const alive = (r, ttl, now) => Date.parse(r.asof) + ttl * DAY >= now;
+// Pure matcher: same network AND within 150 m, source tables merged; newest asof wins.
+export function matchPosted(idx, q, now, sameNet = (a, b) => nk(a) === nk(b)) {
+  let best = null;
+  if (q.lat == null || q.lon == null) return null;
+  for (const s of Object.values((idx && idx.sources) || {}))
+    for (const r of s.rows || []) {
+      if (!alive(r, s.ttl_days, now) || !sameNet(r.network, q.network) || hav(q.lat, q.lon, r.lat, r.lon) > 150) continue;
+      if (!best || Date.parse(r.asof) > Date.parse(best.asof)) best = r;
+    }
+  return best;
+}
+// 'Posted $0.45/kWh (FLO map, Dec 27) · $0.29 session fee · idle $1/min after 10 min'
+export const postedNote = r => 'Posted $' + (+r.price_kwh.toFixed(3)) + '/kWh (' + r.src + ', ' + new Date(r.asof).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}) + ')' +
+  (r.session_fee ? ' · $' + (+r.session_fee.toFixed(2)) + ' session fee' : '') + (r.idle ? ' · idle ' + r.idle : '') + (r.tod ? ' · ' + r.tod : '');
+export async function findPosted(env, budget, q, sameNet, now = Date.now()) {
+  if (!postedMem || now - postedMem.t > 60000) {
+    if (budget.n <= 0) return null;
+    budget.n--;
+    try { postedMem = {t: now, v: JSON.parse((await env.TOKENS.get(POSTED_IDX)) || '{"sources":{}}')}; } catch { return null; }
+  }
+  return matchPosted(postedMem.v, q, now, sameNet);
+}

@@ -1,7 +1,7 @@
 // node coverage_test.mjs : ladder order, receipt match/ingest/delete, gap once-per-day. No network (fetch is stubbed to fail).
 import assert from 'node:assert/strict';
 import {priceOne} from './src/price.js';
-import {logGap, gapsList, matchReceipt, ingestReceipts, receiptNote, afdcTypical, geohash} from './src/coverage.js';
+import {ingestPosted, matchPosted, logGap, gapsList, matchReceipt, ingestReceipts, receiptNote, afdcTypical, geohash} from './src/coverage.js';
 globalThis.fetch = async () => { throw new Error('offline'); };
 const kv = new Map(), meta = new Map(), puts = [];
 const env = {TOKENS: {
@@ -10,6 +10,7 @@ const env = {TOKENS: {
   put: async (k, v, o) => { puts.push(k); kv.set(k, v); if (o && o.metadata) meta.set(k, o.metadata); },
   delete: async k => void kv.delete(k),
   list: async ({prefix}) => ({keys: [...kv.keys()].filter(k => k.startsWith(prefix)).map(name => ({name, metadata: meta.get(name)})), list_complete: true})}};
+const DAY_MS = 86400000;
 const B = () => ({n: 44});
 const P = q => priceOne(env, q, B());
 const now = Date.now(), iso = new Date(now).toISOString();
@@ -61,4 +62,32 @@ assert.equal(matchReceipt([old, a, b], {network: 'X', id: '', lat: 1, lon: 1}, n
 assert.equal(matchReceipt([old], {network: 'X', id: '9'}, now), null);
 assert.equal(geohash(57.64911, 10.40744, 11), 'u4pruydqqvj');
 assert.equal(receiptNote({price_kwh: 0.5, paid_at: '2026-12-26T12:00:00Z'}), 'You paid $0.50 per kWh on Dec 26');
+
+// ---- posted prices (Mac price sources): ingest, ladder, label, ttl, write-on-change ----
+{
+  const asof = iso.slice(0, 10), mk = (o = {}) => ({network: 'Shell Recharge', lat: 28.4, lon: -81.5, price_kwh: 0.45, idle_fee_text: '$1/min after 10 min', asof, src: 'FLO map', source_url: 'https://x.test/1', ...o});
+  puts.length = 0;
+  let a = await ingestPosted(env, {posted: 'flo_map', ttl_days: 7, rows: [mk(), mk({network: 'EV Connect', lat: 28.5, price_kwh: 0.42, session_fee: 0.29, idle_fee_text: null}), mk({price_kwh: 9, lat: 1})]});
+  assert.equal(a.status, 200); assert.equal(a.body.stored, 2); assert.equal(a.body.rejected, 1); assert.deepEqual(puts, ['posted:idx']);
+  // ladder: posted beats afdc site figure + typical, label is exact
+  r = await P({network: 'SHELL_RECHARGE', id: 's', lat: 28.40005, lon: -81.5, state: 'FL', afdc: '$0.30 per kWh'});
+  assert.equal(r.source, 'posted'); assert.equal(r.price_kwh, 0.45); assert.equal(r.idle_fee, '$1/min after 10 min');
+  assert.equal(r.notes, 'Posted $0.45/kWh (FLO map, ' + new Date(asof).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}) + ') · idle $1/min after 10 min');
+  r = await P({network: 'EV Connect', id: 'e', lat: 28.5, lon: -81.5, state: 'FL'});
+  assert.match(r.notes, /^Posted \$0\.42\/kWh \(FLO map, [A-Z][a-z]{2} \d+\) · \$0\.29 session fee$/); assert.equal(r.session_fee, 0.29);
+  // other network / 1 km away: not posted
+  assert.notEqual((await P({network: 'Blink Network', lat: 28.4, lon: -81.5, state: 'FL'})).source, 'posted');
+  assert.notEqual((await P({network: 'Shell Recharge', lat: 28.41, lon: -81.5, state: 'FL'})).source, 'posted');
+  // identical re-post = no KV write; changed price = one write
+  puts.length = 0;
+  a = await ingestPosted(env, {posted: 'flo_map', ttl_days: 7, rows: [mk(), mk({network: 'EV Connect', lat: 28.5, price_kwh: 0.42, session_fee: 0.29, idle_fee_text: null})]});
+  assert.equal(a.body.changed, 0); assert.equal(puts.length, 0);
+  a = await ingestPosted(env, {posted: 'flo_map', ttl_days: 7, rows: [mk({price_kwh: 0.5})]});
+  assert.equal(a.body.changed, 2); assert.equal(puts.length, 1);   // 1 changed + 1 dropped, still ONE put
+  // ttl: a row older than ttl_days is rejected at ingest and ignored at read
+  assert.equal((await ingestPosted(env, {posted: 'x_old', ttl_days: 7, rows: [mk({asof: '2020-01-01'})]})).status, 400);
+  assert.equal(matchPosted(JSON.parse(kv.get('posted:idx')), {network: 'Shell Recharge', lat: 28.4, lon: -81.5}, now + 8 * DAY_MS), null);
+  assert.equal((await ingestPosted(env, {posted: 'Bad Name', ttl_days: 7, rows: [mk()]})).status, 400);
+  assert.equal((await ingestPosted(env, {posted: 'flo_map', ttl_days: 7, rows: []})).status, 400);
+}
 console.log('coverage_test ok');

@@ -3,7 +3,7 @@ import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions
 import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
-import {gapsList, ingestReceipts} from './coverage.js';
+import {gapsList, ingestReceipts, ingestPosted} from './coverage.js';
 import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
 import {sendNav, status as vcpStatus, waypointString, placeIdCached, PAIRED_KEY} from './vcp.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
@@ -146,7 +146,8 @@ export default {
           return json(await gapsList(env, Math.min(Math.max(Number(url.searchParams.get('days')) || 7, 1), 14)), 200, origin);
         }
         if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
-        const r = await ingestReceipts(env, await req.json().catch(() => null));
+        const b = await req.json().catch(() => null);
+        const r = b && !Array.isArray(b) && b.posted ? await ingestPosted(env, b) : await ingestReceipts(env, b);
         return json(r.body, r.status, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
