@@ -5,7 +5,7 @@ import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts} from './coverage.js';
 import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
-import {sendNav, status as vcpStatus, waypointString, placeId, PAIRED_KEY} from './vcp.js';
+import {sendNav, status as vcpStatus, waypointString, placeIdCached, PAIRED_KEY} from './vcp.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -199,7 +199,7 @@ export default {
         }
         if (url.pathname === '/place_id') {
           if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
-          const r = await placeId(env, url.searchParams.get('name') || '', Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon')), fetch);
+          const r = await placeIdCached(env, url.searchParams.get('name') || '', Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon')), url.searchParams.get('network'), fetch);
           return json(r, r.ok ? 200 : (r.not_configured ? 503 : 404), origin);
         }
         if (req.method !== 'POST') return json({ok: false, error: 'POST required'}, 405, origin);
@@ -209,7 +209,7 @@ export default {
         const all = [...(Array.isArray(b.stops) ? b.stops : []), b.destination];
         if (!b.destination || all.length > 11) return json({ok: false, error: 'stops (max 10) and destination required'}, 400, origin);
         for (const x of all) if (x && !x.place_id && x.name && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lon))) {   // resolve missing Place IDs
-          const r = await placeId(env, x.name, Number(x.lat), Number(x.lon), fetch);
+          const r = await placeIdCached(env, x.name, Number(x.lat), Number(x.lon), x.network, fetch);
           if (!r.ok) return json({ok: false, error: r.error}, r.not_configured ? 503 : 404, origin);
           x.place_id = r.place_id;
         }

@@ -602,6 +602,48 @@ try {
     console.log(okT ? 'TRIPMODE OK' : 'TRIPMODE FAIL');
     await ev("localStorage.removeItem('trip_on'); tm.data=null; tm.sig=''; window.__tmSt=null");
   }
+  const installWT = () => ev(`(()=>{if(window.__wtWrapped)return;window.__wtWrapped=1;window.__wtM={paired:false,places:'ok'};window.__wtReq=[];const f=window.fetch;window.fetch=function(u,o){const s=String(u);
+      if(/workers\\.dev\\/(vcp\\/status|place_id|trip\\/send_route)/.test(s)){const M=window.__wtM,j=(b,st)=>Promise.resolve(new Response(JSON.stringify(b),{status:st||200,headers:{'content-type':'application/json'}}));
+        window.__wtReq.push({u:s.replace(/^.*workers\\.dev/,''),m:(o&&o.method)||'GET',pin:!!(o&&o.headers&&o.headers['x-pin']),b:o&&o.body?JSON.parse(o.body):null});
+        if(/vcp\\/status/.test(s))return j({ok:true,paired:M.paired});
+        if(/place_id/.test(s))return M.places==='ok'?j({ok:true,place_id:'ChIJmock'+window.__wtReq.length}):j({ok:false,error:'Places not configured'},503);
+        return j({ok:true,result:{},note:'Non-Tesla chargers appear as plain stops; the car plans no charging at them.'})}
+      return f.apply(this,arguments)}})()`);
+  { // WHOLETRIP: /vcp/status, /place_id, /trip/send_route mocked by a fetch override (never reaches the Worker); Start trip stays alongside
+    fs0.mkdirSync('evidence/wholetrip', { recursive: true });
+    await installWT();
+    const reset = async (paired, places) => { await ev(`window.__wtM={paired:${paired},places:'${places}'};window.__wtReq=[];wt={paired:null,ts:0,loading:false,busy:false,msg:''};localStorage.tesla_pin='000000';tm.data=null;tm.sig='';preSig='';renderPlan()`); await sleep(1500); };
+    const st = () => ev(`({btn:(()=>{const b=document.getElementById('wtsend');return b?{t:b.textContent,h:Math.round(b.getBoundingClientRect().height),dis:b.disabled,w:Math.round(b.getBoundingClientRect().width)}:null})(),hint:(document.getElementById('wthint')||{}).textContent||null,msg:(document.getElementById('wtmsg')||{}).textContent||null,start:!!document.getElementById('tripstart'),startFirst:!!(document.getElementById('tripstart')&&document.getElementById('wholetrip')&&(document.getElementById('tripstart').compareDocumentPosition(document.getElementById('wholetrip'))&4)),sends:document.querySelectorAll('#plan .tl-send, #plan .tl-sent').length,send_route:window.__wtReq.filter(r=>/send_route/.test(r.u)).length,places:window.__wtReq.filter(r=>/place_id/.test(r.u)).length,n:planItems.length})`);
+    const W = {};
+    await reset('false', 'ok'); W.A = await st();
+    await reset('true', 'ok'); W.B0 = await st();
+    await ev("document.getElementById('wtsend').click(); document.getElementById('wtsend')&&document.getElementById('wtsend').click()"); await sleep(1800);   // second click = triple-tap guard
+    W.B = await st(); W.Bq = await ev(`(()=>{const r=window.__wtReq.filter(x=>/send_route/.test(x.u));const b=r[0]&&r[0].b;return {n:r.length,pin:r[0]&&r[0].pin,stops:b&&b.stops.length,ids:b&&[...b.stops,b.destination].every(x=>/^ChIJ/.test(x.place_id)),dest:b&&b.destination.name,planDest:planItems.find(x=>x.kind==='dest').name,last:b&&Object.keys(b)}})()`);
+    await ev("window.__wtReq=[]; wt.msg=''; planNow[0].s.place_id='ChIJpre'; renderPlan()"); await sleep(600);   // plan already carries a place_id for stop 1: no lookup for it
+    await ev("document.getElementById('wtsend').click()"); await sleep(1800);
+    W.pre = await ev(`(()=>{const b=window.__wtReq.find(x=>/send_route/.test(x.u)).b;return {first:b.stops[0].place_id,lookups:window.__wtReq.filter(x=>/place_id/.test(x.u)).length,total:b.stops.length+1}})()`);
+    await ev("delete planNow[0].s.place_id");
+    await reset('true', '503'); await ev("document.getElementById('wtsend').click()"); await sleep(1800); W.C = await st();
+    await ev(`window.__wtM.places='ok';window.__wtReq=[];wt.msg='';renderPlan()`); await sleep(500);
+    for (const [w, h, tag, mob] of [[390, 844, 'phone_390x844', true]]) {   // paired:true state; send once so the result line is in the picture
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mob ? 2 : 1, mobile: mob }); await sleep(800);
+      await ev("window.__wtReq=[];wt.msg='';renderPlan()"); await sleep(500);
+      await ev("document.getElementById('wtsend').click()"); await sleep(1500);
+      await ev("document.documentElement.style.scrollBehavior='auto';document.getElementById('wholetrip').scrollIntoView({block:'center'})"); await sleep(500);
+      fs0.writeFileSync(`evidence/wholetrip/${tag}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+      W[tag] = await ev("(()=>{const b=document.getElementById('wtsend');return {h:Math.round(b.getBoundingClientRect().height),ov:document.documentElement.scrollWidth<=innerWidth}})()");
+    }
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(600);
+    console.log('WHOLETRIP:', JSON.stringify(W));
+    const okW = !W.A.btn && /^Whole-trip send: pair the virtual key first$/.test(W.A.hint) && W.A.send_route === 0 && W.A.start && W.A.sends > 0
+      && W.B0.btn && W.B0.btn.t === 'Send whole trip to car' && W.B0.btn.h >= 44 && !W.B0.hint && W.B0.start && W.B0.startFirst && W.B0.sends > 0
+      && W.B.places === W.B.n && W.B.send_route === 1 && W.Bq.pin && W.Bq.stops === W.B.n - 1 && W.Bq.ids && W.Bq.dest === W.Bq.planDest && /plain stops/.test(W.B.msg || '') && /^Whole trip sent to car/.test(W.B.msg)
+      && W.pre.first === 'ChIJpre' && W.pre.lookups === W.pre.total - 1
+      && W.C.msg === 'Whole-trip send needs the Google key — per-stop send still works' && W.C.send_route === 0 && W.C.btn && !W.C.btn.dis && W.C.start
+      && W.phone_390x844.h >= 44 && W.phone_390x844.ov;
+    console.log(okW ? 'WHOLETRIP OK' : 'WHOLETRIP FAIL');
+    await ev("localStorage.removeItem('trip_on'); tm.data=null; tm.sig=''; window.__wtM.paired=false");
+  }
   { // LEARN: /car learned value drives the planner only when n >= 10 and no manual Wh/mi
     const t = await ev("(()=>{const p=k=>{carData={wh_per_mi_learned:262,wh_per_mi_n:k};return effWhMi()};const a=p(38),b=p(9);localStorage.setItem('car_whmi','300');localStorage.setItem('wh_manual','1');const c=p(38);localStorage.removeItem('car_whmi');localStorage.removeItem('wh_manual');carData=null;return [a.v+a.src,b.src,c.v+c.src]})()");
     console.log('LEARN (page):', JSON.stringify(t), t.join() === '262learned,default,300manual' ? 'LEARN PAGE OK' : 'LEARN PAGE FAIL');
@@ -716,6 +758,16 @@ try {
       const T=document.getElementById('plantotals');return {n,bad,car:document.body.classList.contains('car'),tot:T?T.innerText:'',totOk:!!T&&T.scrollWidth<=T.clientWidth+1}})()`);
     console.log('CAR OVERFLOW:', JSON.stringify(OV));
     console.log(OV.car && OV.n > 10 && OV.totOk && !OV.bad.length ? 'CAR OVERFLOW OK' : 'CAR OVERFLOW FAIL');
+  }
+  { // WHOLETRIP car mode (same Orlando -> Tampa car-mode page as CAR OVERFLOW): paired:true shows a >= 56 px pill below Start trip; screenshot
+    await installWT(); await ev(`window.__wtM={paired:true,places:'ok'};window.__wtReq=[];wt={paired:null,ts:0,loading:false,busy:false,msg:''};localStorage.tesla_pin='000000';tm.data=null;tm.sig='';preSig='';renderPlan()`); await sleep(1500);
+    await ev("document.getElementById('wtsend').click()"); await sleep(1500);
+    await ev("document.documentElement.style.scrollBehavior='auto';document.getElementById('wholetrip').scrollIntoView({block:'center'})"); await sleep(500);
+    fs0.writeFileSync('evidence/wholetrip/car_1200x800.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+    const WC = await ev(`(()=>{const b=document.getElementById('wtsend'),s=document.getElementById('tripstart');return {car:document.body.classList.contains('car'),h:b&&Math.round(b.getBoundingClientRect().height),below:!!(s&&s.compareDocumentPosition(b)&4),start:!!s,msg:(document.getElementById('wtmsg')||{}).textContent,ov:document.documentElement.scrollWidth<=innerWidth,w:innerWidth}})()`);
+    console.log('WHOLETRIP car:', JSON.stringify(WC));
+    console.log(WC.car && WC.h >= 56 && WC.below && WC.start && /^Whole trip sent to car/.test(WC.msg || '') && WC.ov ? 'WHOLETRIP OK (car)' : 'WHOLETRIP FAIL (car)');
+    await ev("window.__wtM.paired=false;wt.paired=null;wt.msg=''");
   }
   { // ROUND2 (phone feedback): A no horizontal scroll, B one fixed card layout, C sheet label under the handle, D My-location glyph, E charge targets visible. /car and /send never called (no PIN).
     const r2 = async (tag, w, h, mob, u) => {

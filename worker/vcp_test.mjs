@@ -149,4 +149,16 @@ const {pem: PEM} = await pem();
   r = await call('/vcp/status', {method: 'GET'}); const j = await r.json(); assert.deepEqual([j.ok, j.paired, j.key_fingerprint.length, JSON.stringify(j).includes('TESTVIN')], [true, true, 8, false]);
   assert.equal(hit, 0); globalThis.fetch = realFetch;
 }
+
+// ---- Place ID cache: one KV write per new site, hit = no Google call and works without the key
+{
+  const e = mkEnv({GOOGLE_PLACES_KEY: 'k'}); let calls = 0;
+  const f = async () => { calls++; return {status: 200, json: async () => ({places: [{id: 'ChIJtest'}]})}; };
+  const a = await V.placeIdCached(e, 'EA Test', 44.97, -93.26, 'Electrify America', f), b = await V.placeIdCached(e, 'EA Test', 44.97, -93.26, 'Electrify America', f);
+  assert.deepEqual([a.place_id, b.place_id, b.cached, calls, e.puts], ['ChIJtest', 'ChIJtest', true, 1, 1]);
+  assert.match(V.placeKey('Electrify America', 44.97, -93.26), /^placeid:electrifyamerica:[0-9b-z]{6}$/);
+  await V.placeIdCached(e, 'Landmark', 44.97, -93.26, '', f); assert.equal(e.puts, 1);   // no network name: no cache write
+  const nk = mkEnv(); const c = await V.placeIdCached(nk, 'EA Test', 44.97, -93.26, 'Electrify America', f); assert.equal(c.not_configured, true);
+  nk.kv.set(V.placeKey('Electrify America', 44.97, -93.26), 'ChIJold'); assert.equal((await V.placeIdCached(nk, 'x', 44.97, -93.26, 'Electrify America', f)).place_id, 'ChIJold');
+}
 console.log('vcp_test ok');

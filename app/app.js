@@ -691,7 +691,7 @@ function updateTrip() {
 
 // ---- prices on cards (POST /prices, one request per result set, chunks of 60) ----
 const PRICES_URL = 'https://tesla-send.heizalo.workers.dev/prices';
-const priceCache = new Map(), priceStatus = new Map(), priceAt = new Map(); // by station id; status loading|done|fail
+const priceCache = new Map(), priceStatus = new Map(), priceAt = new Map(), priceSeen = new Map(); // priceSeen: station id -> when its price last came back OK,  // by station id; status loading|done|fail
 let sortMode = 'distance'; try { if (localStorage.getItem('sort_mode') === 'price') sortMode = 'price'; } catch (e) {}
 let tripLegs = null, selLeg = 0, tripRes = null, tripOv = []; // multi-leg trip (null = single route / nearby)
 const N0 = x => Math.round(x);
@@ -710,7 +710,8 @@ async function loadPrices(list) { // never throws, never shows an error: failed 
       const j = r.ok ? await r.json() : null;
       chunk.forEach((s, k) => { const x = Array.isArray(j) ? j[k] : null; priceAt.set(s.id, Date.now());
         if (x && x.ok !== false) { priceCache.set(s.id, x); priceStatus.set(s.id, 'done'); } else priceStatus.set(s.id, 'fail'); });
-    } catch (e) { chunk.forEach(s => { priceStatus.set(s.id, 'fail'); priceAt.set(s.id, Date.now()); }); }
+      if (!r.ok && r.status >= 500) wkFail(); else if (r.ok) { wkOk(); savePrices(chunk); }
+    } catch (e) { chunk.forEach(s => { priceStatus.set(s.id, 'fail'); priceAt.set(s.id, Date.now()); }); wkFail(); fillSaved(chunk); }
     finally { clearTimeout(to); }
     paintPrices();
   }
@@ -730,6 +731,7 @@ function priceText(info, r) {
 function chkState(id, net) {
   const st = priceStatus.get(id), info = priceCache.get(id), ts = priceAt.get(id) || 0;
   if (st === 'loading') return {k: 'ld', ts, tip: 'Checking price…'};
+  if (st === 'fail' && info) { const t = priceSeen.get(id) || Date.parse(info.fetched_at) || 0; return {k: 'stale', ts: t, txt: 'last seen ' + ago(t), tip: 'Offline · price last seen ' + ago(t)}; }
   if (st === 'fail') return {k: 'fail', ts, txt: 'check failed', tip: 'Price check failed · retrying'};
   if (st !== 'done' || !info) return {k: null, ts};
   const real = info.source === 'live' || info.source === 'posted' || info.source === 'receipt', t = ts || Date.parse(info.fetched_at) || 0;
@@ -739,13 +741,13 @@ function chkState(id, net) {
 function chkMark(par, id, cls, net) { // 7 px dot first in the price line + age text last; both carry the state in a title
   const c = chkState(id, net); if (!c.k) return;
   const d = document.createElement('i'); d.className = 'pd ' + c.k; d.title = c.tip; par.prepend(d);
-  if (c.txt) { const a = document.createElement('span'); a.className = cls; a.dataset.ts = c.ts; a.dataset.f = c.k === 'fail' ? '' : '1'; a.textContent = c.txt; par.append(a); }
+  if (c.txt) { const a = document.createElement('span'); a.className = cls; a.dataset.ts = c.ts; a.dataset.f = c.k === 'fail' || c.k === 'stale' ? '' : '1'; a.textContent = c.txt; par.append(a); }
 }
 function paintSummary() {
   const el = typeof document !== 'undefined' && $('psum'); if (!el) return;
-  const n = {ok: 0, typ: 0, ld: 0, fail: 0}; let old = 0;
-  cur.forEach(s => { const c = chkState(s.id); if (c.k) { n[c.k]++; if (c.k !== 'ld' && c.k !== 'fail' && c.ts && (!old || c.ts < old)) old = c.ts; } });
-  const parts = [n.ok && n.ok + ' live', n.typ && n.typ + ' typical', n.fail && n.fail + ' failed', n.ld && n.ld + ' checking'].filter(Boolean);
+  const n = {ok: 0, typ: 0, ld: 0, fail: 0, stale: 0}; let old = 0;
+  cur.forEach(s => { const c = chkState(s.id); if (c.k) { n[c.k]++; if (c.k !== 'ld' && c.k !== 'fail' && c.k !== 'stale' && c.ts && (!old || c.ts < old)) old = c.ts; } });
+  const parts = [n.ok && n.ok + ' live', n.typ && n.typ + ' typical', n.stale && n.stale + ' last seen', n.fail && n.fail + ' failed', n.ld && n.ld + ' checking'].filter(Boolean);
   el.textContent = parts.length ? (old ? 'Prices checked ' + ago(old) : n.ld ? 'Checking prices' : 'Prices not checked') + ' · ' + parts.join(' · ') : '';
   el.dataset.ts = old || '';
 }
@@ -758,7 +760,7 @@ const dayLabel = d => Array.isArray(d) && d.length === 7 ? '' : d == null || d =
 function paintRow(row, s) {
   paintPill(row, s);
   const p = row.querySelector('.prc'), m = row.querySelector('.pmeta'); if (!p || !m) return;
-  p.textContent = ''; m.textContent = ''; p.className = 'prc';
+  p.textContent = ''; m.textContent = ''; p.className = 'prc'; if (chkState(s.id).k === 'stale') p.classList.add('stale');
   const sp = (par, cls, txt) => { const e = document.createElement('span'); if (cls) e.className = cls; e.textContent = txt; par.append(e); return e; };
   const st = priceStatus.get(s.id), info = priceCache.get(s.id);
   const done = () => chkMark(p, s.id, 'age', networkLabel(s.ev_network));
@@ -904,8 +906,8 @@ async function loadTerrain(obj, departMs) { // once per leg; 4 s timeout; any fa
     const pts = simplify(obj.line || [], 60); if (pts.length < 2) throw new Error('no line');
     const r = await fetch(TERRAIN_URL + '?' + new URLSearchParams({points: pts.map(q => q[1].toFixed(4) + ',' + q[0].toFixed(4)).join('|'), depart_ts: String(Math.floor(departMs / 1000))}), {signal: ac.signal});
     const j = r.ok ? await r.json() : null; if (!j || j.ok !== true || !Array.isArray(j.hops) || !j.hops.length || !j.hops.every(h => h && h.dist_mi >= 0)) throw new Error('bad terrain');
-    t.hops = j.hops; t.total = j.total_factor; t.st = 'ok';
-  } catch (e) { t.st = 'none'; } finally { clearTimeout(to); }
+    t.hops = j.hops; t.total = j.total_factor; t.st = 'ok'; wkOk();
+  } catch (e) { t.st = 'none'; if (e && e.name !== 'Error') wkFail(); } finally { clearTimeout(to); }
 }
 const terrainFn = (t, miles) => t && t.st === 'ok' ? (t.fnMiles === miles && t.fn ? t.fn : (t.fnMiles = miles, t.fn = hopFactor(t.hops, miles))) : null;
 const legProf = (L, soc) => ({miles: L.miles, soc, factor: terrainFn(L.terrain, L.miles)});
@@ -995,13 +997,13 @@ async function recheck(s, focus, quiet) { // GET /status; never throws. Planned 
   const q = priceQuery(s), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000), was = isTrusted(s); // same fields as /prices so AFDC-only stops stay trusted
   try {
     const r = await fetch(STATUS_URL + '?' + new URLSearchParams({network: q.network, id: q.id, lat: q.lat, lon: q.lon, afdc_status: q.afdc_status, afdc_confirmed: q.afdc_confirmed, afdc_open: q.afdc_open, dc_count: q.dc_count == null ? '' : q.dc_count}), {signal: ac.signal});
-    const j = r.ok ? await r.json() : null, st = j && (j.status || j);
+    const j = r.ok ? await r.json() : null, st = j && (j.status || j); if (r.ok) wkOk(); else if (r.status >= 500) wkFail();
     if (!quiet) preStat.delete(s.id); // a manual re-check is newer than the pre-trip result
     if (st && typeof st.state === 'string' && quiet) preStat.set(s.id, st); // pre-trip check feeds only the readiness line; the plan itself changes only via re-check + Replan
     else if (st && typeof st.state === 'string') { // offline or lost trust on a planned stop waits for the Replan banner; anything else updates the status
       if (planNow.some(c => c.id === s.id) && (st.state === 'offline' || (was && st.trusted !== true))) pendingOff.set(s.id, st); else { statMap.set(s.id, st); pendingOff.delete(s.id); if (st.state === 'online' && st.trusted === true) excluded.delete(s.id); } // back online/trusted: no longer excluded
     }
-  } catch (e) {} finally { clearTimeout(to); }
+  } catch (e) { wkFail(); if (!quiet) rcUntil.delete(s.id); } finally { clearTimeout(to); } // a failed re-check can be retried at once
   if (typeof document !== 'undefined' && !quiet) { cur.forEach(x => { const row = $('st' + x.id); if (row) paintPill(row, x); }); const it = planItems.find(x => x.c && x.c.id === s.id); if (focus && it) focusKey = 'tl_' + it.key; renderPlan(); }
   if (!quiet) setTimeout(() => { if (typeof document !== 'undefined') cur.forEach(x => { const row = $('st' + x.id); if (row && x.id === s.id) paintPill(row, x); }); }, 30050);
 }
@@ -1035,6 +1037,8 @@ const planIds = new Set();
 const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 function markSent(key, ts = Date.now()) { sentAt.set(key, fmtTime(ts)); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
 const isSent = key => sentAt.has(key);
+const planDone = new Set(); // row keys already passed (auto-resume, trip mode, or the bar's Done); saved inside plan_v1
+function markDone(key) { planDone.add(key); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.done = [...planDone]; localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
   const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
   e.append(d, i.cls === 'off' ? 'Offline' : i.cls === 'on' ? 'Online' + (st.ports_available != null && st.ports_total > 0 ? ` · ${st.ports_available} free` : st.ports_total > 0 ? ` · ${st.ports_total} stalls` : '') : i.cls === 'afdc' ? 'Verified' : 'Unverified'); return e;
@@ -1045,16 +1049,17 @@ function tlSend(it, next) { // this row's own Send; the first unsent row is the 
   const st = document.createElement('span'), b = btn('Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? String(it.c.id) : '';
   if (next) b.id = 'plansend'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
   if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; st.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
-  b.onclick = async () => { if (await postSend(b, st, it.text, 'Send', it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } };
+  b.onclick = () => sendRow(it, b, st, 'Send');
   w.append(b, st); return w;
 }
+async function sendRow(it, b, st, label) { if (await postSend(b, st, it.text, label, it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } } // the one per-stop send: row button and Next stop bar
 function doSwap(it, id) { // replace stop it with charger id (alternative or backup) and re-plan the rest; asks first if the stop was already sent
   if (isSent(it.key)) { if (!confirm('This stop was already sent. Replace it?')) return; sentAt.delete(it.key); }
   focusKey = `tl_${it.leg}:${id}`; swaps.set(`${it.leg}:${it.idx}`, id); [...swaps.keys()].forEach(k => { const [l, i] = k.split(':'); if (+l === it.leg && +i > it.idx) swaps.delete(k); }); planAlt = null; planSel = null; planChanged = true; renderPlan();
 }
 function tlItem(it, next, last) {
   const d = document.createElement('div'), mk = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
-  d.id = 'tl_' + it.key; d.className = 'tl-item tl-row' + (it.kind === 'stop' ? ' pstop' + (it.c.unverified ? ' unvstop' : '') : ' tl-dest') + (last ? ' tl-end' : '') + (planSel === it.key ? ' sel' : '');
+  d.id = 'tl_' + it.key; d.className = 'tl-item tl-row' + (it.kind === 'stop' ? ' pstop' + (it.c.unverified ? ' unvstop' : '') : ' tl-dest') + (last ? ' tl-end' : '') + (planSel === it.key ? ' sel' : '') + (it.done ? ' isdone' : '');
   mk(d, 'div', 'tl-dot' + (it.kind === 'dest' ? ' dest' : ''), it.kind === 'stop' ? String(it.n) : '');
   const body = mk(d, 'div', 'tl-body'), side = mk(d, 'div', 'tl-side'); let act = null;
   if (it.kind === 'stop') {
@@ -1119,21 +1124,81 @@ function liftPlan() { // phone: after Plan route lift the sheet to full and scro
 }
 function renderPlan() {
   const a = document.activeElement, row = a && a.closest && a.closest('.tl-item'), keep = focusKey || (row && row.id); focusKey = null;
-  renderPlan0(); finishPlan(); drawPlan(); fitChips(); cur.forEach(s => { const r = $('st' + s.id); if (r) paintArr(r, s); }); liftPlan();
+  renderPlan0(); finishPlan(); drawPlan(); fitChips(); cur.forEach(s => { const r = $('st' + s.id); if (r) paintArr(r, s); }); liftPlan(); renderNext();
   if (keep) { const r = $(keep); if (r) r.focus({preventScroll: true}); }
 }
 const mk0 = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
+
+// ---- Next stop bar (sticky, top of the panel): the first stop not yet done, miles/ETA, one tap = the row's own Send ----
+const NB_AT = 'nextbar';
+function nextMeta(it) { // miles/ETA from the car's last known position (else the browser's); no position -> the plan's own estimate
+  const pos = (typeof carFix === 'function' && carFix()) || (typeof me !== 'undefined' && me);
+  if (pos && it.ll) { const mi = hav([pos.longitude, pos.latitude], [it.ll[1], it.ll[0]]) * 1.25, spd = trip && trip.secs > 0 && trip.miles > 0 ? trip.miles / (trip.secs / 3600) * advGet().speed : 55;
+    return `${mi < 10 ? mi.toFixed(1) : N0(mi)} mi · ${fmtTot(mi / spd * 60)}`; }
+  const at = it.kind === 'stop' ? it.c.arriveAt : it.at; return at ? `Plan: arrives ${fmtTime(at)}` : '';
+}
+function renderNext() {
+  const bar = $(NB_AT); if (!bar) return; bar.textContent = '';
+  const it = planItems.filter(x => x.kind === 'stop' || x.kind === 'dest').find(x => !x.done);
+  document.body.classList.toggle('hasnext', !!it); bar.hidden = !it; if (!it) return;
+  const t = mk0(bar, 'div', 'nb-t'); mk0(t, 'div', 'nb-k', 'Next stop');
+  mk0(t, 'div', 'nb-n', it.kind === 'stop' ? `Stop ${it.n} · ${displayName(it.c.name, it.c.s.ev_network)}` : it.name).id = 'nextname';
+  const m = mk0(t, 'div', 'nb-m', nextMeta(it)); m.id = 'nextmeta';
+  if (it.sent) { mk0(bar, 'span', 'tl-sent', '✓ Sent'); const d = mk0(bar, 'button', 'sec', 'Done'); d.id = 'nextdone'; d.type = 'button'; d.setAttribute('aria-label', 'Mark ' + it.label + ' as done'); d.onclick = () => { markDone(it.key); renderPlan(); }; }
+  else if (hasPin()) { const st = mk0(bar, 'span', 'sendst'), b = mk0(bar, 'button', '', 'Send'); b.id = 'nextsend'; b.type = 'button'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
+    if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
+    b.onclick = () => sendRow(it, b, st, 'Send'); }
+  document.documentElement.style.setProperty('--nbh', bar.offsetHeight + 8 + 'px');
+}
+function scrollNext() { // bring the next not-done row under the bar
+  const it = planItems.find(x => (x.kind === 'stop' || x.kind === 'dest') && !x.done), r = it && $('tl_' + it.key), m = document.querySelector('main'), bar = $(NB_AT); if (!r || !m) return;
+  m.scrollTop += r.getBoundingClientRect().top - m.getBoundingClientRect().top - (bar && !bar.hidden ? bar.offsetHeight : 0) - ($('grab').offsetHeight || 0) - 12;
+}
+// shortcut: stops are matched to straight chords between plan points, not the road polyline; fine for 'which leg am I on', upgrade if a route bends away from its chord
+function distSeg(p, a, b) { const k = Math.cos(p[1] * Math.PI / 180) * 69.17, X = q => [(q[0] - p[0]) * k, (q[1] - p[1]) * 69.17], A = X(a), B = X(b), dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(A[0] * dx + A[1] * dy) / L)) : 0; return Math.hypot(A[0] + t * dx, A[1] + t * dy); }
+function passedCount(start, pts, pos) { // pts: [lon, lat] of each stop/destination in order; the car is on the leg nearest to it, every point before that leg's end is passed
+  let best = 0, bd = Infinity, P = [start, ...pts]; for (let i = 0; i < pts.length; i++) { const d = distSeg(pos, P[i], P[i + 1]); if (d < bd) { bd = d; best = i; } } return best; // legs before the nearest one are done -> `best` points passed
+}
+let resumed = false;
+function resumeCheck(pos) { // once per page open: a saved plan + the car > 2 mi from its start -> mark the passed stops done and scroll to the next
+  if (resumed || !planFrozen || !planItems.length || !pos || !planFrozen.trip || !planFrozen.trip.start) return; resumed = true;
+  const st = planFrozen.trip.start; if (hav(st, [pos.longitude, pos.latitude]) <= 2) return;
+  const its = planItems.filter(x => x.kind === 'stop' || x.kind === 'dest'), k = Math.min(passedCount(st, its.map(x => [x.ll[1], x.ll[0]]), [pos.longitude, pos.latitude]), its.length - 1);
+  its.slice(0, k).forEach(x => { if (!planDone.has(x.key)) markDone(x.key); }); renderPlan(); setTimeout(scrollNext, 0);
+}
+// ---- offline: when the Worker (/prices, /status, /terrain) or the network fails, show saved data with a quiet line; Re-check keeps retrying ----
+let wDown = false;
+const netErr = e => !!e && (e.name === 'TypeError' || e.name === 'AbortError') || (typeof navigator !== 'undefined' && navigator.onLine === false);
+function wkFail() { wDown = true; paintOffline(); }
+function wkOk() { if (wDown) { wDown = false; paintOffline(); } }
+const lsJson = k => { try { return JSON.parse(lsGet(k)); } catch (e) { return null; } };
+function savedAt() { const p = lsJson('prices_v1'), s = lsJson('stations_v1'), q = lsJson('plan_v1'); return (p && p.ts) || (s && s.ts) || (q && q.ts) || 0; }
+function paintOffline() {
+  if (typeof document === 'undefined') return; const e = $('offline2'); if (!e) return;
+  const on = wDown || navigator.onLine === false, ts = savedAt(); e.hidden = !on; if (on) e.textContent = ts ? 'Offline — showing last saved data from ' + fmtTime(ts) : 'Offline — no saved data yet';
+  document.body.classList.toggle('offl', on);
+}
+function savePrices(list) { try { const o = lsJson('prices_v1') || {m: {}}, now = Date.now(); list.forEach(s => { if (priceStatus.get(s.id) === 'done' && priceCache.get(s.id)) { o.m[s.id] = {info: priceCache.get(s.id), at: now}; priceSeen.set(s.id, now); } });
+  const ks = Object.keys(o.m); if (ks.length > 150) ks.sort((a, b) => o.m[a].at - o.m[b].at).slice(0, ks.length - 150).forEach(k => delete o.m[k]); o.ts = now; localStorage.setItem('prices_v1', JSON.stringify(o)); } catch (e) {} }
+function fillSaved(list) { const o = lsJson('prices_v1'); if (!o || !o.m) return; list.forEach(s => { const x = o.m[s.id]; if (x && !priceCache.get(s.id)) { priceCache.set(s.id, x.info); priceSeen.set(s.id, x.at); } }); }
+function saveStations(list) { try { if (list.length) localStorage.setItem('stations_v1', JSON.stringify({v: 1, ts: Date.now(), list: list.slice(0, 50)})); } catch (e) {} }
+function showSaved() { // search failed (network): show the last nearby list instead of an error
+  const o = lsJson('stations_v1'); if (!o || !Array.isArray(o.list) || !o.list.length) return false;
+  const l = typeof me !== 'undefined' && me; if (l) { o.list.forEach(s => { s.distance = hav([l.longitude, l.latitude], [s.longitude, s.latitude]); }); o.list.sort((a, b) => a.distance - b.distance); }
+  wkFail(); const msg = $('msg'); msg.className = ''; msg.textContent = `${o.list.length} saved chargers (offline)`; render(o.list); fillSaved(o.list); paintPrices(); return true;
+}
+if (typeof window !== 'undefined') { window.addEventListener('online', paintOffline); window.addEventListener('offline', paintOffline); }
 // ---- plan_v1: the computed plan survives reload / a dead zone ----
 const SLIM_S = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', 'state', 'station_name', 'ev_pricing', 'status_code', 'date_last_confirmed', 'open_date', 'ev_dc_fast_num'];
 function savePlan(items, totTxt, startSub, from) {
   if (!trip || planFrozen || !items.some(x => x.kind === 'dest') || items.some(x => x.kind === 'gap' || x.kind === 'note')) return;
   const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, backup: x.c.backup, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
-  try { localStorage.setItem('plan_v1', JSON.stringify({v: 1, ts: Date.now(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), items: items.map(slim)})); syncClear(); } catch (e) {}
+  try { localStorage.setItem('plan_v1', JSON.stringify({v: 1, ts: Date.now(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)})); syncClear(); } catch (e) {}
 }
 function replanFrozen() { const r = planFrozen && planFrozen.redo; if (!r || !r.dests.length) return; pendingOff.forEach((st, id) => statMap.set(id, st)); pendingOff.clear(); $('from').value = r.from; $('dest').value = r.dests[0]; $('legs').textContent = ''; r.dests.slice(1).forEach(addLegInput); (r.dests.length > 1 ? runTrip(r.from, r.dests) : runRoute(r.from, r.dests[0])); }
 function restorePlan() { // load: show the saved plan (not recomputed) until the user plans again
   let sv = null; try { sv = JSON.parse(lsGet('plan_v1')); } catch (e) {} if (!sv || sv.v !== 1 || !Array.isArray(sv.items) || !sv.items.some(x => x.kind === 'stop' || x.kind === 'dest')) return;
-  planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); renderPlan();
+  planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); planDone.clear(); (sv.done || []).forEach(k => planDone.add(k)); renderPlan();
 }
 // ---- pre-trip readiness: light self-test of the car link + a status re-check of every planned stop, one line at the top of the plan card ----
 const SELFTEST_URL = 'https://tesla-send.heizalo.workers.dev/selftest?light=1', RUNBOOK_URL = 'https://github.com/heizalo/nacs-chargers/blob/main/docs/RUNBOOK.md';
@@ -1176,6 +1241,7 @@ function tmSync(j) { // keep sent rows in step with what the Worker pushed; re-r
   let hit = false; [...(j.stops || []), j.destination].forEach(x => { if (x && x.sent_at && x.key && !isSent(x.key)) { markSent(x.key, x.sent_at); hit = true; } });
   const sig = JSON.stringify([j.active, j.current_index, j.mode, j.asleep, j.car && j.car.soc, (j.stops || []).map(s => s.status), j.destination && j.destination.status, tm.msg, tm.busy]);
   if (hit || sig !== tm.sig) { tm.sig = sig; renderPlan(); }
+  if (j.active && !tm.scrolled) { tm.scrolled = true; setTimeout(scrollNext, 0); } // reopened mid-trip: show the Worker's current stop
 }
 async function tmPoll() { if (!hasPin() || tm.polling || tm.busy || document.visibilityState !== 'visible') return; tm.polling = true; try { const j = await tmCall('', 'GET'); if (j) tmSync(j); } finally { tm.polling = false; } }
 function tmBody() { // the computed plan: ordered stops + destination with per-leg distance and energy (from the plan's own arrive/charge-to %)
@@ -1204,6 +1270,53 @@ if (typeof document !== 'undefined') {
   setInterval(() => { if (document.visibilityState === 'visible' && tmActive()) tmPoll(); }, TRIPMODE_POLL_MS); // only while the page is visible and a trip is on
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tmActive()) tmPoll(); });
   if (lsGet('trip_on') === '1' && hasPin()) setTimeout(tmPoll, 500); // resume after a reload; pages that never started a trip make no /trip call
+}
+// ---- whole-trip send (additive): one signed command pushes all stops + destination as Google Place IDs; Start trip and per-stop Send are untouched ----
+const WT_URL = 'https://tesla-send.heizalo.workers.dev', WT_NOKEY = 'Whole-trip send needs the Google key — per-stop send still works', WT_NOTE = 'Non-Tesla chargers appear as plain stops; the car plans no charging at them.';
+let wt = {paired: null, ts: 0, loading: false, busy: false, msg: ''};
+async function wtCall(path, method, body, ms = 6000) { // -> {status, j}; status 0 = unreachable or timed out
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(WT_URL + path, {method, headers: {'x-pin': lsGet('tesla_pin') || '', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined, signal: ac.signal});
+    return {status: r.status, j: await r.json().catch(() => ({}))};
+  } catch (e) { return {status: 0, j: {}}; } finally { clearTimeout(to); }
+}
+async function wtStatus() { // GET /vcp/status without check=1: reads KV only, no Tesla call
+  if (!hasPin() || wt.loading || (wt.paired !== null && Date.now() - wt.ts < 60000)) return;
+  wt.loading = true; const r = await wtCall('/vcp/status', 'GET'); wt.loading = false; wt.ts = Date.now();
+  const p = r.status === 200 && r.j.ok ? r.j.paired === true : false; if (p !== wt.paired) { wt.paired = p; renderPlan(); } else wt.paired = p;
+}
+function wtStops() { // ordered stops + destination, each with the place_id the plan already carries (or null)
+  const st = planItems.filter(x => x.kind === 'stop'), d = planItems.find(x => x.kind === 'dest'), pid = it => (it && (it.place_id || (it.c && (it.c.place_id || (it.c.s && it.c.s.place_id))))) || null;
+  const b = tmBody(); if (!b || !d) return null;
+  return {stops: b.stops.map((x, i) => ({name: x.name, lat: x.lat, lon: x.lon, network: x.network, place_id: pid(st[i])})), destination: {name: b.destination.name, lat: b.destination.lat, lon: b.destination.lon, place_id: pid(d)}};
+}
+async function wtSend() {
+  if (wt.busy) return; const t = wtStops(); if (!t) return;
+  wt.busy = true; wt.msg = 'Sending whole trip…'; renderPlan();
+  try {
+    const all = [...t.stops, t.destination];
+    const res = await Promise.all(all.map(async x => { // resolve Place IDs (Worker caches them per site); a stop that already has one costs no call
+      if (x.place_id) return {id: x.place_id};
+      const q = new URLSearchParams({name: x.name, lat: x.lat, lon: x.lon}); if (x.network) q.set('network', x.network);
+      const r = await wtCall('/place_id?' + q, 'GET'); return r.status === 200 && r.j.place_id ? {id: r.j.place_id} : {err: r.status};
+    }));
+    const bad = res.findIndex(r => r.err !== undefined);
+    if (bad >= 0) { wt.msg = res.some(r => r.err === 503) ? WT_NOKEY : res[bad].err === 401 ? 'Wrong PIN' : `Could not find a Google place for ${bad < t.stops.length ? 'Stop ' + (bad + 1) : 'the destination'}`; return; }
+    const nm = (x, i) => ({place_id: res[i].id, name: x.name});
+    const r = await wtCall('/trip/send_route', 'POST', {stops: t.stops.map(nm), destination: nm(t.destination, t.stops.length)}, 15000);
+    wt.msg = r.status === 200 && r.j.ok ? 'Whole trip sent to car · ' + (r.j.note || WT_NOTE)
+      : r.status === 409 ? 'Whole-trip send: pair the virtual key first' : r.status === 401 ? 'Wrong PIN' : r.status === 0 ? 'Whole-trip send unavailable — try again' : `Whole trip not sent: ${r.j.error || 'error ' + r.status}` + (r.j.note ? ' · ' + r.j.note : '');
+  } finally { wt.busy = false; renderPlan(); }
+}
+function wholeTripBlock(p) { // below Start trip; independent of trip mode state
+  if (!planNow.length || !hasPin()) return;
+  const w = mk0(p, 'div', 'tl-trip wt'); w.id = 'wholetrip'; wtStatus();
+  if (wt.paired === true) {
+    const b = mk0(w, 'button', 'tripgo sec wtgo', wt.busy ? 'Sending…' : 'Send whole trip to car'); b.id = 'wtsend'; b.type = 'button';
+    b.disabled = wt.busy || planItems.filter(x => x.kind === 'dest').length !== 1 || !planItems.some(x => x.kind === 'stop'); b.onclick = wtSend;
+  } else if (wt.paired === false) mk0(w, 'div', 'triphint', 'Whole-trip send: pair the virtual key first').id = 'wthint';
+  if (wt.msg) { const m = mk0(w, 'div', 'triphint', wt.msg); m.id = 'wtmsg'; m.setAttribute('role', 'status'); }
 }
 function readyLine(p, items) {
   if (!planNow.length || !preSt) return;
@@ -1274,7 +1387,7 @@ function renderPlan0() {
   planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c);
   const sig = planNow.map(c => c.id).join(',') + (planFrozen ? '|f' : ''); // pre-trip check once per distinct plan
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; setTimeout(preTrip, 0); }
-  readyLine(p, items); tripBlock(p);
+  readyLine(p, items); tripBlock(p); wholeTripBlock(p);
   if (totTxt) { const tt = el('tl-totals', totTxt); tt.id = 'plantotals'; tt.title = [totTip, /\$\d+\+/.test(totTxt) ? 'Some stops have no price yet; the total excludes them' : ''].filter(Boolean).join('\n');
     if (CAR_MODE && totLong) { tt.textContent = totLong; tt.style.whiteSpace = 'nowrap'; if (tt.scrollWidth > tt.clientWidth + 1) tt.textContent = totTxt; tt.style.whiteSpace = ''; } // measure on one line; the short form may then wrap, never clip // long form only if it fits one line at 15 px
     const av = avgRateLine(planNow); if (av) el('tl-avg', av).id = 'avgrate'; if (trade) el('tl-avg tl-trade', trade).id = 'tradeoff'; }
@@ -1282,8 +1395,8 @@ function renderPlan0() {
   const tl = el('tl', ''), start = document.createElement('div');
   start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
   el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); { const m = /^(.*?) \((\w+)\)$/.exec(startSub), sub = el('tl-sub', m ? m[1] : startSub, sb); if (m) { const pl = mk0(sub, 'span', 'spill src', m[2][0].toUpperCase() + m[2].slice(1)); pl.title = 'Battery level source'; } } start.append(sd, sb, document.createElement('div')); tl.append(start);
-  const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach(x => { x.sent = isSent(x.key); });
-  const nextIt = sendable.find(x => !x.sent), lastIt = sendable[sendable.length - 1];
+  const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach((x, i) => { x.sent = isSent(x.key); x.done = planDone.has(x.key) || (tmActive() && i < tm.data.current_index); });
+  const nextIt = sendable.find(x => !x.sent && !x.done), lastIt = sendable[sendable.length - 1];
   items.forEach(it => {
     if (it.kind === 'note') return tl.append(Object.assign(document.createElement('div'), {className: 'pstop bad', textContent: it.text}));
     if (it.kind === 'gap') { const e = document.createElement('div'); e.className = 'pstop bad gap'; const pl = it.pl;
@@ -1418,7 +1531,7 @@ function addLegInput(v) { const i = document.createElement('input'); i.className
 function syncClear() { const b = $('cleartrip'); if (b) b.hidden = !(tripLegs || legInputs().length || lsGet('trip_v1')); }
 function clearTrip() {
   try { localStorage.removeItem('trip_v1'); } catch (e) {}
-  planFrozen = null; try { localStorage.removeItem('plan_v1'); } catch (e) {} const wasTrip = !!tripLegs; tripLegs = null; tripRes = null; tripOv = []; $('legs').textContent = ''; syncClear();
+  planFrozen = null; planDone.clear(); try { localStorage.removeItem('plan_v1'); } catch (e) {} const wasTrip = !!tripLegs; tripLegs = null; tripRes = null; tripOv = []; $('legs').textContent = ''; syncClear();
   if (wasTrip) { reqSeq++; trip = null; stops.clear(); $('trip').style.display = 'none'; refit(); render([]); drawMap([], null); $('msg').className = ''; $('msg').textContent = 'Trip cleared.'; $('dest').value = ''; }
   renderPlan();
 }
@@ -1426,7 +1539,7 @@ async function runTrip(fromText, dests) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning trip…';
   try {
-    planFrozen = null; tripBase = whOverride = null; mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
+    planFrozen = null; planDone.clear(); tripBase = whOverride = null; mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
     const gc = new Map(); let lastGeo = 0, lastRoute = 0;
     const geo = async q => { const k = q.toLowerCase(); if (gc.has(k)) return gc.get(k); const w = lastGeo + 1100 - Date.now(); if (w > 0) await sleep(w); lastGeo = Date.now(); const g = await geocode(q); gc.set(k, g); return g; }; // Nominatim ~1 req/s
     let o = me; if (fromText) { msg.textContent = `Finding ${fromText}…`; o = await geo(fromText); if (my !== reqSeq) return; }
@@ -1455,7 +1568,7 @@ async function runRoute(fromText, destText) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
-    planFrozen = null; tripBase = whOverride = null; mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
+    planFrozen = null; planDone.clear(); tripBase = whOverride = null; mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
     const d = await geocode(destText); if (my !== reqSeq) return;
     let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); if (my !== reqSeq) return; o = await geocode(fromText); if (my !== reqSeq) return; }
     if (!o) throw new Error('No start: allow location or type a start');
@@ -1481,12 +1594,13 @@ async function run(loc) {
     if (loc.location) { me = l; last = l; lastT = Date.now(); lastSrc = posSrc = 'search'; }
     const st = await search(l); if (my !== reqSeq) return;
     msg.textContent = st.length ? `${st.length} non-Tesla ${showCcs ? 'NACS/CCS' : 'NACS'} fast chargers within 50 mi` + posNote() : 'None found within 50 mi.' + posNote();
-    render(st);
-  } catch (e) { if (my !== reqSeq) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
+    saveStations(st); render(st);
+  } catch (e) { if (my !== reqSeq) return; if (netErr(e) && showSaved()) return; msg.className = 'err'; msg.textContent = 'Error: ' + e.message; render([]); }
 }
 
 if (typeof document !== 'undefined') {
   sheetInit(); initMap(); syncPin(); renderCar();
+  paintOffline();
   const seg = r => { $('segn').classList.toggle('on', !r); $('segr').classList.toggle('on', r); $('f').classList.toggle('hide', r); $('rf').classList.toggle('hide', !r); };
   $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
   window.showSeg = seg;
@@ -1518,7 +1632,7 @@ if (typeof document !== 'undefined') {
   const onFix = (l, src) => {
     if (src === 'browser' && carActive) return; // car position wins while it is fresh
     if (src === 'car') carActive = true;
-    me = {latitude: l.latitude, longitude: l.longitude}; posSrc = src;
+    me = {latitude: l.latitude, longitude: l.longitude}; posSrc = src; resumeCheck(me);
     if (!$('from').value && !fromTouched) setLoc(); // first fix: the Start field defaults to My location
     if (map && meMarker) meMarker.setLatLng([me.latitude, me.longitude]);
     if (!last) { last = me; lastT = Date.now(); lastSrc = src; run(me); return; }

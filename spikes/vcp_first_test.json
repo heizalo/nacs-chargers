@@ -1,0 +1,60 @@
+{
+ "purpose": "First real whole-trip send (navigation_waypoints_request) once /vcp/status says paired:true. POST the `body` field to /trip/send_route.",
+ "region": "Minneapolis, MN",
+ "place_id_source": {
+  "page": "https://developers.google.com/maps/documentation/places/web-service/place-id",
+  "embedded_finder": "https://geo-devrel-javascript-samples.web.app/samples/places-placeid-finder/app/dist/",
+  "looked_up": "2026-12-26",
+  "method": "typed the query in the Finder's search box, picked the suggestion, copied 'Place ID' from the info window; no Google account, no API call"
+ },
+ "chargers_source": "AFDC (the app's data): ev_charging_level=dc_fast, ev_connector_type=TESLA (NACS plug), non-Tesla networks; ids are AFDC station ids",
+ "note": "No Electrify America site has a NACS plug within 25 mi of Minneapolis in AFDC today, so the two chargers are EVgo and IONNA (both non-Tesla DC with NACS).",
+ "rows": [
+  {
+   "role": "stop 1",
+   "name": "IONNA Charging Station, 12290 Nicollet Ave, Burnsville",
+   "afdc_id": 467567,
+   "network": "IONNA",
+   "lat": 44.778071,
+   "lon": -93.279171,
+   "place_id": "ChIJB-Uq2Ow69ocRVCQt10sbB2k",
+   "finder_query": "IONNA Burnsville"
+  },
+  {
+   "role": "stop 2",
+   "name": "EVgo Charging Station, 1515 County Road B W, Roseville",
+   "afdc_id": 373090,
+   "network": "eVgo Network",
+   "lat": 45.006605,
+   "lon": -93.163554,
+   "place_id": "ChIJ5wy5ir0rs1IRxtqyvUH9MY4",
+   "finder_query": "EVgo Target Roseville 1515 County Road B W"
+  },
+  {
+   "role": "destination",
+   "name": "Minneapolis Sculpture Garden, 725 Vineland Pl",
+   "lat": 44.9688,
+   "lon": -93.2886,
+   "lat_lon_note": "approximate, only used as a label by the Worker",
+   "place_id": "ChIJCVqalcIys1IRb40obJwNy1M",
+   "finder_query": "Minneapolis Sculpture Garden"
+  }
+ ],
+ "body": {
+  "stops": [
+   {
+    "place_id": "ChIJB-Uq2Ow69ocRVCQt10sbB2k",
+    "name": "IONNA Burnsville"
+   },
+   {
+    "place_id": "ChIJ5wy5ir0rs1IRxtqyvUH9MY4",
+    "name": "EVgo Roseville"
+   }
+  ],
+  "destination": {
+   "place_id": "ChIJCVqalcIys1IRb40obJwNy1M",
+   "name": "Minneapolis Sculpture Garden"
+  }
+ },
+ "what_sol_checks_in_the_car": "Nav starts by itself; route shows 3 points in order (IONNA Burnsville, EVgo Roseville, Sculpture Garden). Expected per spikes/multi_waypoint_2026-12.md: the two chargers are plain stops (no charge planned, no preconditioning) and the car may add its own Superchargers."
+}

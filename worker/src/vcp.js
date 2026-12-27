@@ -4,6 +4,7 @@
 // No npm dependency: hand-rolled protobuf, Web Crypto only. Nothing here logs or returns key/VIN/tokens.
 
 const enc = new TextEncoder();
+import {geohash} from './coverage.js';
 export const SESSION_KEY = 'vcp:session', PAIRED_KEY = 'vcp:paired';
 export const DOMAIN_INFOTAINMENT = 3;
 const LIFETIME_S = 5;                       // Go defaultExpiration
@@ -204,4 +205,18 @@ export async function placeId(env, name, lat, lon, fetchFn) {
   const id = b.places && b.places[0] && b.places[0].id;
   if (r.status !== 200) return {ok: false, error: 'Places API HTTP ' + r.status};
   return id ? {ok: true, place_id: id} : {ok: false, error: 'no Place found near that point for that name'};
+}
+
+// Place ID cache: KV placeid:<network>:<geohash6>, one write per NEW site (cache hit = no Google call, no write; hits also work without the Google key).
+// shortcut: no cache without a network name (a landmark's cell could hold two places), and a re-used geohash6 cell (~1 km) of one network is assumed one site.
+export const placeKey = (network, lat, lon) => {
+  const n = String(network || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return n && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? `placeid:${n}:${geohash(lat, lon, 6)}` : null;
+};
+export async function placeIdCached(env, name, lat, lon, network, fetchFn) {
+  const k = placeKey(network, lat, lon), hit = k && await env.TOKENS.get(k);
+  if (hit) return {ok: true, place_id: hit, cached: true};
+  const r = await placeId(env, name, lat, lon, fetchFn);
+  if (r.ok && k) await env.TOKENS.put(k, r.place_id);
+  return r;
 }
