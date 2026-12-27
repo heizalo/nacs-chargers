@@ -30,6 +30,17 @@ class T(unittest.TestCase):
         self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("EVGO", 40.0, 20.99, 0.50))
         self.assertEqual(r["address"], "300 Imaginary Blvd, Minneapolis, MN 55403")
 
+    def test_rivian_waypoints_and_adventure(self):
+        r = parse("rivian_fake.eml")
+        self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("RIVIAN_WAYPOINTS", 12.879, 4.51, 0.35))
+        self.assertEqual(r["address"], "100 Fake Road, Exampleton, GA 31000")
+        self.assertEqual(r["name"], "Example Test Park")
+        self.assertTrue(r["paid_at"].startswith("2026-10-31T16:01:29"))
+        # total-only mail (no $/kWh line): price derived total/kWh; Adventure Network id
+        t = "Here's the receipt. You added 20.0 kWh at Rivian Adventure Network, Exampleton.\nTotal\n$ 10.00\n100 Fake Road, Exampleton, GA 31000\nOctober 31, 2026 at 4:01:29pm"
+        r = R.parse_text(t, "no-reply@t.rivian.com")
+        self.assertEqual((r["network"], r["price_kwh"]), ("RIVIAN_ADVENTURE", 0.5))
+
     def test_not_a_receipt(self):
         self.assertIsNone(R.parse_text("Your EVgo statement is ready", "x@evgo.com"))
 
@@ -54,12 +65,14 @@ class T(unittest.TestCase):
         def same(a, b):
             return cls(a) == cls(b) if cls(a) != "other" else re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
         afdc = {"EVGO": "EVGO", "ChargePoint Network": "ChargePoint Network", "Electrify America": "Electrify America", "Blink Network": "BLINK",
-                "Shell Recharge": "SHELL_RECHARGE", "FLO": "FLO", "RED_E": "RED_E", "ZEFNET": "ZEFNET", "EV Connect": "EV Connect"}
+                "Shell Recharge": "SHELL_RECHARGE", "FLO": "FLO", "RED_E": "RED_E", "ZEFNET": "ZEFNET", "EV Connect": "EV Connect",
+                "RIVIAN_ADVENTURE": "RIVIAN_ADVENTURE"}
         self.assertEqual(set(afdc), set(R.NETWORKS))
+        self.assertEqual(cls("RIVIAN_WAYPOINTS"), "other")  # port only knows a few; price.js has /rivian/ -> 'rivian' for both ids (checked by hand)
         for ours, theirs in afdc.items():
             self.assertTrue(same(ours, theirs), ours)
         self.assertFalse(same("FLO", "EV Connect"))
-        for d in ("evgo.com", "red-e.com", "zefenergy.com", "evconnect.com"):
+        for d in ("evgo.com", "red-e.com", "zefenergy.com", "evconnect.com", "rivian.com"):
             self.assertIn(d, R._MAIL_SCRIPT)
 
     def test_tesla_stub_blocks_without_flag(self):

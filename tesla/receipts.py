@@ -37,6 +37,7 @@ NETWORKS = {
     "RED_E": (["rede.", "redecharging", "reddenergy"], ["red e charging", "red e "]),
     "ZEFNET": (["zefenergy.com", "zefnet"], ["zef energy", "zefnet"]),
     "EV Connect": (["evconnect.com"], ["ev connect"]),
+    "RIVIAN_ADVENTURE": (["rivian.com"], ["rivian adventure network"]),  # mails come from t.rivian.com; Waypoints (L2) refined below
 }
 SENDER_QUERY = "(" + " OR ".join(sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")})) + ")"
 MAIL_DOMAINS = sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")} | {"red-e.com"})
@@ -98,7 +99,8 @@ def detect_network(sender, subject, body):
     s = sender.lower()
     for net, (doms, _) in NETWORKS.items():
         if any(d in s for d in doms):
-            return net
+            # Rivian's L2 sites are AFDC RIVIAN_WAYPOINTS; the Worker's classify() maps both to 'rivian'
+            return "RIVIAN_WAYPOINTS" if net == "RIVIAN_ADVENTURE" and re.search(r"rivian waypoints network", body, re.I) else net
     blob = (subject + " " + body[:1500]).lower()  # forwarded mail: From is Sol, so fall back to the text
     for net, (_, kws) in NETWORKS.items():
         if any(k in blob for k in kws):
