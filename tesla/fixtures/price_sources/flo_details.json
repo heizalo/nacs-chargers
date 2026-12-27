@@ -1,0 +1,1220 @@
+[
+{
+"park": {
+"id": "85bfc075-bf15-1b4f-caba-0a018b535bf0",
+"name": "Orange Street Parking",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.149176,
+"longitude": -118.256074
+},
+"stations": [
+{
+"id": "0db6316e-d9d5-4953-a032-7708a6c082a4",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "443051-1",
+"chargingSpeed": 120
+},
+{
+"id": "6a87b4e4-60da-474c-a2a9-1d35fed77112",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "443051-2",
+"chargingSpeed": 120
+}
+]
+},
+"detail": {
+"id": "85bfc075-bf15-1b4f-caba-0a018b535bf0",
+"name": "Orange Street Parking",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.149176,
+"longitude": -118.256074
+},
+"stations": [
+{
+"id": "0db6316e-d9d5-4953-a032-7708a6c082a4",
+"level": "L3",
+"tariff": {
+"id": "31e22dba-13b0-4e2e-38f1-08df2946a86a",
+"externalTariffId": "",
+"description": {
+"en": "Mon-Sun (12AM-12AM) / ALL: $0.35 per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "83937316-b987-50e8-e2ac-4b4b372e81d3",
+"name": "Kent",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 47.381517,
+"longitude": -122.26211
+},
+"stations": [
+{
+"id": "53c9151e-e4ab-4413-aa51-946dc27791cc",
+"connectors": [
+"IEC_62196_T1_COMBO",
+"CHADEMO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53311A",
+"chargingSpeed": 50
+},
+{
+"id": "57c27309-b01c-4082-b665-3d20c8a8f6c6",
+"connectors": [
+"IEC_62196_T1_COMBO",
+"CHADEMO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53312A",
+"chargingSpeed": 50
+}
+]
+},
+"detail": {
+"id": "83937316-b987-50e8-e2ac-4b4b372e81d3",
+"name": "Kent",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 47.381517,
+"longitude": -122.26211
+},
+"stations": [
+{
+"id": "53c9151e-e4ab-4413-aa51-946dc27791cc",
+"level": "L3",
+"tariff": {
+"id": "31e22dba-13b0-4e2e-38f1-08df2946a86a",
+"externalTariffId": "",
+"description": {
+"en": "Mon-Sun (12AM-12AM) / ALL: $0.35 per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "b2ffe439-e935-91c0-7fa8-5807b5719b57",
+"name": "Port Orchard",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 47.468408,
+"longitude": -122.626116
+},
+"stations": [
+{
+"id": "3d34bb8d-e4d1-40c7-9c84-ad46f476870d",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Unknown",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53033D-1",
+"chargingSpeed": 180
+},
+{
+"id": "58c97f8b-790b-4c77-bc39-499738465d1a",
+"connectors": [
+"CHADEMO"
+],
+"status": "Unknown",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53033D-2",
+"chargingSpeed": 100
+},
+{
+"id": "d97f1b8a-ed96-4d36-8830-406eaf003ccf",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53034D-1",
+"chargingSpeed": 180
+},
+{
+"id": "6cdeb04a-cce0-4b91-8852-52184b834617",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "53034D-2",
+"chargingSpeed": 180
+}
+]
+},
+"detail": {
+"id": "b2ffe439-e935-91c0-7fa8-5807b5719b57",
+"name": "Port Orchard",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 47.468408,
+"longitude": -122.626116
+},
+"stations": [
+{
+"id": "3d34bb8d-e4d1-40c7-9c84-ad46f476870d",
+"level": "L3",
+"tariff": {
+"id": "0b4b8507-4079-46a7-4a24-08df29430716",
+"externalTariffId": "",
+"description": {
+"en": "Mon-Sun (12AM-12AM) / ALL: $0.49 per kWh plus $1.0 per Minute for idle after 10 minutes (Fee: 1.95% plus taxes)\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "15ab377f-0c45-623e-14e9-40871254632e",
+"name": "Arroyo EV Charging Depot",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.127422,
+"longitude": -118.147973
+},
+"stations": [
+{
+"id": "2db3d819-6177-4f00-a860-23370a16e96c",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "153528",
+"chargingSpeed": 175
+}
+]
+},
+"detail": {
+"id": "15ab377f-0c45-623e-14e9-40871254632e",
+"name": "Arroyo EV Charging Depot",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.127422,
+"longitude": -118.147973
+},
+"stations": [
+{
+"id": "2db3d819-6177-4f00-a860-23370a16e96c",
+"level": "L3",
+"tariff": {
+"id": "31e22dba-13b0-4e2e-38f1-08df2946a86a",
+"externalTariffId": "",
+"description": {
+"en": "Mon-Sun (12AM-12AM) / ALL: $0.35 per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "f643d0dd-aa52-8bcb-2a37-54a207e9cacb",
+"name": "Garey Ave - Pomona CA",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.073198,
+"longitude": -117.751889
+},
+"stations": [
+{
+"id": "c9fa3bca-830c-4e5b-bda4-16832826901a",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "InUse",
+"level": "L3",
+"freeOfCharge": false,
+"name": "07-1",
+"chargingSpeed": 100
+},
+{
+"id": "c3a3ee80-eca6-42c5-b1da-d102db53048c",
+"connectors": [
+"TESLA_S"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "07-2",
+"chargingSpeed": 100
+},
+{
+"id": "919f16c4-2614-4690-9654-a2e60e258431",
+"connectors": [
+"TESLA_S"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "07-3",
+"chargingSpeed": 100
+},
+{
+"id": "ef740cae-db52-4fde-a6dc-2d131bb01e37",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "07-4",
+"chargingSpeed": 100
+}
+]
+},
+"detail": {
+"id": "f643d0dd-aa52-8bcb-2a37-54a207e9cacb",
+"name": "Garey Ave - Pomona CA",
+"networkId": 9,
+"geoCoordinates": {
+"latitude": 34.073198,
+"longitude": -117.751889
+},
+"stations": [
+{
+"id": "c9fa3bca-830c-4e5b-bda4-16832826901a",
+"level": "L3",
+"tariff": {
+"id": "65a31152-eb29-49da-3945-08df2946a86a",
+"externalTariffId": "",
+"description": {
+"en": "Mon-Sun (12AM-12AM) / ALL: $0.45 per kWh plus $1.0 per Minute for idle after 10 minutes (Fee: 1.95% plus taxes)\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "566aa463-64b6-2f69-5f88-9607485c3111",
+"name": "City of Oviedo - Center Lake",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.65978,
+"longitude": -81.202237
+},
+"stations": [
+{
+"id": "1397d643-898a-4b9b-a10c-6688f1f30eff",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109952",
+"chargingSpeed": 179
+},
+{
+"id": "7fd2899b-39a9-46ef-98fa-02ff8b9c9289",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109952",
+"chargingSpeed": 179
+},
+{
+"id": "11781452-9ceb-4c6c-8478-4332d235fb9b",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109953",
+"chargingSpeed": 179
+},
+{
+"id": "340fe289-bc7a-4b19-bd92-5f67f75af84f",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109953",
+"chargingSpeed": 179
+}
+]
+},
+"detail": {
+"id": "566aa463-64b6-2f69-5f88-9607485c3111",
+"name": "City of Oviedo - Center Lake",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.65978,
+"longitude": -81.202237
+},
+"stations": [
+{
+"id": "1397d643-898a-4b9b-a10c-6688f1f30eff",
+"level": "L3",
+"tariff": {
+"id": "7aad4f46-7768-4da5-415d-08dd56994f60",
+"externalTariffId": "",
+"description": {
+"en": "0.42/kWh + Flat fee: 0.30\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "509626b5-5c0a-56ae-3fc8-8262071c7b31",
+"name": "Tavares Parking Garage",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.802513,
+"longitude": -81.730624
+},
+"stations": [
+{
+"id": "8f95a3d1-54a7-4df2-9bcc-62404810c7b4",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109957",
+"chargingSpeed": 179
+},
+{
+"id": "f6747a1a-ccfb-4c48-a596-71dfd5518221",
+"connectors": [
+"CHADEMO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "109957",
+"chargingSpeed": 100
+}
+]
+},
+"detail": {
+"id": "509626b5-5c0a-56ae-3fc8-8262071c7b31",
+"name": "Tavares Parking Garage",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.802513,
+"longitude": -81.730624
+},
+"stations": [
+{
+"id": "8f95a3d1-54a7-4df2-9bcc-62404810c7b4",
+"level": "L3",
+"tariff": {
+"id": "42630534-47df-47f0-5685-08dd569ab3e4",
+"externalTariffId": "",
+"description": {
+"en": "0.42/kWh + Flat fee: 0.30\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "52205a48-e490-2ec8-3ae6-69f881631e76",
+"name": "Advent Health Fish Memorial",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.913332,
+"longitude": -81.285304
+},
+"stations": [
+{
+"id": "1dd81cb3-5fb4-49cf-8e2d-217c0b91b214",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106108",
+"chargingSpeed": 179
+},
+{
+"id": "ec6ea2e6-d85e-4364-8a4a-7540e7f5e5db",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "InUse",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106108",
+"chargingSpeed": 179
+},
+{
+"id": "ccfb0cd2-1bd9-4f90-b3c7-aa9bf74453ff",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106107",
+"chargingSpeed": 179
+},
+{
+"id": "55f05167-1605-4fd2-bb2e-b72c7bd70e2c",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106107",
+"chargingSpeed": 179
+}
+]
+},
+"detail": {
+"id": "52205a48-e490-2ec8-3ae6-69f881631e76",
+"name": "Advent Health Fish Memorial",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.913332,
+"longitude": -81.285304
+},
+"stations": [
+{
+"id": "1dd81cb3-5fb4-49cf-8e2d-217c0b91b214",
+"level": "L3",
+"tariff": {
+"id": "dd190510-bb5f-4596-4d6f-08dd569a0188",
+"externalTariffId": "",
+"description": {
+"en": "Flat fee: 0.29 + 0.42/kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "0adf7388-83b4-c473-8985-53dc9e3d0f04",
+"name": "Orange County Health Department",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.56474,
+"longitude": -81.202765
+},
+"stations": [
+{
+"id": "3115c590-d2ca-4412-a657-c6dbae437c50",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106122",
+"chargingSpeed": 179
+},
+{
+"id": "a0806daf-7b44-4670-abbd-b5c18d01838e",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106122",
+"chargingSpeed": 179
+},
+{
+"id": "a80d1b98-f398-4ef9-879a-5d8dffc31802",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "InUse",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106121",
+"chargingSpeed": 179
+},
+{
+"id": "c7fbcef8-4da3-4da3-9101-0c942a28d936",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106121",
+"chargingSpeed": 179
+}
+]
+},
+"detail": {
+"id": "0adf7388-83b4-c473-8985-53dc9e3d0f04",
+"name": "Orange County Health Department",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.56474,
+"longitude": -81.202765
+},
+"stations": [
+{
+"id": "3115c590-d2ca-4412-a657-c6dbae437c50",
+"level": "L3",
+"tariff": {
+"id": "8ea3a217-3ba9-488e-4d8f-08dd569a0188",
+"externalTariffId": "",
+"description": {
+"en": "Flat fee: 0.29 + 0.42/kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "06ebf990-4a6d-667d-bf5f-7ec365890e08",
+"name": "Orange County Multi Cultural Center",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.553592,
+"longitude": -81.476894
+},
+"stations": [
+{
+"id": "2644f88b-5eda-4440-b748-9640384d3c7d",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106123",
+"chargingSpeed": 179
+},
+{
+"id": "cdf5f6c6-f313-4bb4-8f3e-9fe77eac91f0",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106123",
+"chargingSpeed": 179
+},
+{
+"id": "229fb454-1dbd-4771-b6ff-b5617bdab9b3",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106124",
+"chargingSpeed": 179
+},
+{
+"id": "a1413240-bec0-4b6d-a23e-5e428cd2c48b",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "106124",
+"chargingSpeed": 179
+}
+]
+},
+"detail": {
+"id": "06ebf990-4a6d-667d-bf5f-7ec365890e08",
+"name": "Orange County Multi Cultural Center",
+"networkId": 14,
+"geoCoordinates": {
+"latitude": 28.553592,
+"longitude": -81.476894
+},
+"stations": [
+{
+"id": "2644f88b-5eda-4440-b748-9640384d3c7d",
+"level": "L3",
+"tariff": {
+"id": "7f67922c-61a6-45af-410f-08dd56994f60",
+"externalTariffId": "",
+"description": {
+"en": "Flat fee: 0.29 + 0.42/kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "301952aa-f9d0-522d-72dc-651c94085f85",
+"name": "1027-Route-17M-Monroe-NY",
+"networkId": 15,
+"geoCoordinates": {
+"latitude": 41.3437,
+"longitude": -74.201897
+},
+"stations": [
+{
+"id": "dee0449c-045b-4d8f-a461-2ea7abc6f7f1",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5907",
+"chargingSpeed": 16
+},
+{
+"id": "c7661c9d-71c7-491b-958c-21b7ae3acea0",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5908",
+"chargingSpeed": 16
+},
+{
+"id": "4c5819a6-e8ab-4895-9769-0422517c0cc4",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5909",
+"chargingSpeed": 16
+},
+{
+"id": "45dfe1cc-ec5c-4b14-b9d1-83fa2c7857bf",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5910",
+"chargingSpeed": 16
+},
+{
+"id": "5e4f5f21-81a2-48da-8503-5491602695df",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5911",
+"chargingSpeed": 16
+},
+{
+"id": "cfdc26d7-df8a-40ef-877c-bcb84b165136",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "L5912",
+"chargingSpeed": 16
+},
+{
+"id": "1c6ceab0-4ff4-4645-805d-42023d7487db",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "P4746",
+"chargingSpeed": 9
+},
+{
+"id": "b56c3fe2-8c22-41a2-a296-4c93e9923201",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "P4747",
+"chargingSpeed": 9
+},
+{
+"id": "7c041408-9bb5-43ac-b1bb-7ec8a1044b09",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "Available",
+"level": "L2",
+"freeOfCharge": false,
+"name": "P4745",
+"chargingSpeed": 9
+},
+{
+"id": "46a6f866-a6b3-40f4-b84a-4ecf9aed6227",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "PA3480",
+"chargingSpeed": 40
+},
+{
+"id": "9aac0c22-374a-4a6f-8304-6f1f36a5e99d",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "PA3481",
+"chargingSpeed": 40
+},
+{
+"id": "9f8497d5-abea-4c86-92bf-8ed3382553a1",
+"connectors": [
+"IEC_62196_T1"
+],
+"status": "InUse",
+"level": "L2",
+"freeOfCharge": false,
+"name": "PA3999",
+"chargingSpeed": 19
+}
+]
+},
+"detail": {
+"id": "301952aa-f9d0-522d-72dc-651c94085f85",
+"name": "1027-Route-17M-Monroe-NY",
+"networkId": 15,
+"geoCoordinates": {
+"latitude": 41.3437,
+"longitude": -74.201897
+},
+"stations": [
+{
+"id": "46a6f866-a6b3-40f4-b84a-4ecf9aed6227",
+"level": "L3",
+"tariff": {
+"id": "e19e57b9-a155-47d8-1905-08dedc533094",
+"externalTariffId": "",
+"description": {
+"fr": "$0.39 par kWh\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.39 per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "c49e4a02-f943-912d-f64c-f966d8be49a6",
+"name": "345-NJ-17-Mahwah-NJ",
+"networkId": 15,
+"geoCoordinates": {
+"latitude": 41.052138,
+"longitude": -74.119544
+},
+"stations": [
+{
+"id": "7f521bfb-014d-42a4-a545-65227ca5d2ee",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "P6620",
+"chargingSpeed": 50
+},
+{
+"id": "7494b712-20b3-40b2-82b8-85d93090e93a",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "P6621",
+"chargingSpeed": 50
+}
+]
+},
+"detail": {
+"id": "c49e4a02-f943-912d-f64c-f966d8be49a6",
+"name": "345-NJ-17-Mahwah-NJ",
+"networkId": 15,
+"geoCoordinates": {
+"latitude": 41.052138,
+"longitude": -74.119544
+},
+"stations": [
+{
+"id": "7f521bfb-014d-42a4-a545-65227ca5d2ee",
+"level": "L3",
+"tariff": {
+"id": "fe8a1e65-3e73-4286-05ab-08de312f3e5a",
+"externalTariffId": "",
+"description": {
+"fr": "$0.65 par kWh\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.65 per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "3c8d9459-6f8d-4106-89ca-dca75f0ae921",
+"name": "Central Library - Fast Chargers",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.606946738290965,
+"longitude": -122.33281019695892
+},
+"stations": [
+{
+"id": "1600196c-3d8e-4fe0-b66c-78ac91190d88",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUR-01789",
+"chargingSpeed": 100
+},
+{
+"id": "83566a04-91e1-49fa-97e4-eba2d39e1201",
+"connectors": [
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUR-01790",
+"chargingSpeed": 100
+}
+]
+},
+"detail": {
+"id": "3c8d9459-6f8d-4106-89ca-dca75f0ae921",
+"name": "Central Library - Fast Chargers",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.606946738290965,
+"longitude": -122.33281019695892
+},
+"stations": [
+{
+"id": "1600196c-3d8e-4fe0-b66c-78ac91190d88",
+"level": "L3",
+"tariff": {
+"id": "08a15d64-9b54-4c5f-1272-08dd9dfe09ba",
+"externalTariffId": "",
+"description": {
+"fr": "0,21 $US (USD) par kWh jusqu'\u00e0 d\u00e9branchement\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.21 (USD) per kWh until unplugged\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "bc6c286c-a569-45e2-a2d3-58c794908fe8",
+"name": "Tacoma | Municipal Lot Fast Charger",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.2564939220099,
+"longitude": -122.442586879452
+},
+"stations": [
+{
+"id": "0a310951-bf38-4e69-96b8-c6cfa52ffd13",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUL-00913",
+"chargingSpeed": 50
+},
+{
+"id": "8977266f-9a3d-4271-b084-0f27f71bb7e1",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUL-00914",
+"chargingSpeed": 50
+}
+]
+},
+"detail": {
+"id": "bc6c286c-a569-45e2-a2d3-58c794908fe8",
+"name": "Tacoma | Municipal Lot Fast Charger",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.2564939220099,
+"longitude": -122.442586879452
+},
+"stations": [
+{
+"id": "0a310951-bf38-4e69-96b8-c6cfa52ffd13",
+"level": "L3",
+"tariff": {
+"id": "303c881c-b49e-4e2c-feaa-08dd18b6b584",
+"externalTariffId": "",
+"description": {
+"fr": "0,40 $US (USD) par kWh\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.40 (USD) per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "02bccc0f-d2ae-4f5a-8a19-0b42b31baa66",
+"name": "Red Robin at Redmond Town Center Shopping",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.670465,
+"longitude": -122.114889
+},
+"stations": [
+{
+"id": "8878c348-992d-40a4-bb7d-412776162460",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "Unknown",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUK-00948",
+"chargingSpeed": 100
+},
+{
+"id": "a8342cda-9e87-472d-9731-1b430bb5bdbe",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "Unknown",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUK-00946",
+"chargingSpeed": 100
+}
+]
+},
+"detail": {
+"id": "02bccc0f-d2ae-4f5a-8a19-0b42b31baa66",
+"name": "Red Robin at Redmond Town Center Shopping",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 47.670465,
+"longitude": -122.114889
+},
+"stations": [
+{
+"id": "8878c348-992d-40a4-bb7d-412776162460",
+"level": "L3",
+"tariff": {
+"id": "f2cd2475-9340-4eab-fd8f-08dd18b6b584",
+"externalTariffId": "",
+"description": {
+"fr": "0,55 $US (USD) par kWh\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.55 (USD) per kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "f3797056-903f-4ae8-bc4e-f3e67ce09f25",
+"name": "Borough Parking Lot North Central Avenue - Fast Chargers",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 41.058285,
+"longitude": -74.143612
+},
+"stations": [
+{
+"id": "ad1fd657-26dd-4e9e-bd28-294aa1bda6ae",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "OutOfService",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUK-00859",
+"chargingSpeed": 100
+},
+{
+"id": "afb69ebc-5815-4a79-84b3-4352b12a1c89",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "InUse",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUK-00856",
+"chargingSpeed": 100
+}
+]
+},
+"detail": {
+"id": "f3797056-903f-4ae8-bc4e-f3e67ce09f25",
+"name": "Borough Parking Lot North Central Avenue - Fast Chargers",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 41.058285,
+"longitude": -74.143612
+},
+"stations": [
+{
+"id": "ad1fd657-26dd-4e9e-bd28-294aa1bda6ae",
+"level": "L3",
+"tariff": {
+"id": "516a0304-f58c-46a6-fd52-08dd18b6b584",
+"externalTariffId": "",
+"description": {
+"fr": "0,40$/kWh pour les 30 premi\u00e8res minutes, ensuite 5$/heure\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.40/kWh for first 30 minutes, then $5/hour\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+},
+{
+"park": {
+"id": "aefe6222-284b-45ce-9e04-9dbffe902e5a",
+"name": "440 White Plains Road LLC - DC",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 40.95745,
+"longitude": -73.812991
+},
+"stations": [
+{
+"id": "9435f9d0-9f35-468b-8ceb-2f3cb9a6bd9d",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "InUse",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUL-01384",
+"chargingSpeed": 50
+},
+{
+"id": "1a3192f3-b8de-40bd-9e24-49142915cf5c",
+"connectors": [
+"CHADEMO",
+"IEC_62196_T1_COMBO"
+],
+"status": "Available",
+"level": "L3",
+"freeOfCharge": false,
+"name": "AUL-01383",
+"chargingSpeed": 50
+}
+]
+},
+"detail": {
+"id": "aefe6222-284b-45ce-9e04-9dbffe902e5a",
+"name": "440 White Plains Road LLC - DC",
+"networkId": 6,
+"geoCoordinates": {
+"latitude": 40.95745,
+"longitude": -73.812991
+},
+"stations": [
+{
+"id": "9435f9d0-9f35-468b-8ceb-2f3cb9a6bd9d",
+"level": "L3",
+"tariff": {
+"id": "aacd7b92-6d33-4e3c-fde1-08dd18b6b584",
+"externalTariffId": "",
+"description": {
+"fr": "0,65$/kWh\n\nConsultez la signalisation. Des frais de stationnement additionnels ou des restrictions d'acc\u00e8s pourraient s'appliquer.",
+"en": "$0.65/kWh\n\nReview parking signage. Separate parking fees and restrictions may apply."
+}
+}
+}
+]
+}
+}
+]
