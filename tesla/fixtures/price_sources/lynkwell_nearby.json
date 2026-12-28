@@ -1,0 +1,348 @@
+{
+ "rates": [
+  "$0.49 per kWh",
+  "$0.45 per kWh",
+  "$0.52 flat | $0.59/kWh | idle $21.30/hr (after 30 min)",
+  "$0.43/kWh + $0.52 flat",
+  "$0.49/kWh + $2.14 flat",
+  "$0.65/kWh Monday-Friday from 8am-10pm \nAll other times $0.55/kWh",
+  "$0.41/kWh + $0.03/min idle",
+  "$0.28/kWh",
+  "$0.53 flat | $0.54/kWh | idle $21.60/hr (after 30 min)",
+  "$0.48/kWh | $1.98 flat | idle $15.00/hr (after 15 min)",
+  "$0.48/kWh + $1.98 flat",
+  "$0.53 flat | $0.43/kWh | idle $21.60/hr (after 30 min)",
+  "$0.43/kWh + $0.53 flat",
+  "$0.65/kWh Monday-Friday from 8am-9pm \nAll other times $0.55/kWh",
+  "$0.30 per kWh",
+  "$0.54/kWh + $0.53 flat",
+  "$0.59/kWh + $0.53 flat",
+  "$0.64/kWh",
+  "Free charging",
+  "$0.43/kWh | $0.52 flat | idle $21.40/hr (after 30 min)",
+  "$0.65/kWh Monday-Friday from 2pm-7pm \nAll other times $0.55/kWh",
+  "$0.59/kWh | $0.53 flat | idle $25.95/hr (after 20 min)",
+  "$0.53 flat | $0.59/kWh | idle $25.95/hr (after 20 min)",
+  "$0.53 flat | $0.59/kWh | idle $25.95/hr (after 15 min)",
+  "$0.39 per kWh with a $1.80 per hour idle fee",
+  "Free Use",
+  "$0.25 per kWh",
+  "$0.50/kWh",
+  "$0.60/kWh with $1.00 flat fee, plus $3.00/hour idle fee",
+  "$0.53 flat | $0.81/kWh | idle $32.44/hr (after 10 min)",
+  "$0.54/kWh | $0.53 flat | idle $32.44/hr (after 10 min)",
+  "$0.39 per kWh plus $1.80 per hour for parking"
+ ],
+ "sample": {
+  "result": {
+   "data": {
+    "json": {
+     "stations": [
+      {
+       "id": "cs_v8a-ZQu6B97I7FfIsB0OJ",
+       "connectors": [
+        {
+         "connectionType": "CHADEMO",
+         "format": "CABLE",
+         "id": 1,
+         "isActive": true,
+         "maxAmperage": 125,
+         "maxVoltage": 500,
+         "updatedAt": "2024-06-06T14:02:36.065Z",
+         "maxPowerWatts": 50000,
+         "status": "Unavailable"
+        },
+        {
+         "connectionType": "IEC_62196_T1_COMBO",
+         "format": "CABLE",
+         "id": 2,
+         "isActive": true,
+         "maxAmperage": 125,
+         "maxVoltage": 500,
+         "updatedAt": "2024-06-06T14:02:36.168Z",
+         "maxPowerWatts": 50000,
+         "status": "Charging"
+        }
+       ],
+       "createdAt": "2022-03-25T12:41:49.986Z",
+       "geoLocation": {
+        "type": "Point",
+        "coordinates": [
+         -72.48214,
+         41.8632
+        ]
+       },
+       "location": {
+        "id": "loc_zMC6rW-XQOipmMPwvnoEI",
+        "createdAt": "2023-05-09T15:41:46.241Z",
+        "name": "Scranton Motors",
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "physicalAddress": {
+         "streetNumber": "777",
+         "streetName": "Talcottville Rd",
+         "city": "Vernon",
+         "state": "CT",
+         "postalCode": "06066",
+         "countryCode": "US"
+        },
+        "updatedAt": "2025-11-24T20:40:36.141Z",
+        "visibility": "PUBLIC",
+        "timezone": "America/New_York",
+        "hours": {
+         "twentyfourseven": true
+        },
+        "hoursInfo": {
+         "isOpen": true,
+         "currentHoursWeekday": 1,
+         "closesAt": null,
+         "opensAt": null,
+         "closesAtText": null,
+         "opensAtText": null
+        }
+       },
+       "name": "Station 2",
+       "network": {
+        "id": "net_dwaWIG4lRh7hnscH41CfD",
+        "createdAt": "2023-01-26T15:21:35.277Z",
+        "guestChargingInfo": {
+         "currency": "USD",
+         "connectedAccountId": "acct_1MUy67GbcVL95B4j",
+         "convenienceFeeInCents": 100,
+         "convenienceFees": {
+          "USD": 100
+         }
+        },
+        "name": "ViaLynk",
+        "updatedAt": "2026-12-10T19:03:30.370Z",
+        "billingMode": "PER_SESSION"
+       },
+       "rate": {
+        "id": "rate_vM3VdrZCtvmS3ylEMYTJF",
+        "createdAt": "2023-02-10T16:03:05.836Z",
+        "description": {
+         "en_US": "$0.49 per kWh"
+        },
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "updatedAt": "2025-02-20T17:30:30.819Z",
+        "currency": "USD"
+       },
+       "serialNumber": "veefil-12100637",
+       "status": "ACTIVE",
+       "updatedAt": "2026-12-26T19:17:13.617Z",
+       "shortCode": "5PXF",
+       "distanceAway": 0,
+       "merchantAccount": {
+        "provider": "STRIPE",
+        "publishableKey": "pk_live_51UNHi0KDQP1nxiIb459IMFQ2W8ehEVQPCmd73ROxDHOZy6KZkuGK7KAnhnBZOwcMv27c73zGx3nIRQy2brjVBmNB00QNH7gzzc"
+       },
+       "assetLifecycle": {
+        "assetId": "cs_v8a-ZQu6B97I7FfIsB0OJ",
+        "createdAt": "2025-01-09T15:44:36.680Z",
+        "eventType": "CONNECTED",
+        "isOnline": true,
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "ocppServerVersion": "V3",
+        "updatedAt": "2026-12-22T19:47:19.242Z"
+       }
+      },
+      {
+       "id": "cs_LFKKg2t2XjqkRgGwFRP7U",
+       "connectors": [
+        {
+         "connectionType": "CHADEMO",
+         "format": "CABLE",
+         "id": 1,
+         "isActive": true,
+         "maxAmperage": 125,
+         "maxVoltage": 500,
+         "updatedAt": "2024-06-06T14:01:17.330Z",
+         "maxPowerWatts": 50000,
+         "status": "Available"
+        },
+        {
+         "connectionType": "IEC_62196_T1_COMBO",
+         "format": "CABLE",
+         "id": 2,
+         "isActive": true,
+         "maxAmperage": 125,
+         "maxVoltage": 500,
+         "updatedAt": "2024-06-06T14:01:17.419Z",
+         "maxPowerWatts": 50000,
+         "status": "Available"
+        }
+       ],
+       "createdAt": "2022-03-25T12:41:49.985Z",
+       "geoLocation": {
+        "type": "Point",
+        "coordinates": [
+         -72.48233,
+         41.86278
+        ]
+       },
+       "location": {
+        "id": "loc_zMC6rW-XQOipmMPwvnoEI",
+        "createdAt": "2023-05-09T15:41:46.241Z",
+        "name": "Scranton Motors",
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "physicalAddress": {
+         "streetNumber": "777",
+         "streetName": "Talcottville Rd",
+         "city": "Vernon",
+         "state": "CT",
+         "postalCode": "06066",
+         "countryCode": "US"
+        },
+        "updatedAt": "2025-11-24T20:40:36.141Z",
+        "visibility": "PUBLIC",
+        "timezone": "America/New_York",
+        "hours": {
+         "twentyfourseven": true
+        },
+        "hoursInfo": {
+         "isOpen": true,
+         "currentHoursWeekday": 1,
+         "closesAt": null,
+         "opensAt": null,
+         "closesAtText": null,
+         "opensAtText": null
+        }
+       },
+       "name": "Station 1",
+       "network": {
+        "id": "net_dwaWIG4lRh7hnscH41CfD",
+        "createdAt": "2023-01-26T15:21:35.277Z",
+        "guestChargingInfo": {
+         "currency": "USD",
+         "connectedAccountId": "acct_1MUy67GbcVL95B4j",
+         "convenienceFeeInCents": 100,
+         "convenienceFees": {
+          "USD": 100
+         }
+        },
+        "name": "ViaLynk",
+        "updatedAt": "2026-12-10T19:03:30.370Z",
+        "billingMode": "PER_SESSION"
+       },
+       "rate": {
+        "id": "rate_vM3VdrZCtvmS3ylEMYTJF",
+        "createdAt": "2023-02-10T16:03:05.836Z",
+        "description": {
+         "en_US": "$0.49 per kWh"
+        },
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "updatedAt": "2025-02-20T17:30:30.819Z",
+        "currency": "USD"
+       },
+       "serialNumber": "veefil-12100636",
+       "status": "ACTIVE",
+       "updatedAt": "2026-11-21T15:30:28.269Z",
+       "shortCode": "LATR",
+       "distanceAway": 49.336051088243494,
+       "merchantAccount": {
+        "provider": "STRIPE",
+        "publishableKey": "pk_live_51UNHi0KDQP1nxiIb459IMFQ2W8ehEVQPCmd73ROxDHOZy6KZkuGK7KAnhnBZOwcMv27c73zGx3nIRQy2brjVBmNB00QNH7gzzc"
+       },
+       "assetLifecycle": {
+        "assetId": "cs_LFKKg2t2XjqkRgGwFRP7U",
+        "createdAt": "2025-01-09T15:43:56.521Z",
+        "eventType": "CONNECTED",
+        "isOnline": true,
+        "network": "net_dwaWIG4lRh7hnscH41CfD",
+        "ocppServerVersion": "V3",
+        "updatedAt": "2026-12-22T19:48:23.752Z"
+       }
+      }
+     ]
+    },
+    "meta": {
+     "values": {
+      "stations.0.createdAt": [
+       "Date"
+      ],
+      "stations.0.location.createdAt": [
+       "Date"
+      ],
+      "stations.0.location.updatedAt": [
+       "Date"
+      ],
+      "stations.0.location.hoursInfo.closesAt": [
+       "undefined"
+      ],
+      "stations.0.location.hoursInfo.opensAt": [
+       "undefined"
+      ],
+      "stations.0.location.hoursInfo.closesAtText": [
+       "undefined"
+      ],
+      "stations.0.location.hoursInfo.opensAtText": [
+       "undefined"
+      ],
+      "stations.0.network.createdAt": [
+       "Date"
+      ],
+      "stations.0.network.updatedAt": [
+       "Date"
+      ],
+      "stations.0.rate.createdAt": [
+       "Date"
+      ],
+      "stations.0.rate.updatedAt": [
+       "Date"
+      ],
+      "stations.0.updatedAt": [
+       "Date"
+      ],
+      "stations.0.assetLifecycle.createdAt": [
+       "Date"
+      ],
+      "stations.0.assetLifecycle.updatedAt": [
+       "Date"
+      ],
+      "stations.1.createdAt": [
+       "Date"
+      ],
+      "stations.1.location.createdAt": [
+       "Date"
+      ],
+      "stations.1.location.updatedAt": [
+       "Date"
+      ],
+      "stations.1.location.hoursInfo.closesAt": [
+       "undefined"
+      ],
+      "stations.1.location.hoursInfo.opensAt": [
+       "undefined"
+      ],
+      "stations.1.location.hoursInfo.closesAtText": [
+       "undefined"
+      ],
+      "stations.1.location.hoursInfo.opensAtText": [
+       "undefined"
+      ],
+      "stations.1.network.createdAt": [
+       "Date"
+      ],
+      "stations.1.network.updatedAt": [
+       "Date"
+      ],
+      "stations.1.rate.createdAt": [
+       "Date"
+      ],
+      "stations.1.rate.updatedAt": [
+       "Date"
+      ],
+      "stations.1.updatedAt": [
+       "Date"
+      ],
+      "stations.1.assetLifecycle.createdAt": [
+       "Date"
+      ],
+      "stations.1.assetLifecycle.updatedAt": [
+       "Date"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,270 @@
+[
+ {
+  "siteId": "dafc7115-f1fe-462f-a42f-4c86929a13ef",
+  "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+  "status": "Active",
+  "level2Rate": 0.49,
+  "level2RateUnit": "KWH",
+  "dcFast2Rate": 0.49,
+  "dcFastRateUnit": "KWH",
+  "phone": "4172540222",
+  "utilityProvider": "DC Fast ",
+  "utilityBillUrl": null,
+  "address": {
+   "street": "316 Ozark Ave ",
+   "city": "Cabool ",
+   "state": "Missouri ",
+   "country": "United States",
+   "zipcode": "65689",
+   "lat": "37.125568",
+   "long": "-92.095926"
+  },
+  "siteName": "316 Ozark Ave, Cabool, MO 65689",
+  "tenantName": "Universal EV LLC",
+  "chargePointViews": [
+   {
+    "id": "US0923100015",
+    "chargePointId": "US0923100015",
+    "name": "US0923100015",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "dafc7115-f1fe-462f-a42f-4c86929a13ef",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Occupied",
+      "lastStatusTime": "2026-12-28T15:59:09",
+      "meter": 34859.43,
+      "lastStartTime": "2026-12-28T15:59:11",
+      "meterStart": 34852.63,
+      "authorizationCode": "02877Z:121996101267",
+      "lastMeterTime": "2026-12-28T16:02:48",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "DC Fast",
+    "numberOfConnectors": 2,
+    "availableCount": 3,
+    "notAvailableCount": 0,
+    "inUseCount": 1,
+    "connectortype1": "CCS",
+    "connectortype2": "CHAdeMO"
+   },
+   {
+    "id": "US0923100018",
+    "chargePointId": "US0923100018",
+    "name": "US0923100018",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "dafc7115-f1fe-462f-a42f-4c86929a13ef",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Available",
+      "lastStatusTime": "2026-12-28T03:08:38",
+      "meter": 42492.03,
+      "lastStartTime": "2026-12-28T02:30:24",
+      "meterStart": 42443.14,
+      "authorizationCode": "140013:121995368859",
+      "lastMeterTime": "2026-12-28T03:08:32",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "DC Fast",
+    "numberOfConnectors": 2,
+    "availableCount": 3,
+    "notAvailableCount": 0,
+    "inUseCount": 1,
+    "connectortype1": "CCS",
+    "connectortype2": "CHAdeMO"
+   }
+  ]
+ },
+ {
+  "siteId": "cc46d26d-1bc7-429b-9040-c7fe6d2accb4",
+  "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+  "status": "Active",
+  "level2Rate": 0.49,
+  "level2RateUnit": "KWH",
+  "dcFast2Rate": 0.49,
+  "dcFastRateUnit": "KWH",
+  "phone": "7014926123",
+  "utilityProvider": "MDU",
+  "utilityBillUrl": null,
+  "address": {
+   "street": "820 W Grand Crossing, ",
+   "city": "Mobridge",
+   "state": "South Dakota",
+   "country": "United States",
+   "zipcode": "57601",
+   "lat": "45.538224",
+   "long": "-100.444405"
+  },
+  "siteName": "820 W Grand Crossing, Mobridge, SD 57601",
+  "tenantName": "Universal EV LLC",
+  "chargePointViews": [
+   {
+    "id": "T184-IT1-2122-236",
+    "chargePointId": "T184-IT1-2122-236",
+    "name": "T184-IT1-2122-236",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "cc46d26d-1bc7-429b-9040-c7fe6d2accb4",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Unavailable",
+      "lastStatusTime": "2026-12-28T13:53:30",
+      "meter": 0.0,
+      "lastStartTime": "0001-01-01T00:00:00",
+      "meterStart": 0.0,
+      "authorizationCode": "IMUQY:99999999",
+      "lastMeterTime": "2026-12-28T16:01:30",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "DC Fast",
+    "numberOfConnectors": 1,
+    "availableCount": 1,
+    "notAvailableCount": 1,
+    "inUseCount": 0,
+    "connectortype1": "CCS",
+    "connectortype2": "CCS"
+   }
+  ]
+ },
+ {
+  "siteId": "1fda084f-c32d-4946-8118-e5861697d26a",
+  "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+  "status": "Active",
+  "level2Rate": 0.49,
+  "level2RateUnit": "KWH",
+  "dcFast2Rate": 15.0,
+  "dcFastRateUnit": "Session",
+  "phone": "3095316883",
+  "utilityProvider": "Western Electric ",
+  "utilityBillUrl": null,
+  "address": {
+   "street": "1764 US Hwy 136 ",
+   "city": "Carthage",
+   "state": "Illinois",
+   "country": "United States",
+   "zipcode": "62321",
+   "lat": "40.409192",
+   "long": "-91.166717"
+  },
+  "siteName": "1764 US Hwy 136, Carthage, IL 62321",
+  "tenantName": "Universal EV LLC",
+  "chargePointViews": [
+   {
+    "id": "T184-IT1-1623-026",
+    "chargePointId": "T184-IT1-1623-026",
+    "name": "T184-IT1-1623-026",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "1fda084f-c32d-4946-8118-e5861697d26a",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Available",
+      "lastStatusTime": "2026-12-25T20:02:36",
+      "meter": 54.99,
+      "lastStartTime": "2026-12-25T18:57:31",
+      "meterStart": 0.0,
+      "authorizationCode": "09008D:121993265445",
+      "lastMeterTime": "2026-12-25T20:02:42",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "DC Fast",
+    "numberOfConnectors": 2,
+    "availableCount": 4,
+    "notAvailableCount": 0,
+    "inUseCount": 0,
+    "connectortype1": "CCS",
+    "connectortype2": "CCS"
+   },
+   {
+    "id": "T184-IT1-1823-009",
+    "chargePointId": "T184-IT1-1823-009",
+    "name": "T184-IT1-1823-009",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "1fda084f-c32d-4946-8118-e5861697d26a",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Available",
+      "lastStatusTime": "2026-12-28T01:02:37",
+      "meter": 63.1,
+      "lastStartTime": "2026-12-27T23:57:04",
+      "meterStart": 0.0,
+      "authorizationCode": "65118D:121995271181",
+      "lastMeterTime": "2026-12-28T01:02:43",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "DC Fast",
+    "numberOfConnectors": 2,
+    "availableCount": 4,
+    "notAvailableCount": 0,
+    "inUseCount": 0,
+    "connectortype1": "CCS",
+    "connectortype2": "CCS"
+   }
+  ]
+ },
+ {
+  "siteId": "16598ec3-5569-44da-a99d-54eb4dca011c",
+  "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+  "status": "Active",
+  "level2Rate": 0.49,
+  "level2RateUnit": "KWH",
+  "dcFast2Rate": 0.49,
+  "dcFastRateUnit": "KWH",
+  "phone": "9133846000",
+  "utilityProvider": "NA",
+  "utilityBillUrl": null,
+  "address": {
+   "street": "9009 Shawnee Mission Parkway ",
+   "city": "Merriam ",
+   "state": "Kansas",
+   "country": "United States",
+   "zipcode": "66202",
+   "lat": "39.013711",
+   "long": "-94.690487"
+  },
+  "siteName": "9009 Shawnee Mission Parkway, Merriam, KS 66202",
+  "tenantName": "Universal EV LLC",
+  "chargePointViews": [
+   {
+    "id": "242100000340",
+    "chargePointId": "242100000340",
+    "name": "242100000340",
+    "tenantId": "dfda6dd7-e2d4-486d-9dc2-1ceba4b46a4e",
+    "siteId": "16598ec3-5569-44da-a99d-54eb4dca011c",
+    "status": "Active",
+    "connectors": [
+     {
+      "id": 1,
+      "status": "Not Available",
+      "lastStatusTime": "2026-10-22T14:33:27",
+      "meter": 815.85,
+      "lastStartTime": "2025-07-22T20:49:39",
+      "meterStart": 815.75,
+      "authorizationCode": "2RA171:121145017555",
+      "lastMeterTime": "2026-10-22T14:33:27",
+      "isReserved": false
+     }
+    ],
+    "chargerType": "Level2",
+    "numberOfConnectors": 1,
+    "availableCount": 0,
+    "notAvailableCount": 1,
+    "inUseCount": 0,
+    "connectortype1": "J1772",
+    "connectortype2": null
+   }
+  ]
+ }
+]

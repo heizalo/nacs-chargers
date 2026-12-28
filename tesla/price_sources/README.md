@@ -9,6 +9,9 @@ with a label like `Posted $0.45/kWh (FLO map, Dec 27) · idle $1/min after 10 mi
 | `flo_map` | flo_map.py | Shell Recharge, EV Connect, FLO DC sites (FLO roaming map backend) | 1 req / 3 s | 7 d |
 | `ohio_nevi` | ohio_nevi.py | Ohio NEVI sites (EVgo, Francis/FCN) | 1 GET | 7 d |
 | `dcfc_tracker` | dcfc_tracker.py | ~3.3k sites on 25+ third-party networks (EVgo, Red E, Walmart, Rivian, Blink, FCN...) from dcfctracker.com state pages; skips Tesla and networks with a live Worker adapter (ChargePoint, EA, IONNA) | 1 page / 10 s (51 pages, ~9 min), pages cached 20 h; own cron 05:40 (`OWN_CRON`, skipped by `--source all`) | 7 d |
+| `lynkwell` | ChargeSmart EV + ViaLynk DC sites (Lynkwell guest-charging tRPC API, no login) | 1 req / 5 s per uncovered site (~200 req, ~20 min), responses cached 20 h | 7 d |
+| `universal_ev` | Universal EV sites priced per kWh (only ~5 DC sites; most are per-session) | 1 GET | 7 d |
+| `evcs_regional` | EVCS: regional "starts at" DC rate from evcs.com pay-as-you-go page (network-wide, not per station) | 1 GET | 10 d |
 | `ocm_export` | ocm_export.py | Open Charge Map export, `$x/kWh` verified >= 2025-01 | git pull | 548 d from asof |
 
 ## Run

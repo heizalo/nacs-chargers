@@ -4,6 +4,7 @@ import json, sys, datetime
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import price_sources.lynkwell as lynk, price_sources.universal_ev as uev, price_sources.evcs_regional as evcs
 import price_sources.dcfc_tracker as dcfc, price_sources.flo_map as flo, price_sources.ohio_nevi as nevi, price_sources.ocm_export as ocm
 from price_sources._common import geohash, Sites
 import importlib.util
@@ -85,7 +86,7 @@ dcfc.page = lambda http, st: html
 dcfc.CACHE = Path("/nonexistent")
 rows = dcfc.fetch_rows(afdc, 1000, lambda m: None)        # limit -> GA only
 got = {r["_afdc_id"]: r for r in rows}
-assert {r["network"] for r in rows} == {"eVgo Network", "RED_E"}, rows          # Tesla, ChargePoint (live adapter), EA (live adapter), unpriced and unmatched all dropped
+assert {r["network"] for r in rows} == {"eVgo Network", "RED_E", "Electrify America"}, rows          # Tesla, ChargePoint (live adapter), unpriced and unmatched all dropped
 assert all(r["src"] == "DCFC Tracker" and r["source_url"] == "https://dcfctracker.com/states/GA" and 0.05 <= r["price_kwh"] <= 2 for r in rows)
 assert all(got[i]["price_kwh"] == prices[i][2] for i in got) and dcfc.STATS["sites"] == 7 and dcfc.STATS["matched"] == 6, dcfc.STATS
 try:
@@ -115,4 +116,20 @@ assert runner.changed_count([a], [{**a, "asof": "2026-12-27"}]) == 0
 assert runner.changed_count([a], [b]) == 1 and runner.changed_count([a], []) == 1 and runner.changed_count([], [a, b]) == 1
 now = datetime.datetime(2026, 12, 27)
 assert runner.valid(b, flo, now) and not runner.valid(a, flo, datetime.datetime(2026, 12, 28)) and not runner.valid({**b, "price_kwh": 9}, flo, now)
+
+# --- Lynkwell guest app (ChargeSmart EV / ViaLynk), Universal EV, EVCS regional: real captures 2026-12-28 ---
+P = lynk.parse_rate
+assert P("$0.53 flat | $0.43/kWh | idle $21.60/hr (after 30 min)") == {"price_kwh": 0.43, "session_fee": 0.53, "idle_fee_text": "$21.6/hr after 30 min", "tod_text": None}
+assert P("$0.49/kWh + $2.14 flat")["session_fee"] == 2.14 and P("$0.49 per kWh")["price_kwh"] == 0.49 and P("$0.41/kWh + $0.03/min idle")["idle_fee_text"] == "$0.03/min"
+assert P("$0.65/kWh Monday-Friday from 8am-10pm \nAll other times $0.55/kWh")["price_kwh"] == 0.65 and "rates vary" in P("$0.65/kWh Monday-Friday from 8am-10pm \nAll other times $0.55/kWh")["tod_text"]
+assert P("$0.60/kWh with $1.00 flat fee, plus $3.00/hour idle fee")["session_fee"] == 1.0 and P("Free Use") is None and P("Free charging") is None and P(None) is None
+for r in json.load(open(FX / "lynkwell_nearby.json"))["rates"]:
+    assert P(r) or "ree" in r, r
+assert lynk._stations(json.load(open(FX / "lynkwell_nearby.json"))["sample"])
+U = json.load(open(FX / "universal_map.json"))
+assert [uev.site_rate(x) for x in U] == [0.49, 0.49, None, None]   # KWH DC sites priced; Session-priced and L2-only sites are not
+T = evcs.parse_table((FX / "evcs_payg.html").read_text())
+assert T["los angeles"] == 0.69 and T["sacramento"] == 0.65 and T["wa / or"] == 0.59 and T["fee"] == 0.99
+assert evcs.region_price(T, {"state": "CA", "lat": 33.84, "lon": -117.91}) == 0.69 and evcs.region_price(T, {"state": "CA", "lat": 36.74, "lon": -119.79}) == 0.59
+assert evcs.region_price(T, {"state": "OR", "lat": 45.5, "lon": -122.6}) == 0.59 and evcs.region_price(T, {"state": "NV", "lat": 36, "lon": -115}) is None
 print("test_price_sources ok")
