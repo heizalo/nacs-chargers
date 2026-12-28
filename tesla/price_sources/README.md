@@ -8,6 +8,7 @@ with a label like `Posted $0.45/kWh (FLO map, Dec 27) · idle $1/min after 10 mi
 |---|---|---|---|---|
 | `flo_map` | flo_map.py | Shell Recharge, EV Connect, FLO DC sites (FLO roaming map backend) | 1 req / 3 s | 7 d |
 | `ohio_nevi` | ohio_nevi.py | Ohio NEVI sites (EVgo, Francis/FCN) | 1 GET | 7 d |
+| `dcfc_tracker` | dcfc_tracker.py | ~3.3k sites on 25+ third-party networks (EVgo, Red E, Walmart, Rivian, Blink, FCN...) from dcfctracker.com state pages; skips Tesla and networks with a live Worker adapter (ChargePoint, EA, IONNA) | 1 page / 10 s (51 pages, ~9 min), pages cached 20 h; own cron 05:40 (`OWN_CRON`, skipped by `--source all`) | 7 d |
 | `ocm_export` | ocm_export.py | Open Charge Map export, `$x/kWh` verified >= 2025-01 | git pull | 548 d from asof |
 
 ## Run
@@ -36,3 +37,5 @@ Summary line per source: `flo_map: sites=900 rows=640 (71%) changed=12 ... POST 
 - Raise on a changed API shape; never return made-up rows. The runner won't post an empty result, or one that dropped under 50% of the previous row count.
 - Emit the AFDC site's network/lat/lon. One row per site; the runner dedupes to one per network+geohash6 (newest asof).
 - Never print PIN/VIN/tokens. The runner sends the PIN with curl `-H @-` from `~/.secrets/tesla/pin.txt`.
+- Precedence among posted rows: first-party sources (flo_map, ohio_nevi, ocm_export) beat aggregator rows (`POSTED_LOW` in `worker/src/coverage.js`, now `dcfc_tracker`) even when the aggregator's asof is newer; among equals the newest asof wins. A Worker live adapter (ChargePoint, EA, IONNA, Mercedes, Blink flexible) always beats every posted row.
+- Scraped HTML sources (`dcfc_tracker`): pages only, never `/api/`; browser UA; `Http.req(..., raw=True, ua=..., stop_on=(403,429))` stops the run on the first 403/429.

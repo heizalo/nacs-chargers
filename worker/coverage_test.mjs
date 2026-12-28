@@ -89,5 +89,11 @@ assert.equal(receiptNote({price_kwh: 0.5, paid_at: '2026-12-26T12:00:00Z'}), 'Yo
   assert.equal(matchPosted(JSON.parse(kv.get('posted:idx')), {network: 'Shell Recharge', lat: 28.4, lon: -81.5}, now + 8 * DAY_MS), null);
   assert.equal((await ingestPosted(env, {posted: 'Bad Name', ttl_days: 7, rows: [mk()]})).status, 400);
   assert.equal((await ingestPosted(env, {posted: 'flo_map', ttl_days: 7, rows: []})).status, 400);
+  // precedence: aggregator (dcfc_tracker) never beats flo_map/ohio_nevi, even when its asof is newer; two first-party sources: newest asof wins
+  const day = n => new Date(now - n * DAY_MS).toISOString().slice(0, 10), Q = {network: 'Shell Recharge', lat: 28.4, lon: -81.5};
+  const ix = (a, b, c) => ({sources: {dcfc_tracker: {ttl_days: 7, rows: [{...mk({asof: day(0), price_kwh: 0.99, src: 'DCFC Tracker'}), network: 'Shell Recharge'}]}, flo_map: {ttl_days: 7, rows: [{...mk({asof: day(1), price_kwh: 0.45}), network: 'Shell Recharge'}]}, ...(c ? {ohio_nevi: {ttl_days: 7, rows: [{...mk({asof: day(0), price_kwh: 0.5, src: 'Ohio NEVI'}), network: 'Shell Recharge'}]}} : {})}});
+  assert.equal(matchPosted(ix(), Q, now).src, 'FLO map');
+  assert.equal(matchPosted(ix(0, 0, 1), Q, now).src, 'Ohio NEVI');
+  assert.equal(matchPosted({sources: {dcfc_tracker: ix().sources.dcfc_tracker}}, Q, now).src, 'DCFC Tracker');
 }
 console.log('coverage_test ok');

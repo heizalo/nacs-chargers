@@ -4,7 +4,7 @@ import json, sys, datetime
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import price_sources.flo_map as flo, price_sources.ohio_nevi as nevi, price_sources.ocm_export as ocm
+import price_sources.dcfc_tracker as dcfc, price_sources.flo_map as flo, price_sources.ohio_nevi as nevi, price_sources.ocm_export as ocm
 from price_sources._common import geohash, Sites
 import importlib.util
 spec = importlib.util.spec_from_file_location("runner", HERE / "price_sources.py"); runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
@@ -72,6 +72,40 @@ assert ocm.parse_poi(poi(Connections=[{"LevelID": 2}]), ops) is None            
 assert ocm.parse_poi(poi(UsageCost="$0.48/kWh 12a-6a, $0.72/kWh 12p-9p"), ops)[3] == 0.72    # several rates: highest + text
 assert ocm.same_op("Red E Charge", "RED_E") and ocm.same_op("Francis Energy", "FCN") and ocm.same_op("EVgo (Formerly Webasto)", "eVgo Network")
 assert not ocm.same_op("FLO", "Florida Power") and not ocm.same_op("ChargePoint", "EV Connect")
+
+# --- DCFC Tracker: real GA page cards (decoy 'Latest opening' card before the grid must be ignored) ---
+html = (FX / "dcfc_tracker_GA.html").read_text()
+cards = dcfc.parse_state(html)
+assert 999999 not in [c[0] for c in cards] and len(cards) == 8, cards
+prices = {c[0]: c for c in cards}
+nets = {"EVgo": "eVgo Network", "Electrify America": "Electrify America", "Tesla": "Tesla", "ChargePoint": "ChargePoint Network", "Red E": "RED_E", "Pilot Flying J": "eVgo Network"}
+afdc = [{"id": i, "network": nets[b], "lat": 33.0 + i % 1000 * 1e-3, "lon": -84.0, "state": "GA"} for i, b, _ in cards if i != cards[-1][0]]   # last card has no AFDC row
+assert any(b == "Tesla" and p for _, b, p in cards) and any(p is None for _, _, p in cards)
+dcfc.page = lambda http, st: html
+dcfc.CACHE = Path("/nonexistent")
+rows = dcfc.fetch_rows(afdc, 1000, lambda m: None)        # limit -> GA only
+got = {r["_afdc_id"]: r for r in rows}
+assert {r["network"] for r in rows} == {"eVgo Network", "RED_E"}, rows          # Tesla, ChargePoint (live adapter), EA (live adapter), unpriced and unmatched all dropped
+assert all(r["src"] == "DCFC Tracker" and r["source_url"] == "https://dcfctracker.com/states/GA" and 0.05 <= r["price_kwh"] <= 2 for r in rows)
+assert all(got[i]["price_kwh"] == prices[i][2] for i in got) and dcfc.STATS["sites"] == 7 and dcfc.STATS["matched"] == 6, dcfc.STATS
+try:
+    dcfc.parse_state("<html>redesigned</html>"); assert False
+except ValueError:
+    pass
+
+import subprocess, types
+from price_sources._common import Http, Stop
+_run = subprocess.run
+for code, kw in (("403", {"stop_on": (403, 429)}), ("429", {"stop_on": (403, 429)})):    # first 403/429 stops the run, no retries
+    subprocess.run = lambda cmd, **k: types.SimpleNamespace(stdout="denied\n" + code, returncode=0)
+    h = Http(0, lambda m: None)
+    try:
+        h.req("GET", "https://x.test/", raw=True, **kw); assert False
+    except Stop:
+        assert h.n == 1
+subprocess.run = lambda cmd, **k: types.SimpleNamespace(stdout="<html>ok</html>\n200", returncode=0)
+assert Http(0, lambda m: None).req("GET", "https://x.test/", raw=True) == "<html>ok</html>"
+subprocess.run = _run
 
 # --- runner: dedupe (one per network+geohash6, newest asof), changed_count ignores asof, validity/ttl ---
 a = {"network": "X", "lat": 30.0, "lon": -90.0, "price_kwh": 0.4, "asof": "2026-12-20"}

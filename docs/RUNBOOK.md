@@ -72,6 +72,7 @@ Site-specific, dated posted $/kWh from public endpoints -> `POST /prices/ingest 
 |---|---|---|---|
 | `flo_map` | Shell Recharge, EV Connect, FLO DC sites | FLO roaming map backend `emobility.servicesflo.com/v3.0`: POST `map/markers/search` per 1 deg tile (split if >=480 parks) + GET `parks/station/{stationId}` per matched site; ~1 h full run at 1 req/3 s | 7 d |
 | `ohio_nevi` | Ohio NEVI sites (EVgo, Francis=`FCN`) | one GET `api.etch.app/nevi/locations` | 7 d |
+| `dcfc_tracker` | ~3.3k third-party DC sites (EVgo 1.1k, Red E 610, Blink 530, Rivian, FCN, Walmart ...) | `https://dcfctracker.com/states/{ST}` HTML cards (public pages, robots.txt allows; never `/api/`): station id == AFDC id (94% of non-Tesla cards match), price = `$x.xx/kWh` on the card; 51 pages at 1 req/10 s (~9 min), pages cached 20 h in `~/.hermes/cache/scratch/dcfc/` (= max 1 pass/day); stops on the first 403/429 or 3 errors; skips Tesla, ChargePoint, EA, IONNA (live adapters win anyway, and it keeps `posted:idx` small); `--limit` = GA page only. Label `DCFC Tracker`, `source_url` = state page. Aggregator: loses to flo_map/ohio_nevi/ocm_export (`POSTED_LOW`) | 7 d |
 | `ocm_export` | any network with `$x/kWh` in Open Charge Map, verified >= 2025-01 | sparse git clone `~/.hermes/cache/nacs_ocm/repo` (342 MB, `git pull` every 3 d) | 730 d |
 
 **Commands**
@@ -79,12 +80,12 @@ Site-specific, dated posted $/kWh from public endpoints -> `POST /prices/ingest 
 - Real: `python3 tesla/price_sources.py --source all --post` (what the cron runs). One source: `--source ohio_nevi --post`. `--limit N` runs write `price_rows/<source>.smoke.json`; do not `--post` a `--limit` run in production (it would replace that source's rows with N sites; the next full run restores them).
 - Health: `python3 tesla/price_sources.py --probe` (silent = OK; prints `PROBE FAIL name: reason`). KV writes today: `python3 tesla/price_sources.py --kv` (free tier 1,000/day; analytics lag a few minutes). Tests: `python3 -I tesla/test_price_sources.py` and `cd worker && node coverage_test.mjs`.
 - Output line: `name: sites=S rows=R (pct%) changed=C ... HTTP 200 stored=R written=True`. `changed` ignores the date; `written=False` = identical table, 0 KV writes.
-- Cron (Hermes no-agent, Telegram origin): `NACS price sources daily` 05:10 -> `~/.hermes/scripts/nacs_price_sources_daily.sh` (silent unless some source `changed>0` or an error); `NACS price sources probe weekly` Mon 07:00 -> `nacs_price_sources_probe.sh` (silent unless broken). Logs: `~/.hermes/logs/price_sources.log`. Budget: <= 1 KV write per source per day (3 total; the Worker skips the write when the table is unchanged).
+- Cron (Hermes no-agent, Telegram origin): `NACS price sources daily` 05:10 -> `~/.hermes/scripts/nacs_price_sources_daily.sh` (silent unless some source `changed>0` or an error); `NACS price sources probe weekly` Mon 07:00 -> `nacs_price_sources_probe.sh` (silent unless broken). Logs: `~/.hermes/logs/price_sources.log`. Own cron `NACS DCFC Tracker daily` 05:40 -> `nacs_dcfc_tracker_daily.sh` (`--source all` skips `OWN_CRON` sources so the 66-min FLO run is not stretched). Budget: <= 1 KV write per source per day (4 total; the Worker skips the write when the table is unchanged).
 
 **Failure modes -> action**
 - `ERROR no rows` / `rows dropped A -> B` / `PROBE FAIL`: the endpoint or parser changed. Nothing was posted, old rows keep serving until their ttl. Run `--source X --dry --limit 5`, compare with the fixture in `tesla/fixtures/price_sources/`, fix the parser, add the new string to `test_price_sources.py`. If not fixable in one sitting: retire (below), never guess prices.
 - `3 consecutive errors` / `request error ... 429|5xx`: the run stops by design. Do NOT loop or retry in a loop; wait for the next day's cron. Repeated for 3 days -> retire the source and tell Sol.
-- `HTTP 401/403 on POST`: PIN file `~/.secrets/tesla/pin.txt` stale; see "Other PIN-gated routes". `HTTP 400`: read the printed error (ttl_days must be 1-800, <= 3000 rows, name `[a-z0-9_]{2,24}`).
+- `HTTP 401/403 on POST`: PIN file `~/.secrets/tesla/pin.txt` stale; see "Other PIN-gated routes". `HTTP 400`: read the printed error (ttl_days must be 1-800, <= 5000 rows, name `[a-z0-9_]{2,24}`).
 - `AFDC returned only N`: AFDC fetch failed; `NREL_API_KEY` in `.env`; cache `tesla/price_rows/_afdc_dc.json` (20 h).
 - Stop rules: public endpoints only; never add logins, cookies, tokens, captcha/bot-wall bypass; FLO <= 1 req/3 s; never raise a source's rate; never print the PIN.
 

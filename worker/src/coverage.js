@@ -135,7 +135,7 @@ export async function ingestReceipts(env, rows, now = Date.now()) {
 // ---- (4) posted prices from Mac-side price sources (tesla/price_sources/*). ONE KV key `posted:idx` = {sources:{NAME:{at,ttl_days,rows}}}.
 // Each row's logical cell key is posted:NETWORK:GEOHASH6 (field k); a post REPLACES that source's rows (write-on-change) => <=1 KV write per source per day.
 // Rows die on their own: a row is ignored once asof + ttl_days has passed (7 d for flo_map/ohio_nevi), whether or not the source posts again.
-const POSTED_IDX = 'posted:idx', POSTED_MAX_ROWS = 3000;
+const POSTED_IDX = 'posted:idx', POSTED_MAX_ROWS = 5000;
 const sstr = (v, n) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null;
 const snum = v => { const x = Number(v); return v != null && isFinite(x) && x > 0 && x <= 50 ? Math.round(x * 1000) / 1000 : null; };
 
@@ -174,15 +174,18 @@ export async function ingestPosted(env, body, now = Date.now()) {
 
 let postedMem = null;   // {t, v}
 const alive = (r, ttl, now) => Date.parse(r.asof) + ttl * DAY >= now;
-// Pure matcher: same network AND within 150 m, source tables merged; newest asof wins.
+// Pure matcher: same network AND within 150 m, source tables merged. An aggregator (POSTED_LOW) never beats a first-party source, even with a newer asof; otherwise newest asof wins.
+const POSTED_LOW = new Set(['dcfc_tracker']);
 export function matchPosted(idx, q, now, sameNet = (a, b) => nk(a) === nk(b)) {
-  let best = null;
+  let best = null, bestLow = false;
   if (q.lat == null || q.lon == null) return null;
-  for (const s of Object.values((idx && idx.sources) || {}))
+  for (const [name, s] of Object.entries((idx && idx.sources) || {})) {
+    const low = POSTED_LOW.has(name);
     for (const r of s.rows || []) {
       if (!alive(r, s.ttl_days, now) || !sameNet(r.network, q.network) || hav(q.lat, q.lon, r.lat, r.lon) > 150) continue;
-      if (!best || Date.parse(r.asof) > Date.parse(best.asof)) best = r;
+      if (!best || (bestLow && !low) || (bestLow === low && Date.parse(r.asof) > Date.parse(best.asof))) { best = r; bestLow = low; }
     }
+  }
   return best;
 }
 // 'Posted $0.45/kWh (FLO map, Dec 27) · $0.29 session fee · idle $1/min after 10 min'

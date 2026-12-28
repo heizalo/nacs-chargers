@@ -170,7 +170,7 @@ def main():
         print("KV writes today (UTC):", kv_writes())
         return 0
     srcs = sources()
-    names = list(srcs) if a.source == "all" else a.source.split(",")
+    names = [n for n in srcs if a.probe or not getattr(srcs[n], "OWN_CRON", False)] if a.source == "all" else a.source.split(",")   # OWN_CRON sources have their own cron job
     bad = [n for n in names if n not in srcs]
     if bad:
         print(f"unknown source {bad}; have {sorted(srcs)}")

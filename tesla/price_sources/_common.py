@@ -57,14 +57,15 @@ class Http:
     def __init__(self, rate_limit_s, log, retries=2):
         self.rl, self.log, self.retries, self.last, self.consec, self.n = rate_limit_s, log, retries, 0.0, 0, 0
 
-    def req(self, method, url, body=None, timeout=40):
+    def req(self, method, url, body=None, timeout=40, raw=False, ua=UA, stop_on=()):
+        """raw=True returns the page text (HTML) instead of JSON; ua overrides the User-Agent; a status in stop_on (e.g. 403/429) raises Stop at once."""
         for attempt in range(self.retries + 1):
             wait = self.rl * (2 ** attempt) - (time.time() - self.last)
             if wait > 0:
                 time.sleep(min(wait, 120))
             self.last = time.time()
             self.n += 1
-            cmd = ["curl", "-s", "-m", str(timeout), "--compressed", "-A", UA, "-X", method, "-w", "\n%{http_code}", "-H", "Accept: application/json"]
+            cmd = ["curl", "-s", "-m", str(timeout), "--compressed", "-A", ua, "-X", method, "-w", "\n%{http_code}", "-H", "Accept: " + ("text/html,*/*;q=0.8" if raw else "application/json")]
             if body is not None:
                 cmd += ["-H", "Content-Type: application/json", "--data-binary", json.dumps(body)]
             p = subprocess.run(cmd + [url], capture_output=True, text=True)
@@ -73,6 +74,11 @@ class Http:
             if code == "404":
                 self.consec = 0
                 return None
+            if code.isdigit() and int(code) in stop_on:
+                raise Stop(f"HTTP {code} from {url.split('?')[0][-60:]}; stopping run")
+            if code == "200" and raw:
+                self.consec = 0
+                return txt
             if code == "200":
                 try:
                     j = json.loads(txt)
