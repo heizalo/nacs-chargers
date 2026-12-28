@@ -480,6 +480,7 @@ async function blink(env, budget, q) {
   o.parking_hr = cur ? cur.parking_hr : (park.length ? park[0].parking_hr : null);
   o.fetched_at = new Date(r._t).toISOString();
   o._cached = hit;
+  o._weak = !r.dc;   // structured flag: no DC port found, price is from the first port
   return o;
 }
 
@@ -495,6 +496,12 @@ function normQ(q) {
   return {network: q.network || '', id: q.id == null ? '' : String(q.id), lat: num(q.lat), lon: num(q.lon), state: q.state || '', name: q.name || '', afdc: q.afdc || '',
     afdc_status: q.afdc_status == null ? '' : String(q.afdc_status), afdc_confirmed: q.afdc_confirmed == null ? '' : String(q.afdc_confirmed),
     afdc_open: q.afdc_open == null ? '' : String(q.afdc_open), dc_count: num(q.dc_count)};
+}
+export const isWeakLive = o => !!(o && (o._weak || (!o.price_kwh && o.tiers)));
+export function postedOut(r, prev, weak) {   // posted row -> response; a weak adapter result keeps its live availability
+  const o = blank({price_kwh: r.price_kwh, session_fee: r.session_fee, idle_fee: r.idle, source: 'posted', source_url: r.url, notes: postedNote(r) + (weak ? ' · live adapter had no DC per-kWh price' : '')});
+  o.fetched_at = r.asof; o.posted_src = r.src; if (prev && prev.live) o.live = prev.live;
+  return o;
 }
 async function priceCore(env, q, budget) {
   const key = [q.network, q.id, q.lat, q.lon].join('|');
@@ -525,13 +532,14 @@ async function priceCore(env, q, budget) {
     out.price_kwh = f.price_kwh; out.source = 'typical'; out.source_url = f.source_url;
     out.notes += stateTyp ? ` No per-kWh fee returned; ${f.notes}` : ' ' + f.notes;
   }
-  if (!out) {   // site-specific dated price posted by a Mac-side price source (tesla/price_sources): above afdc/typical, below any live adapter
+  // A weak adapter result (Blink: no DC port found; or no per-kWh price, only per-minute tiers, e.g. EA GA) yields to a dated posted per-kWh row.
+  const weak = isWeakLive(out);
+  if (!out || weak) {   // site-specific dated price posted by a Mac-side price source (tesla/price_sources): above afdc/typical, below any strong adapter result
     const same = (a, b) => { const ca = classify(a); return ca !== 'other' ? ca === classify(b) : norm(a).replace(/\W/g, '') === norm(b).replace(/\W/g, ''); };
     let r = null;
     try { r = await findPosted(env, budget, q, same); } catch {}
-    if (r) {
-      out = blank({price_kwh: r.price_kwh, session_fee: r.session_fee, idle_fee: r.idle, source: 'posted', source_url: r.url, notes: postedNote(r)});
-      out.fetched_at = r.asof; out.posted_src = r.src;
+    if (r && r.price_kwh) {
+      out = postedOut(r, out, weak);
     }
   }
   if (!out && q.afdc && afdcParse(q.afdc) != null) {   // a $/kWh figure the site itself reports beats an average
@@ -557,7 +565,7 @@ async function priceCore(env, q, budget) {
     out = blank({price_kwh: typ.price, source: 'typical', source_url: 'https://afdc.energy.gov/stations/', notes: `typical nationwide from ${typ.n} AFDC sites (median posted $/kWh)` + (err ? ` Live lookup failed: ${err}.` : '')});
   }
   if (!out) out = blank({source: 'unknown', notes: (t ? t.note + ' ' : '') + 'No price available for this network.' + (err ? ' Live lookup failed: ' + err + '.' : '')});
-  out.cached = !!out._cached || !!q._neg; delete out._cached;
+  out.cached = !!out._cached || !!q._neg; delete out._cached; delete out._weak;
   if (out.source === 'live') mem.set('res:' + key, {t: Date.now(), v: out});
   return out;
 }

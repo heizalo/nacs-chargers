@@ -1,6 +1,6 @@
 // node coverage_test.mjs : ladder order, receipt match/ingest/delete, gap once-per-day. No network (fetch is stubbed to fail).
 import assert from 'node:assert/strict';
-import {priceOne} from './src/price.js';
+import {priceOne, isWeakLive, postedOut} from './src/price.js';
 import {ingestPosted, matchPosted, logGap, gapsList, matchReceipt, ingestReceipts, receiptNote, afdcTypical, geohash} from './src/coverage.js';
 globalThis.fetch = async () => { throw new Error('offline'); };
 const kv = new Map(), meta = new Map(), puts = [];
@@ -95,5 +95,18 @@ assert.equal(receiptNote({price_kwh: 0.5, paid_at: '2026-12-26T12:00:00Z'}), 'Yo
   assert.equal(matchPosted(ix(), Q, now).src, 'FLO map');
   assert.equal(matchPosted(ix(0, 0, 1), Q, now).src, 'Ohio NEVI');
   assert.equal(matchPosted({sources: {dcfc_tracker: ix().sources.dcfc_tracker}}, Q, now).src, 'DCFC Tracker');
+}
+// weak live (Blink no DC port; per-minute-only EA) yields to a posted per-kWh row; strong live does not
+{
+  const row = {price_kwh: 0.29, session_fee: null, idle: null, url: 'https://x.test', asof: '2026-12-28', src: 'DCFC Tracker'};
+  const blinkWeak = {source: 'live', price_kwh: 0.19, _weak: true, live: {ports_available: 2, ports_total: 4}};
+  const eaMin = {source: 'posted', price_kwh: null, tiers: [{label: 'x', price: 0.37}]};
+  const cp = {source: 'live', price_kwh: 0.35, live: {ports_available: 1, ports_total: 2}};
+  assert.ok(isWeakLive(blinkWeak)); assert.ok(isWeakLive(eaMin)); assert.ok(!isWeakLive(cp)); assert.ok(!isWeakLive(null));
+  assert.ok(!isWeakLive({source: 'live', price_kwh: 0.19, _weak: false}));
+  const o = postedOut(row, blinkWeak, true);
+  assert.equal(o.source, 'posted'); assert.equal(o.price_kwh, 0.29); assert.deepEqual(o.live, blinkWeak.live);
+  assert.match(o.notes, /^Posted \$0\.29\/kWh \(DCFC Tracker, .*\) · live adapter had no DC per-kWh price$/);
+  assert.equal(postedOut(row, null, false).notes.includes('live adapter'), false);
 }
 console.log('coverage_test ok');

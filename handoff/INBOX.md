@@ -37,3 +37,4 @@
 - nacs-chargers: glass restyle shipped (full-bleed map, frosted panel/sheet, SVG glyphs, glass map controls); GLASS OK + all e2e markers green; live verified.
 - 2026-12-22 [app] Aesthetic pass 2 (type scale, neutral colour budget, pill actions, search/segmented/options rows, plan card) shipped; all e2e markers OK; unverified on device. See STATUS.md, evidence/aesthetic/.
 - Zeus: T1 price labels shipped (priceText in app.js; receipt branch ready for T2). See handoff/Zeus.md
+- 2026-12-28 [worker] price precedence: weak live (Blink no DC port via structured flag, or per-minute-only/no per-kWh) now yields to a posted per-kWh row; deployed b90e9d1b; Blink 447445 now posted 0.29. See STATUS.md.
