@@ -9,9 +9,10 @@ from ._common import Http
 NAME = "dcfc_tracker"
 NETWORKS = []          # rows come from AFDC ids, not a fixed network list
 SKIP = {"Tesla", "Tesla Destination"}   # Sol wants third-party networks only
-# Networks a Worker live adapter answers per site (adapter result is never replaced by posted rows): ~3.7k dead rows, and the single posted:idx KV value
-# is parsed on every cold lookup, so keep it small. Remove a name here if its adapter is retired.
-SKIP |= {"ChargePoint Network", "Electrify America", "IONNA"}
+# Networks whose Worker live adapter returns a real DC per-kWh price (ChargePoint, IONNA): posted rows would be dead weight in posted:idx
+# (parsed on every cold lookup), so skip them. Electrify America is NOT skipped: its adapter is per-minute in some states (GA) and
+# since Worker 9a66223 a weak live result yields to a posted per-kWh row, so DCFC Tracker is EA's per-kWh source.
+SKIP |= {"ChargePoint Network", "IONNA"}
 rate_limit_s = 10.0
 TTL_DAYS = 7
 OWN_CRON = True        # ~9 min at 1 req/10 s; `--source all` skips it (flo_map alone is ~66 min): cron `NACS DCFC Tracker daily` 05:40 -> nacs_dcfc_tracker_daily.sh
