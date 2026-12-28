@@ -6,6 +6,7 @@ import datetime, json, os, re, time, urllib.parse
 from ._common import Http, Sites, hav
 
 NAME = "lynkwell"
+OWN_CRON = True        # ~20 min / ~200 req; `--source all` skips it (the shared 05:10 job timed out at 3600 s on 2026-12-28). Own cron -> ~/.hermes/scripts/nacs_price_source_one.sh lynkwell
 NET_ID = {"CHARGESMART_EV": "net_8u96piEQSCY9Yr36NEfl2", "VIALYNK": "net_dwaWIG4lRh7hnscH41CfD"}
 NETWORKS = list(NET_ID)
 rate_limit_s = 5.0   # 80 requests at 2 s apart tripped an API-gateway 403 (temporary); 5 s is safe

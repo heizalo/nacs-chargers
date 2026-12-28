@@ -5,6 +5,7 @@ import math, re
 from ._common import Http, Sites
 
 NAME = "flo_map"
+OWN_CRON = True        # ~66 min / 1,278 req; `--source all` skips it (the shared 05:10 job timed out at 3600 s on 2026-12-28). Own cron -> ~/.hermes/scripts/nacs_price_source_one.sh flo_map
 NETWORKS = ["SHELL_RECHARGE", "EV Connect", "FLO"]          # AFDC ev_network ids we can price
 FLO_NET = {"SHELL_RECHARGE": {9}, "EV Connect": {14}, "FLO": {1, 6, 15, 21}}   # FLO /map/networks ids
 rate_limit_s = 3.0

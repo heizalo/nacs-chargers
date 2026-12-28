@@ -101,3 +101,11 @@ Telemetry is the primary "actual"; receipts are the cross-check. Per stop: Estim
 - Known gaps: `publicTrip()` in the Worker does not expose per-stop `est_kwh`/`price_kwh`, so live summaries show Estimate `n/a` until it does (the script uses them automatically once present). The Worker session logger stores no $ today, so Telemetry $ is `n/a` unless the car's charge_state cost fields are added to `toSample`/`closeSession`. Receipts posted before 2026-12-26 (2 Rivian rows) are not in `receipts_rows.json`. `/sessions` returns only the latest 50.
 
 The `/gaps` report in `~/.hermes/scripts/nacs_watchdog.sh` (Mondays or `NACS_GAPS=1`) lists the networks you met without a price — those are the receipts worth forwarding first. It is silent when empty or while the Worker lacks `/gaps` (404).
+
+### Cron slots (2026-12-28)
+The Hermes cron script timeout is 3600 s. `--source all` (05:10, `nacs_price_sources_daily.sh`) runs only the short sources
+(ohio_nevi, ocm_export, universal_ev, evcs_regional). Long sources set `OWN_CRON = True` and have their own slot via
+`~/.hermes/scripts/nacs_price_source_one.sh <name>` (copies in docs/cron/):
+04:00 flo_map (~66 min) · 05:40 dcfc_tracker (~9 min) · 06:20 lynkwell (~20 min, 1 req/5 s; 2 s tripped a 403).
+Adding a source that takes > 10 min: set OWN_CRON, create `nacs_<name>_daily.sh` (3-line wrapper) and a no-agent cron job.
+Symptom of forgetting: job status "Script timed out after 3600s" and nothing in price_sources.log for that run.
