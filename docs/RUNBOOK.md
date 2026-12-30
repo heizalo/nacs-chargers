@@ -109,3 +109,9 @@ The Hermes cron script timeout is 3600 s. `--source all` (05:10, `nacs_price_sou
 04:00 flo_map (~66 min) · 05:40 dcfc_tracker (~9 min) · 06:20 lynkwell (~20 min, 1 req/5 s; 2 s tripped a 403).
 Adding a source that takes > 10 min: set OWN_CRON, create `nacs_<name>_daily.sh` (3-line wrapper) and a no-agent cron job.
 Symptom of forgetting: job status "Script timed out after 3600s" and nothing in price_sources.log for that run.
+
+## Trip mode: mid-drive re-estimate and reroute (`worker/src/trip.js`)
+- While driving, every tick (2 min) projects arrival SoC at the next stop: `soc − remaining_mi × Wh/mi ÷ 1000 ÷ usable_kWh × 100`, remaining = straight line × 1.15. Wh/mi source, in order: this trip's own SoC÷odometer (≥ 15 mi since start or last charge; haversine if no odometer), `wh_per_mi_learned` (n ≥ 10), the plan's `est_kwh ÷ distance_mi`. `GET /trip` shows `projected_arrive`, `whmi_used`, `whmi_source` per stop.
+- Projected below `floor` → the stop is replaced in place by the nearest reachable entry of `candidates` (optional field on `POST /trip/start`: `[{name,address,lat,lon,mile?,net?}]`, ≤ 40; must be closer to the car than the old stop, reachable above floor, and still reach the next stop/destination after charging to 80 %). Old stop kept as `replaced`, one push if `auto_send`, event `Rerouted: Stop N → X (Y would arrive at Z %)`.
+- No candidates (or none feasible) → old behaviour: status `replan_needed` + event. No re-target within 10 min of the last one, or when the car is within 1 mile of the old stop.
+- Only exercised when the car is awake; covered by `node worker/trip_test.mjs` with fake payloads. The page does not send `candidates` yet.

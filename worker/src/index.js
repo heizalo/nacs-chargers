@@ -290,7 +290,7 @@ export default {
     const c = {n: 0}, env = countKV(env0, c);
     if (event.cron === TRIP_CRON) { // every minute: returns at once when no trip is active (one KV read, no write, no Tesla call)
       return ctx.waitUntil(tripTick(env, {
-        readCar: () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data'),
+        readCar: () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data%3Bvehicle_state'), learned: () => learned(env),
         send: async text => { const r = await send(env, text), x = r.body && r.body.response; return r.status === 200 && !!(x && x.result); },
         wake: () => vapi(env, '/wake_up', 'POST')}).catch(() => {}));
     }

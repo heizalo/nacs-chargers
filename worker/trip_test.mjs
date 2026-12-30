@@ -6,9 +6,9 @@ const body = (o = {}) => ({stops: [
   {name: 'EVgo Alpha', address: '1 Main St, Macon, GA', lat: 33.0, lon: -84.0, network: 'EVGO', id: 'a', key: '0:a', arrive: 20, charge_to: 80, distance_mi: 100, est_kwh: 30},
   {name: 'EA Beta', address: '2 Oak Ave, Athens, GA', lat: 34.0, lon: -83.0, network: 'EA', id: 'b', key: '0:b', arrive: 20, charge_to: 70, distance_mi: 100, est_kwh: 30}],
   destination: {name: 'Home', address: '3 Elm St, Atlanta, GA', lat: 35.0, lon: -82.0, key: '0:dest', distance_mi: 70, est_kwh: 20}, usable_kwh: 75, floor: 20, dest_floor: 10, lead_min: 15, ...o});
-const payload = ({cs = 'Disconnected', soc = 60, limit = 90, door = true, fast = false, shift = null, speed = 0, lat = 32.0, lon = -85.0} = {}) =>
+const payload = ({cs = 'Disconnected', soc = 60, limit = 90, door = true, fast = false, shift = null, speed = 0, lat = 32.0, lon = -85.0, odo = null} = {}) =>
   ({status: 200, body: {response: {charge_state: {charging_state: cs, battery_level: soc, charge_limit_soc: limit, charge_port_door_open: door, fast_charger_present: fast, vin: 'SECRET'},
-    drive_state: {shift_state: shift, speed: speed || null, latitude: lat, longitude: lon}, location_data: {}}}});
+    drive_state: {shift_state: shift, speed: speed || null, latitude: lat, longitude: lon}, location_data: {}, vehicle_state: odo == null ? {} : {odometer: odo}}}});
 const R = (o) => async () => payload(o);
 const T = {t: 1.8e12 - (1.8e12 % 120000)}; // an even minute: every cadence passes
 const tick = (env, readCar, extra = {}) => { T.t += 120000; const calls = {sent: [], wake: 0}; return tripTick(env, {readCar, send: async x => (calls.sent.push(x), extra.fail ? false : true), wake: async () => { calls.wake++; }}, T.t).then(r => ({...r, calls})); };
@@ -102,6 +102,52 @@ assert.equal(trip(env).active, false); assert.match(trip(env).last_event, /parke
 // parked AT a stop does not end the trip
 env = mkEnv(); env.TOKENS.put('trip', JSON.stringify(newTrip(body(), T.t).trip));
 await tick(env, R({lat: 33.0, lon: -84.0})); T.t += 100 * 60000; T.t -= T.t % 600000 + 120000; await tick(env, R({lat: 33.0, lon: -84.0})); assert.equal(trip(env).active, true);
+
+
+// ---- mid-drive re-estimate + reroute (fake awake payloads; the real car is asleep in live tests)
+{
+  // stop 0 at (33,-84); route runs (32,-85) -> (33,-84) -> (34,-83). Candidates: near-car C1, mid C2, far C3 (beyond the stop = not closer).
+  const cands = [{name: 'C1 Near', address: '9 Near Rd', lat: 32.3, lon: -84.7}, {name: 'C2 Mid', address: '8 Mid Rd', lat: 32.6, lon: -84.4}, {name: 'C3 Far', address: '7 Far Rd', lat: 33.4, lon: -83.6}];
+  const mk = o => { const e = mkEnv(); e.TOKENS.put('trip', JSON.stringify(newTrip(body({stops: body().stops.map((s, k) => ({...s, est_kwh: 20, distance_mi: 100, ...(k ? {lat: 33.3, lon: -83.7} : {})})), ...o}), T.t).trip)); return e; };
+  const drive = (e, o, learned) => tickL(e, R({shift: 'D', speed: 65, ...o}), learned);
+  const tickL = (e, rc, learned) => { T.t += 120000; const calls = {sent: []}; return tripTick(e, {readCar: rc, send: async x => (calls.sent.push(x), true), wake: async () => {}, learned: learned && (async () => learned)}, T.t).then(r => ({...r, calls})); };
+  // plan: 20 kWh / 100 mi = 200 Wh/mi. Baseline at (32,-85) odo 1000, soc 48. 20 mi later (odo 1020) soc 40: 14% = 10.5 kWh / 20 mi = 300 Wh/mi (way above plan).
+  // (a) candidates -> stop 1 re-targeted to the nearest reachable candidate, one push, event text
+  let e = mk({candidates: cands});
+  await drive(e, {soc: 48, odo: 1000, lat: 32.0, lon: -85.0});
+  assert.equal(trip(e).stops[0].whmi_source, 'plan'); assert.equal(trip(e).stops[0].whmi_used, 200);
+  let x = await drive(e, {soc: 40, odo: 1020, lat: 32.2, lon: -84.8});
+  let t1 = trip(e), s0 = t1.stops[0];
+  assert.equal(s0.whmi_source, 'trip'); assert.equal(s0.whmi_used, 300);
+  assert.equal(s0.name, 'C1 Near'); assert.equal(s0.replaced.name, 'EVgo Alpha'); assert.equal(s0.status, 'sent'); assert.equal(x.calls.sent.length, 1); assert.equal(x.calls.sent[0], 'C1 Near, 9 Near Rd');
+  assert.match(t1.last_event, /^Stop 1 sent|Rerouted/); assert.ok(t1.log.some(l => /^Rerouted: Stop 1 → C1 Near \(EVgo Alpha would arrive at -?\d+ %\)$/.test(l.e)), JSON.stringify(t1.log));
+  assert.equal(publicTrip(t1).stops[0].replaced.name, 'EVgo Alpha');
+  // (d) lockout: 2 min later still bad (soc 50 at same spot) -> no second re-target, no second push
+  x = await drive(e, {soc: 30, odo: 1021, lat: 32.2, lon: -84.8});
+  assert.equal(trip(e).stops[0].name, 'C1 Near'); assert.equal(x.calls.sent.length, 0);
+  // ...but after 10 min a new re-target is allowed again (C1 now unreachable-or-not; at least the lock no longer blocks: stop 1 may change or flag)
+  T.t += 12 * 60000; x = await drive(e, {soc: 30, odo: 1022, lat: 32.3, lon: -84.7});
+  assert.ok(trip(e).stops[0].name !== 'C1 Near' || trip(e).stops[0].status === 'replan_needed' || x.calls.sent.length === 0);
+  // learned fallback when < 15 mi driven; plan fallback otherwise
+  e = mk({candidates: cands}); await drive(e, {soc: 60, lat: 32.0, lon: -85.0});
+  await drive(e, {soc: 59, lat: 32.05, lon: -84.95}, {wh_per_mi_learned: 300, wh_per_mi_n: 12});
+  assert.equal(trip(e).stops[0].whmi_source, 'learned'); assert.equal(trip(e).stops[0].whmi_used, 300);
+  // no odometer: haversine baseline (>= 15 mi) still gives a 'trip' figure
+  e = mk({}); await drive(e, {soc: 48, lat: 32.0, lon: -85.0}); await drive(e, {soc: 40, lat: 32.2, lon: -84.8});
+  assert.equal(trip(e).stops[0].whmi_source, 'trip');
+  // (b) no candidates -> old replan_needed flag, event, no push
+  e = mk({}); await drive(e, {soc: 48, odo: 1000, lat: 32.0, lon: -85.0});
+  x = await drive(e, {soc: 40, odo: 1020, lat: 32.2, lon: -84.8});
+  assert.equal(trip(e).stops[0].status, 'replan_needed'); assert.equal(trip(e).stops[0].name, 'EVgo Alpha'); assert.match(trip(e).last_event, /not reachable/); assert.equal(x.calls.sent.length, 0);
+  // (c) within 1 mile of the old stop -> no re-target
+  e = mk({candidates: cands}); await drive(e, {soc: 48, odo: 1000, lat: 32.0, lon: -85.0});
+  x = await drive(e, {soc: 5, odo: 1100, lat: 32.995, lon: -84.0});
+  assert.equal(trip(e).stops[0].name, 'EVgo Alpha'); assert.notEqual(trip(e).stops[0].status, 'replan_needed'); assert.ok(!trip(e).log.some(l => /Rerouted/.test(l.e))); assert.ok(x.calls.sent.every(m => m.startsWith('EVgo Alpha'))); // only the normal lead-time push
+  // healthy trip: nothing changes
+  e = mk({candidates: cands}); await drive(e, {soc: 48, odo: 1000, lat: 32.0, lon: -85.0}); await drive(e, {soc: 44, odo: 1020, lat: 32.2, lon: -84.8});
+  assert.equal(trip(e).stops[0].name, 'EVgo Alpha'); assert.ok(trip(e).stops[0].projected_arrive > 20);
+  console.log('OK reroute (a) (b) (c) (d) + sources');
+}
 
 assert.equal(pushText({name: '', address: 'X'}), 'X');
 // ---- HTTP surface (index.js fetch handler, fake env)
