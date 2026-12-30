@@ -709,12 +709,9 @@ try {
     await send('Page.navigate', { url: carUrl }); await sleep(6500);
     await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(3000);
     const snap = (b, o) => `carData={ok:true,state:'online',stale:false,battery_level:${b},odometer:${o},lat:28.54,lon:-81.38,gps_ts:Date.now(),ts:Date.now()};renderCar();renderPlan();`;
-    await ev("window.__lg=[];for(const m of ['clear','delete','set']){const o=swaps[m].bind(swaps);swaps[m]=(...a)=>{__lg.push(m+':'+String(a[0])+' '+new Error().stack.split('\\n')[2].trim().slice(-40));return o(...a)}}");
     await ev("carBusy=true;" + snap(90, 1000)); await sleep(20000); await ev(snap(90, 1000)); await sleep(500);   // base = 90% @ 1000 mi
     const ids0 = await ev("planNow.map(c=>c.id).join()");
-    await ev("window.__tl=[];window.__ti=setInterval(()=>__tl.push([Math.round(performance.now()/100),!!document.getElementById('reroutedban'),planNow.map(c=>c.id).join(),swaps.size,!!rerouted,document.getElementById('msg').textContent.slice(0,12),!!tripBase]),200)");
     await ev(snap(79, 1020)); await sleep(1500);   // 11% over 20 mi = 412 Wh/mi
-    console.log('RETARGET diag:', await ev("JSON.stringify([window.__tl,window.__lg,swaps.size,[...retargeted],!!rerouted,typeof whOverride==='number'?whOverride:null,JSON.stringify(adaptState)])"));
     const R = await ev("[document.getElementById('reroutedban')?.innerText||'', planNow.map(c=>c.id).join(), (document.getElementById('nextbar')||{textContent:''}).textContent, planNow[0]&&planNow[0].name, !!document.getElementById('adaptreplan')]");
     await ev("document.getElementById('reroutedundo')?.click()"); await sleep(1500);
     const U = await ev("[!!document.getElementById('reroutedban'), planNow.map(c=>c.id).join(), !!document.getElementById('adaptreplan')]");
