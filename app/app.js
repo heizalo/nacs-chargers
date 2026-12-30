@@ -413,7 +413,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine};
+if (typeof module !== 'undefined') module.exports = {shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -1067,6 +1067,15 @@ const planIds = new Set();
 const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 function markSent(key, ts = Date.now()) { sentAt.set(key, fmtTime(ts)); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
 const isSent = key => sentAt.has(key);
+// Destination-first: a NEW plan in car mode with a PIN pushes the destination to the car once; per-stop sends then replace the nav target as before.
+function shouldAutoDest(o) { return !!(o && o.pin && o.car && !o.frozen && !o.sent && !o.tried && !o.off); } // function declaration: hoisted for the module.exports guard
+const destTried = new WeakSet(), destFirst = new Set(); // destTried: plan objects already attempted (a failure is never retried in a loop); destFirst: dest keys sent by the auto path
+function autoDest(items) {
+  const d = items.filter(x => x.kind === 'dest').pop(), obj = tripLegs || trip; if (!d || !obj) return;
+  if (!shouldAutoDest({frozen: planFrozen, pin: hasPin(), car: CAR_MODE, sent: isSent(d.key), tried: destTried.has(obj), off: lsGet('auto_dest') === '0'})) return;
+  destTried.add(obj); const st = document.createElement('span'), b = btn('Send destination', null);
+  postSend(b, st, d.text, 'Destination', d.key).then(ok => { if (ok) { markSent(d.key); destFirst.add(d.key); renderPlan(); } });
+}
 const planDone = new Set(); // row keys already passed (auto-resume, trip mode, or the bar's Done); saved inside plan_v1
 function collapsedRow(done, expanded, firstNotDone, isDest) { return !!done && !expanded && !firstNotDone && !isDest; } // reached stops fold to one line; the Next stop, the destination and rows the user opened stay full
 function namedStop(n, name) { return name ? `Stop ${n} · ${name}` : `Stop ${n}`; }
@@ -1079,15 +1088,15 @@ function planPill(s) { // status dot + one word: Online · 6 free | Verified | U
 }
 function tlSend(it, next) { // this row's own Send; the first unsent row is the highlighted one (#plansend)
   const w = document.createElement('div'); w.className = 'tl-sendw';
-  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e);
+  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (it.kind === 'dest' ? 'Destination sent' : 'Sent') + (sentAt.has(it.key) ? ' ' + sentAt.get(it.key) : ''); w.append(e);
     if (hasPin()) { const st = document.createElement('span'), r = btn('Resend', null); st.className = 'sendst'; r.className = 'tl-send sec tl-resend'; r.dataset.key = it.key; r.setAttribute('aria-label', 'Send ' + it.label + ' to car again'); // the car sometimes drops a nav push; a sent stop stays resendable
       if (inflight.has(it.key)) { r.disabled = true; r.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
       r.onclick = () => sendRow(it, r, st, 'Resend'); w.append(r, st); }
     return w; }
-  const st = document.createElement('span'), b = btn('Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? String(it.c.id) : '';
+  const st = document.createElement('span'), b = btn(it.kind === 'dest' ? 'Send destination' : 'Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? String(it.c.id) : '';
   if (next) b.id = 'plansend'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
   if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; st.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
-  b.onclick = () => sendRow(it, b, st, 'Send');
+  b.onclick = () => sendRow(it, b, st, it.kind === 'dest' ? 'Send destination' : 'Send');
   w.append(b, st); return w;
 }
 async function sendRow(it, b, st, label) { if (await postSend(b, st, it.text, label, it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } } // the one per-stop send: row button and Next stop bar
@@ -1149,6 +1158,7 @@ function tlItem(it, next, last, firstND) {
   } else {
     mk(body, 'div', 'tl-net', it.prefix); mk(body, 'div', 'tl-name', it.name);
     mk(body, 'div', 'tl-sub tl-chg', `Arrive with ${N0(it.soc)}%`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(it.at)}`);
+    if (destFirst.has(it.key)) mk(body, 'div', 'triphint', 'Destination is in the car. Send each stop when you are ready; the car navigates to the stop, then send the next one.').id = 'desthint';
   }
   if (hasPin() && !act) mk(side, 'div', 'tl-act').append(tlSend(it, next));
   const pick = () => { planSel = it.key; focusKey = d.id; if (map && it.ll) { follow = false; syncRec(); mv(() => map.setView(it.ll, Math.max(map.getZoom(), 12))); } renderPlan(); };
@@ -1453,6 +1463,7 @@ function renderPlan0() {
   const tl = el('tl', ''), start = document.createElement('div');
   start.className = 'tl-item tl-start'; const sd = document.createElement('div'); sd.className = 'tl-dot start'; const sb = document.createElement('div'); sb.className = 'tl-body';
   el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); { const m = /^(.*?) \((\w+)\)$/.exec(startSub), sub = el('tl-sub', m ? m[1] : startSub, sb); if (m) { const pl = mk0(sub, 'span', 'spill src', m[2][0].toUpperCase() + m[2].slice(1)); pl.title = 'Battery level source'; } } start.append(sd, sb, document.createElement('div')); tl.append(start);
+  if (!planFrozen) autoDest(items);
   const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach((x, i) => { x.sent = isSent(x.key); x.done = planDone.has(x.key) || (tmActive() && i < tm.data.current_index); });
   const firstND = sendable.find(x => !x.done), nextIt = sendable.find(x => !x.sent && !x.done), lastIt = sendable[sendable.length - 1];
   items.forEach(it => {
@@ -1583,11 +1594,11 @@ function renderTripSum() {
   oi.onchange = () => { const v = parseFloat(oi.value); try { if (v >= 1 && v <= 100) localStorage.setItem('trip_ov', String(v)); } catch (e) {} renderPlan(); };
   ol.append(oi, ' %'); t.append(ol);
   if (hasPin()) {
-    const seq = tripSeq(), nx = seq.find(x => !sentAt.has(x.key));
+    const seq = tripSeq(), nx = seq.find(x => !sentAt.has(x.key)) || seq.find(x => x.dest && destFirst.has(x.key)); // destination-first: after the last stop the car needs the destination again
     const w = sendBtn(null), b = w.querySelector('button'), st = w.querySelector('.sendst'); w.style.display = 'flex'; b.id = 'tripsend';
     const label = b.textContent = nx ? (nx.dest ? 'Send destination to car' : 'Send next stop to car') : 'Trip complete';
     if (!nx) b.disabled = true; else el('meta', `Next: ${nx.label}`);
-    b.onclick = async () => { if (!nx) return; if (await postSend(b, st, nx.text, label, nx.key)) { markSent(nx.key); renderTripSum(); const s2 = $('tripsum').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; } };
+    b.onclick = async () => { if (!nx) return; if (await postSend(b, st, nx.text, label, nx.key)) { markSent(nx.key); destFirst.delete(nx.key); renderTripSum(); const s2 = $('tripsum').querySelector('.sendst'); if (s2) s2.textContent = 'Sent to car'; } };
     t.append(w);
   }
 }

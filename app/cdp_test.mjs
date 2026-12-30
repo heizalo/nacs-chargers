@@ -16,7 +16,7 @@ const fs0 = await import('node:fs');
 // POST /prices mock (innermost fetch wrapper). localStorage.__pm: unset = pass through, 'mock' | 'slow' (3 s) | 'fail' (500).
 // Deterministic by position i in the request: i%5 -> 0 live ChargePoint 0.49 + stalls (1/1 free if i%10==0 else 0/2), 1 posted 0.39,
 // 2 tiered 0.30 08:00-22:00 / 0.25 22:00-08:00, 3 EA per-minute 0.37/min (price_kwh null), 4 unknown. localStorage.__fixdate='H:MM' pins Date.now to 21 Dec 2026 at that time.
-const PRICE_MOCK = String.raw`(()=>{if(${process.env.MAPKIT==='0'})localStorage.setItem('use_mapkit','0');const f=window.fetch;window.__pbodies=[];
+const PRICE_MOCK = String.raw`(()=>{if(localStorage.getItem('__autodest'))localStorage.removeItem('auto_dest');else localStorage.setItem('auto_dest','0');if(${process.env.MAPKIT==='0'})localStorage.setItem('use_mapkit','0');const f=window.fetch;window.__pbodies=[];
  const fd=localStorage.getItem('__fixdate');
  if(fd){const p=fd.split(':'),real=Date.now.bind(Date),off=new Date(2026,11,21,+p[0],+p[1]).getTime()-real();Date.now=()=>real()+off;}
  const mi0=i=>{const t=i%5,b={ok:true,price_kwh:null,currency:'USD',idle_fee:null,session_fee:null,tiers:null,members_price_kwh:null,source:'unknown',source_url:null,fetched_at:new Date(Date.now()-2*60000).toISOString(),live:null,notes:'',cached:false};
@@ -778,6 +778,27 @@ try {
       const T=document.getElementById('plantotals');return {n,bad,car:document.body.classList.contains('car'),tot:T?T.innerText:'',totOk:!!T&&T.scrollWidth<=T.clientWidth+1}})()`);
     console.log('CAR OVERFLOW:', JSON.stringify(OV));
     console.log(OV.car && OV.n > 10 && OV.totOk && !OV.bad.length ? 'CAR OVERFLOW OK' : 'CAR OVERFLOW FAIL');
+  }
+  { // DESTFIRST E2E (car mode, PIN): planning a NEW route sends the destination once, first; a restored plan does not; /send is mocked here (never the Worker)
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{if(!localStorage.__dfmock)return;const f=window.fetch;window.__dfSends=[];window.fetch=function(u,o){const s=String(u);if(s.includes('tesla-send')&&s.includes('/send')){window.__dfSends.push(JSON.parse(o.body).text);return Promise.resolve(new Response(JSON.stringify({ok:true,queued:false}),{status:200}));}return f.apply(this,arguments)}})()` });
+    await send('Emulation.setDeviceMetricsOverride', { width: 720, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await ev("for (const k of ['plan_v1','trip_v1']) localStorage.removeItem(k); localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.__pm='mock'; localStorage.__carmock='offline'; localStorage.__autodest='1'; localStorage.__dfmock='1'; localStorage.setItem('car_mode','1')");
+    await send('Page.navigate', { url: carUrl }); await sleep(8000);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+    const D1 = await ev("({sends:window.__dfSends.slice(),sent:(document.querySelector('#plan .tl-dest .tl-sent')||{}).textContent||'',resend:!!document.querySelector('#plan .tl-dest .tl-resend'),hint:(document.getElementById('desthint')||{}).textContent||''})");
+    await sleep(4000); await ev("renderPlan()"); await sleep(1000);
+    const D2 = await ev("window.__dfSends.length");
+    await ev("document.documentElement.style.scrollBehavior='auto'; document.getElementById('tl_'+planItems.find(x=>x.kind==='dest').key).scrollIntoView({block:'center'})"); await sleep(500);
+    fs0.writeFileSync('evidence/destfirst_car720.png', Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
+    await ev("document.querySelector('#plan .tl-send.next').click()"); await sleep(1500);
+    const D3 = await ev("window.__dfSends.slice()");
+    await send('Page.navigate', { url: carUrl }); await sleep(9000);
+    const D4 = await ev("({sends:window.__dfSends.length,restored:/Plan restored/.test(document.getElementById('plan').innerText),sent:(document.querySelector('#plan .tl-dest .tl-sent')||{}).textContent||''})");
+    console.log('DESTFIRST e2e:', JSON.stringify({ D1, D2, D3, D4 }));
+    console.log(D1.sends.length === 1 && /Tampa/.test(D1.sends[0]) && /^✓ Destination sent \d{1,2}:\d\d/.test(D1.sent) && D1.resend && /^Destination is in the car\./.test(D1.hint) && D2 === 1
+      && D3.length === 2 && D3[0] === D1.sends[0] && D3[1] !== D3[0] && D4.restored && D4.sends === 0 && /Destination sent/.test(D4.sent) ? 'DESTFIRST E2E OK' : 'DESTFIRST E2E FAIL');
+    await ev("for (const k of ['plan_v1','trip_v1','__autodest','__dfmock','__carmock','__pm','car_batt','tesla_pin','car_mode']) localStorage.removeItem(k)");
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   }
   { // WHOLETRIP car mode (same Orlando -> Tampa car-mode page as CAR OVERFLOW): paired:true shows a >= 56 px pill below Start trip; screenshot
     await installWT(); await ev(`window.__wtM={paired:true,places:'ok'};window.__wtReq=[];wt={paired:null,ts:0,loading:false,busy:false,msg:''};localStorage.tesla_pin='000000';tm.data=null;tm.sig='';preSig='';renderPlan()`); await sleep(1500);

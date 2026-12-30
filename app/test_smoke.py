@@ -104,3 +104,10 @@ js = ("const a=require('./app/app.js');const L=[[0,0],[0,1],[0,2],[0,3]];const P
 g = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
 assert g['n'] == 3 and g['join'] and g['ends'] == [0, 3] and abs(g['sum'] - g['tot']) < 0.01 and g['one'] == 1, g
 print('LEGLINES OK')
+
+# Destination-first auto-send rule (pure fn): only a NEW plan in car mode with a PIN that is not yet sent/tried and not switched off.
+js = ("const a=require('./app/app.js');const f=a.shouldAutoDest,b={pin:true,car:true,frozen:null,sent:false,tried:false,off:false};"
+      "console.log(JSON.stringify([f(b),f({...b,frozen:{}}),f({...b,sent:true}),f({...b,tried:true}),f({...b,pin:false}),f({...b,car:false}),f({...b,off:true}),f(null)]))")
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+assert got == [True, False, False, False, False, False, False, False], got
+print('DESTFIRST OK')
