@@ -1,7 +1,7 @@
 // Preview car mode at a narrow viewport (the Tesla browser reports < 900 px): FORCE_WIDE must give the two-pane layout.
 // Serve app/ on :8766 first. Writes evidence/force_<name>.png and prints layout numbers. Usage: node app/force_wide_shots.mjs
 import {spawn} from 'node:child_process'; import fs from 'node:fs';
-const port = 9333;
+const port = 9336; // not 9333: cdp_test.mjs owns that port; sharing it hijacks the e2e tab
 const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=/tmp/nacs-chrome-force', '--no-first-run', '--window-size=800,600', 'about:blank'], {stdio: 'ignore'});
 await new Promise(r => setTimeout(r, 2500));
 const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
