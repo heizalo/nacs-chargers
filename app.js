@@ -171,6 +171,22 @@ function adaptStops(plan, a, s) {
   const end = leave - cons(s.miles - p, p); if (plan.feasible) { plan.arriveSoc = end; if (end < s.destFloor - 1e-9 && !bad) bad = {n: 0, arrive: end}; }
   plan.adapt = {whMi: a.whMi, bad}; return plan;
 }
+// Auto re-target (pure): the plan's n-th stop (1-based) fails at the observed Wh/mi -> replacement charger id or null.
+// stops: adaptStops-updated plan.stops; a {whMi, pos, soc}; chargers planChargers() rows; s {kwh, floor, ceiling, destFloor, miles, factor}.
+// Rule: the stop's backup if reachable at >= floor from where the car is (or leaves the previous stop); else the nearest trusted charger ahead of that point, before the bad stop. Either way the next stop / destination must stay reachable after charging to the ceiling.
+function retargetPick(stops, n, a, chargers, s) {
+  const F = typeof s.factor === 'function' ? s.factor : null, cons = (m, from) => m * a.whMi * (F && from != null ? F(from, from + m) : 1) / 1000 / s.kwh * 100;
+  const bad = stops[n - 1], prev = n >= 2 && stops[n - 2].mile > a.pos + 0.5 ? stops[n - 2] : null, nx = stops[n];
+  if (!bad) return null;
+  const pMile = prev ? prev.mile : a.pos, pLeave = prev ? prev.chargeTo : a.soc, nMile = nx ? nx.mile : s.miles, nFloor = nx ? s.floor : s.destFloor, nOff = nx && nx.off > 0 ? nx.off : 0;
+  const used = new Set(stops.map(c => c.id));
+  const ok = c => c.trusted === true && !used.has(c.id) && c.mile > pMile + 0.5 && c.mile < nMile - 0.05
+    && pLeave - cons(c.mile - pMile, pMile) - cons(c.off > 0 ? c.off : 0) >= s.floor - 1e-9 && s.ceiling - cons(nMile - c.mile, c.mile) - cons(nOff) >= nFloor - 1e-9;
+  const bk = bad.backup && chargers.find(c => c.id === bad.backup.id);
+  if (bk && ok(bk)) return bk.id;
+  const near = chargers.filter(c => ok(c) && c.mile < bad.mile - 0.05).sort((x, y) => x.mile - y.mile)[0];
+  return near ? near.id : null;
+}
 // One-line summary of terrain + weather for a set of hops: mean % change and the two largest terms (constants mirror worker/terrain.js).
 function terrainSummary(hops) {
   const D = hops.reduce((s, h) => s + (h.dist_mi > 0 ? h.dist_mi : 0), 0); if (!(D > 0)) return null;
@@ -389,7 +405,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -896,6 +912,8 @@ function renderCar() {
     if (setHint[hk]) { const h = document.createElement('div'); h.className = 'meta err hint'; h.id = 'hint_' + hk; h.textContent = setHint[hk]; ad.append(h); } });
   const ul = document.createElement('label'); const uc = document.createElement('input'); uc.type = 'checkbox'; uc.id = 'adv_allowUnverified'; uc.checked = A.allowUnverified; uc.setAttribute('aria-label', 'Allow unverified chargers');
   uc.onchange = () => { advSet('allowUnverified', uc.checked); upd(); }; ul.append('Allow unverified chargers ', uc); ad.append(ul);
+  const cl = document.createElement('label'); const cc = document.createElement('input'); cc.type = 'checkbox'; cc.id = 'adv_ccs'; cc.checked = showCcs; cc.setAttribute('aria-label', 'Include CCS chargers (adapter)');
+  cc.onchange = () => { const m = $('ccs'); if (!m) return; m.checked = cc.checked; m.dispatchEvent(new Event('change')); }; cl.append('Include CCS chargers (adapter) ', cc); ad.append(cl); // same switch as the top-of-panel CCS box, reachable from the plan card's Adjust
   const ta = document.createElement('label'); const tc = document.createElement('input'); tc.type = 'checkbox'; tc.id = 'adv_autosend'; tc.checked = tmAuto(); tc.setAttribute('aria-label', 'Auto-send next stop');
   tc.onchange = () => { try { localStorage.setItem('trip_auto', tc.checked ? '1' : '0'); } catch (e) {} }; ta.append('Auto-send next stop ', tc); ad.append(ta);
   const tp = document.createElement('div'); tp.className = 'meta'; tp.id = 'adv_pollinfo'; tp.textContent = 'Applies when you start a trip. Trip polling: every 2 min while driving, every minute while charging.'; ad.append(tp);
@@ -923,7 +941,7 @@ function terrainLine() { // plan-card line: summary of every leg's terrain, or t
   const x = terrainSummary([].concat(...ok.map(t => t.hops))); return x ? x.text : '';
 }
 // ---- adaptive consumption: baseline captured when a plan is first drawn from fresh /car data (soc0/odo0 = plan start, soc/odo rebased after each charge) ----
-let tripBase = null, whOverride = null, adaptState = null;
+let tripBase = null, whOverride = null, adaptState = null, rerouted = null, adaptNo = false; const retargeted = new Set(); // rerouted: {leg, idx, key0 (swaps key), prev (swap before), text}; retargeted: bad-stop ids already auto-swapped once
 const adaptBase = d => ({soc: d.battery_level, odo: typeof d.odometer === 'number' ? d.odometer : null, lat: typeof d.lat === 'number' ? d.lat : null, lon: typeof d.lon === 'number' ? d.lon : null});
 const snapOf = (d, prev) => typeof d.odometer === 'number' ? {ts: d.ts || Date.now(), odo: d.odometer, charging: d.charging_state === 'Charging' || !!(prev && typeof prev.battery_level === 'number' && d.battery_level > prev.battery_level + 2)} : null;
 function trackBase(prev, j) { // call on each /car refresh: capture or rebase (SoC rose = it charged, so measure consumption since then); also records the pace snapshot
@@ -1051,7 +1069,11 @@ function planPill(s) { // status dot + one word: Online · 6 free | Verified | U
 }
 function tlSend(it, next) { // this row's own Send; the first unsent row is the highlighted one (#plansend)
   const w = document.createElement('div'); w.className = 'tl-sendw';
-  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e); return w; }
+  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e);
+    if (hasPin()) { const st = document.createElement('span'), r = btn('Resend', null); st.className = 'sendst'; r.className = 'tl-send sec tl-resend'; r.dataset.key = it.key; r.setAttribute('aria-label', 'Send ' + it.label + ' to car again'); // the car sometimes drops a nav push; a sent stop stays resendable
+      if (inflight.has(it.key)) { r.disabled = true; r.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
+      r.onclick = () => sendRow(it, r, st, 'Resend'); w.append(r, st); }
+    return w; }
   const st = document.createElement('span'), b = btn('Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? String(it.c.id) : '';
   if (next) b.id = 'plansend'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
   if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; st.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
@@ -1128,9 +1150,20 @@ function liftPlan() { // phone: after Plan route lift the sheet to full and scro
   const lk = tripLegs || trip, p = $('plan'); if (!lk || planFrozen || !p || p.style.display === 'none' || lk === liftedFor || !window.__sheet || FORCE_WIDE || !matchMedia('(max-width:899px)').matches) return;
   liftedFor = lk; window.__sheet.snap('full'); requestAnimationFrame(() => { const m = document.querySelector('main'); m.scrollTop = Math.max(0, p.offsetTop - $('grab').offsetHeight - 4); });
 }
+function autoRetarget() { // car mode: the next stop fails at the observed consumption -> swap in the closest reachable verified charger, once per stop (no confirm); true when it swapped
+  adaptNo = false; const b = adaptState; if (!b || !b.n || planFrozen) return false;
+  const it = planItems.find(x => x.kind === 'stop' && x.leg === 0 && x.idx === b.n - 1), ai = adaptInfo(), cx = legCtx(0); if (!it || !ai || !cx || retargeted.has(it.c.id)) return false;
+  const stops = planItems.filter(x => x.kind === 'stop' && x.leg === 0).map(x => x.c), o = planOpts();
+  const id = retargetPick(stops, b.n, {whMi: ai.obs, pos: ai.pos, soc: ai.soc}, cx.chargers, {kwh: o.kwh, floor: o.floor, ceiling: o.ceiling, destFloor: o.destFloor, miles: cx.leg.miles, factor: cx.leg.factor});
+  if (!id) { adaptNo = true; return false; }
+  const nw = cx.chargers.find(c => c.id === id), nm = c => displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, '')), k = `0:${it.idx}`;
+  rerouted = {k, prev: swaps.get(k), later: [...swaps].filter(([q]) => +q.split(':')[0] === 0 && +q.split(':')[1] > it.idx), text: `Rerouted: Stop ${b.n} → ${nm(nw)} — ${nm(it.c)} would have arrived at ${N0(b.arrive)}%`};
+  retargeted.add(it.c.id); sentAt.delete(it.key); swaps.set(k, id); rerouted.later.forEach(([q]) => swaps.delete(q)); planAlt = planSel = null; planChanged = true; return true;
+}
+function undoReroute() { const r = rerouted; if (!r) return; rerouted = null; if (r.prev == null) swaps.delete(r.k); else swaps.set(r.k, r.prev); r.later.forEach(([q, v]) => swaps.set(q, v)); planChanged = true; renderPlan(); }
 function renderPlan() {
   const a = document.activeElement, row = a && a.closest && a.closest('.tl-item'), keep = focusKey || (row && row.id); focusKey = null;
-  renderPlan0(); finishPlan(); drawPlan(); fitChips(); cur.forEach(s => { const r = $('st' + s.id); if (r) paintArr(r, s); }); liftPlan(); renderNext();
+  renderPlan0(); if (autoRetarget()) renderPlan0(); finishPlan(); drawPlan(); fitChips(); cur.forEach(s => { const r = $('st' + s.id); if (r) paintArr(r, s); }); liftPlan(); renderNext();
   if (keep) { const r = $(keep); if (r) r.focus({preventScroll: true}); }
 }
 const mk0 = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
@@ -1150,7 +1183,7 @@ function renderNext() {
   const t = mk0(bar, 'div', 'nb-t'); mk0(t, 'div', 'nb-k', 'Next stop');
   mk0(t, 'div', 'nb-n', it.kind === 'stop' ? `Stop ${it.n} · ${displayName(it.c.name, it.c.s.ev_network)}` : it.name).id = 'nextname';
   const m = mk0(t, 'div', 'nb-m', nextMeta(it)); m.id = 'nextmeta';
-  if (it.sent) { mk0(bar, 'span', 'tl-sent', '✓ Sent'); const d = mk0(bar, 'button', 'sec', 'Done'); d.id = 'nextdone'; d.type = 'button'; d.setAttribute('aria-label', 'Mark ' + it.label + ' as done'); d.onclick = () => { markDone(it.key); renderPlan(); }; }
+  if (it.sent) { mk0(bar, 'span', 'tl-sent', '✓ Sent'); if (hasPin()) { const st = mk0(bar, 'span', 'sendst'), r = mk0(bar, 'button', 'sec', 'Resend'); r.id = 'nextresend'; r.type = 'button'; r.setAttribute('aria-label', 'Send ' + it.label + ' to car again'); if (inflight.has(it.key)) { r.disabled = true; r.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); } r.onclick = () => sendRow(it, r, st, 'Resend'); } const d = mk0(bar, 'button', 'sec', 'Done'); d.id = 'nextdone'; d.type = 'button'; d.setAttribute('aria-label', 'Mark ' + it.label + ' as done'); d.onclick = () => { markDone(it.key); renderPlan(); }; }
   else if (hasPin()) { const st = mk0(bar, 'span', 'sendst'), b = mk0(bar, 'button', '', 'Send'); b.id = 'nextsend'; b.type = 'button'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
     if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
     b.onclick = () => sendRow(it, b, st, 'Send'); }
@@ -1446,8 +1479,9 @@ function finishPlan() { // banners for stops that are close (precondition) or we
   p.querySelectorAll('.offban,.precond').forEach(e => e.remove());
   if (p.style.display === 'none') return;
   precondBanner(p);
+  if (rerouted && !planFrozen) { const bn = document.createElement('div'); bn.className = 'offban adaptban'; bn.id = 'reroutedban'; bn.setAttribute('role', 'alert'); const tx = document.createElement('span'); tx.textContent = rerouted.text; bn.append(tx, Object.assign(btn('Undo', undoReroute), {id: 'reroutedundo'})); p.prepend(bn); }
   if (adaptState && !planFrozen) { const bn = document.createElement('div'); bn.className = 'offban adaptban'; bn.id = 'adaptban'; bn.setAttribute('role', 'alert');
-    const tx = document.createElement('span'); tx.textContent = `Consumption higher than planned — ${adaptState.n ? 'Stop ' + adaptState.n : 'Destination'} arrival ${N0(adaptState.arrive)}%`; bn.append(tx, Object.assign(btn('Replan', () => { whOverride = adaptState.obs; planChanged = true; renderCar(); renderPlan(); }), {id: 'adaptreplan'})); p.prepend(bn); }
+    const tx = document.createElement('span'); tx.textContent = `Consumption higher than planned — ${adaptState.n ? 'Stop ' + adaptState.n : 'Destination'} arrival ${N0(adaptState.arrive)}%` + (adaptNo ? ' · no closer verified charger' : ''); bn.append(tx, Object.assign(btn('Replan', () => { whOverride = adaptState.obs; planChanged = true; renderCar(); renderPlan(); }), {id: 'adaptreplan'})); p.prepend(bn); }
   const off = planNow.map((c, i) => [c, i + 1]).filter(([c]) => pendingOff.has(c.id));
   if (off.length) { const bn = document.createElement('div'); bn.className = 'offban'; bn.id = 'offban'; bn.setAttribute('role', 'alert');
     const tx = document.createElement('span'); tx.textContent = off.map(([c, n]) => `Stop ${n}`).join(', ') + (off.every(([c]) => (pendingOff.get(c.id) || {}).state === 'offline') ? ' went offline' : off.every(([c]) => (pendingOff.get(c.id) || {}).state !== 'offline') ? ' is no longer verified' : ' need attention') + ' — '; bn.append(tx, Object.assign(btn('Replan', replan), {id: 'replan'})); p.prepend(bn); }
@@ -1545,7 +1579,7 @@ async function runTrip(fromText, dests) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning trip…';
   try {
-    planFrozen = null; planDone.clear(); tripBase = whOverride = null; mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
+    planFrozen = null; planDone.clear(); tripBase = whOverride = rerouted = null; retargeted.clear(); mode = 'route'; stops.clear(); sentAt.clear(); swaps.clear(); planSel = planEdit = null; tripLegs = null; tripRes = null; trip = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; renderPlan();
     const gc = new Map(); let lastGeo = 0, lastRoute = 0;
     const geo = async q => { const k = q.toLowerCase(); if (gc.has(k)) return gc.get(k); const w = lastGeo + 1100 - Date.now(); if (w > 0) await sleep(w); lastGeo = Date.now(); const g = await geocode(q); gc.set(k, g); return g; }; // Nominatim ~1 req/s
     let o = me; if (fromText) { msg.textContent = `Finding ${fromText}…`; o = await geo(fromText); if (my !== reqSeq) return; }
@@ -1574,7 +1608,7 @@ async function runRoute(fromText, destText) {
   const my = ++reqSeq; if (window.showSeg) showSeg(true);
   const msg = $('msg'); msg.className = ''; msg.textContent = 'Planning route…';
   try {
-    planFrozen = null; planDone.clear(); tripBase = whOverride = null; mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
+    planFrozen = null; planDone.clear(); tripBase = whOverride = rerouted = null; retargeted.clear(); mode = 'route'; stops.clear(); tripLegs = null; tripRes = null; excluded.clear(); departEd.clear(); pendingOff.clear(); allowUnv = false; try { localStorage.removeItem('trip_v1'); } catch (e) {} syncClear();
     const d = await geocode(destText); if (my !== reqSeq) return;
     let o = me; if (fromText) { await new Promise(r => setTimeout(r, 1100)); if (my !== reqSeq) return; o = await geocode(fromText); if (my !== reqSeq) return; }
     if (!o) throw new Error('No start: allow location or type a start');
@@ -1611,7 +1645,7 @@ if (typeof document !== 'undefined') {
   $('segn').onclick = () => seg(false); $('segr').onclick = () => { seg(true); $('dest').focus(); };
   window.showSeg = seg;
   $('ccs').checked = showCcs;
-  $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {}
+  $('ccs').onchange = () => { showCcs = $('ccs').checked; try { localStorage.setItem('show_ccs', showCcs ? '1' : '0'); } catch (e) {} { const a = $('adv_ccs'); if (a) a.checked = showCcs; }
     if (mode === 'route' && trip) { const f = fromVal(), d = $('dest').value.trim(), more = legInputs().map(i => i.value.trim()).filter(Boolean); if (d) (more.length ? runTrip(f, [d, ...more]) : runRoute(f, d)); }
     else if (me) run(me); else { const q = $('q').value.trim(); if (q) run({location: q}); } }; $('pinlink').onclick = e => { e.preventDefault(); setPin(); };
   $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run({location: q}); };
