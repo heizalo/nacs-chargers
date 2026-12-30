@@ -694,11 +694,11 @@ try {
     await ev(`document.querySelector('.stop-marker').click()`); await sleep(500);
     const n = await ev(`document.querySelectorAll('.swap-pin').length`), bar = await ev(`(document.querySelector('.swap-bar')||{innerText:''}).innerText`);
     await ev(`document.querySelectorAll('.swap-pin')[0].click()`); await sleep(400);
-    const card = await ev(`(document.querySelector('.swap-card')||{innerText:''}).innerText`);
+    const card = await ev(`(document.querySelector('.swap-card')||{innerText:''}).innerText`), inMap = await ev(`!document.querySelector('main #swapui')&&!!document.querySelector('body > #swapui .swap-card')`);
     await ev(`[...document.querySelectorAll('.swap-go')].map(b=>b.click())`); await sleep(2500);
     const id1 = await ev(`planNow[0].id`), nb1 = await ev(`(document.getElementById('nextbar')||{innerText:''}).innerText`), left = await ev(`!document.getElementById('swapui')`);
     console.log('MAPSWAP:', JSON.stringify({n, bar, card, id0, id1, left}));
-    console.log(n > 0 && /Near Stop 1/.test(bar) && /Use instead of Stop 1/.test(card) && /unverified|verified/.test(card) && id1 !== id0 && nb1 !== nb0 && left ? 'MAPSWAP E2E OK' : 'MAPSWAP E2E FAIL');
+    console.log(n > 0 && /Near Stop 1/.test(bar) && /Use instead of Stop 1/.test(card) && /unverified|verified/.test(card) && id1 !== id0 && nb1 !== nb0 && left && inMap ? 'MAPSWAP E2E OK' : 'MAPSWAP E2E FAIL');
   }
   { // ADAPT (car mode, /car mocked by setting carData in the page): 'Trip so far' line, >10% deviation recomputes, infeasible shows the Replan banner
     await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");
