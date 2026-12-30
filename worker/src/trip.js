@@ -56,14 +56,21 @@ export function step(t, car, now, L) { // L = {wh_per_mi_learned, wh_per_mi_n} f
     if (s.status === 'arrived' && car.cs === 'Charging') { s.status = 'charging'; s.seen_charging = true; ev(t, now, `Charging at Stop ${i + 1}`); }
     const gone = car.door === false || car.soc != null && car.limit != null && car.soc >= car.limit - 2 || (['D', 'R'].includes(car.shift) && car.speed > 0);
     const complete = car.cs === 'Complete' && (s.status === 'arrived' || s.status === 'charging');
-    const ended = ['Disconnected', 'Stopped', 'NoPower'].includes(car.cs) && s.status === 'charging' && s.seen_charging && gone; // NoPower alone before Charging never counts
+    // Disconnected after Charging = cable pulled: done at once if the port closed / limit reached / driving, else on the 2nd consecutive reading (one-poll glitch guard, early unplug).
+    // Stopped/NoPower can be a charger fault: those still need `gone`. NoPower alone before Charging never counts.
+    const cable = car.cs === 'Disconnected' && s.status === 'charging' && s.seen_charging;
+    if (cable) s.disc = (s.disc || 0) + 1; else if (s.disc) delete s.disc;
+    const ended = s.status === 'charging' && s.seen_charging && (cable ? gone || s.disc >= 2 : ['Stopped', 'NoPower'].includes(car.cs) && gone);
     if (complete || ended) {
       s.status = 'done'; ev(t, now, `Charging done at Stop ${i + 1} · ${car.cs}${car.soc != null ? ' · ' + car.soc + ' %' : ''}`);
       t.current_index = i + 1; const nx = target(t), isD = t.current_index >= t.stops.length;
       if (t.auto_send && nx.status === 'pending' && !nx.sent_at) {
         const kwh = num(nx.est_kwh), arrive = kwh != null && car.soc != null ? car.soc - kwh / t.usable_kwh * 100 : null, floor = isD ? t.dest_floor : t.floor;
         if (arrive == null || arrive >= floor) nx.push_due = 'charge done';
-        else { nx.status = 'replan_needed'; ev(t, now, `Check: ${isD ? 'Destination' : 'Stop ' + (i + 2)} not reachable (${Math.round(arrive)} % arrival, floor ${floor} %) · replan`); }
+        else { // early unplug: try the candidates path first (swaps the stop + push_due 'reroute'), else flag replan
+          if (!isD) reroute(t, car, now, L);
+          if (t.stops[i + 1] === nx || isD) { nx.status = 'replan_needed'; ev(t, now, `Check: ${isD ? 'Destination' : 'Stop ' + (i + 2)} not reachable (${Math.round(arrive)} % arrival, floor ${floor} %) · replan`); }
+        }
       }
     }
   }
@@ -132,7 +139,9 @@ const sig = t => JSON.stringify({...t, last_poll: 0, car: 0, wake_now: 0, base: 
 export async function tripTick(env, deps, now = Date.now()) {
   const raw = await env.TOKENS.get(KEY); if (!raw) return {skip: 'no trip'};
   const t0 = JSON.parse(raw); if (!t0.active) return {skip: 'inactive'};
-  const every = t0.asleep ? 5 : t0.mode === 'charging' ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides)
+  const tg0 = t0.current_index < t0.stops.length ? t0.stops[t0.current_index] : null;
+  const every = t0.asleep ? 5 : t0.mode === 'charging' || (tg0 && tg0.status === 'charging') ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides); stays 1 min after unplug until the stop is done
+
   if (Math.floor(now / 60000) % every) return {skip: 'cadence'};
   let car = null, t = JSON.parse(raw);
   try {
