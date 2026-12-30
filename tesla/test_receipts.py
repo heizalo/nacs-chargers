@@ -30,6 +30,12 @@ class T(unittest.TestCase):
         self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("EVGO", 40.0, 20.99, 0.50))
         self.assertEqual(r["address"], "300 Imaginary Blvd, Minneapolis, MN 55403")
 
+    def test_racetrac_value_before_label(self):
+        r = parse("racetrac_real_layout.eml")
+        self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("RACETRAC", 46.286, 27.31, 0.59))
+        self.assertEqual(r["address"], "2180 Peachtree Industrial Boulevard, Duluth, GA 30097")
+        self.assertTrue(r["paid_at"].startswith("2026-12-30T13:41"))
+
     def test_rivian_waypoints_and_adventure(self):
         r = parse("rivian_fake.eml")
         self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("RIVIAN_WAYPOINTS", 12.879, 4.51, 0.35))

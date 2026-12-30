@@ -11,6 +11,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 — map swap: the 'Use instead of Stop N?' card must be a popup ON THE MAP at the tapped pin (not in the left panel); the swap-mode pill bar too. Code only; deploy tomorrow
 - [ ] 2026-12-30 — map-driven manual swap: tapping a planned stop number shows the other chargers within ~10 mi of it on the map (toggle: all around / within 10 mi of the stop); tapping one of those pins asks 'Use this instead of Stop N?' → swap, plan/percentages/addresses/next-stop all update (reuse doSwap). Manual only. Code only; deploy tomorrow
 - [ ] 2026-12-30 — streamlined sending: once a destination is entered/planned (car mode, PIN set) the DESTINATION is sent to the Tesla first, in one go, automatically; each charger stop sent afterwards is just a stop (per-stop send unchanged). Code only; deploy tomorrow
 - [x] 2026-12-30 — hands-free next stop: when telemetry shows charging ended (cable disconnected / no longer charging) the next charger is pushed to the Tesla automatically, no tap. Build + test on recorded telemetry; DO NOT DEPLOY until Sol says (Cloudflare credits near limit today; trip in progress)

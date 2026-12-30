@@ -17,7 +17,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "geocode_cache.json"
-SEEN = HERE / "receipts_seen.json"  # Message-IDs already processed by a --mail --post run
+STATE = HERE / "receipts_state.json"  # {"seen": [Mail message ids already processed by a successful --mail --post run]}
+OLD_SEEN = HERE / "receipts_seen.json"  # legacy list, read once as a fallback
+LOG = Path.home() / "Library/Logs/nacs-receipts.log"
+PRICE_ROWS = HERE / "price_rows"
 ROWS = HERE / "receipts_rows.json"  # parsed rows kept locally so trip_summary.py can cross-check telemetry (no PII: network, lat/lon, kWh, $)
 POSTED = HERE / "receipts_posted.json"  # dedupe so the weekly cron never double-posts
 FLAG = HERE / "charging_scope_ok"
@@ -38,18 +41,19 @@ NETWORKS = {
     "RED_E": (["rede.", "redecharging", "reddenergy"], ["red e charging", "red e "]),
     "ZEFNET": (["zefenergy.com", "zefnet"], ["zef energy", "zefnet"]),
     "EV Connect": (["evconnect.com"], ["ev connect"]),
+    "RACETRAC": (["chrg.app", "racetrac.com"], ["thank you for using racetrac"]),  # verified on 2 real receipts 2026-12 (value-before-label layout, no $/kWh line: price = total/kWh)
     "RIVIAN_ADVENTURE": (["rivian.com"], ["rivian adventure network"]),  # mails come from t.rivian.com; Waypoints (L2) refined below
 }
 SENDER_QUERY = "(" + " OR ".join(sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")})) + ")"
 MAIL_DOMAINS = sorted({d for ds, _ in NETWORKS.values() for d in ds if d.endswith(".com")} | {"red-e.com"})
 # Mail predicate: Mail's own whose-clause (server-side-fast) instead of iterating every message.
-_MAIL_SCRIPT = '''
+_MAIL_TMPL = '''
 on iso(d)
   return ((year of d) as string) & "-" & text -2 thru -1 of ("0" & ((month of d) as integer)) & "-" & text -2 thru -1 of ("0" & (day of d)) & "T" & text -2 thru -1 of ("0" & (hours of d)) & ":" & text -2 thru -1 of ("0" & (minutes of d)) & ":" & text -2 thru -1 of ("0" & (seconds of d))
 end iso
 set out to ""
 tell application "Mail"
-  set cut to (current date) - 180 * days
+  set cut to (current date) - %d * days
   repeat with a in accounts
     if enabled of a then
       repeat with mb in mailboxes of a
@@ -72,7 +76,16 @@ tell application "Mail"
   end repeat
 end tell
 return out
-''' % " or ".join([f'sender contains "{d}"' for d in MAIL_DOMAINS] + ['subject contains "receipt"'])
+'''
+_MAIL_PRED = " or ".join([f'sender contains "{d}"' for d in MAIL_DOMAINS] + ['subject contains "receipt"'])
+MAIL_DAYS = 60
+
+
+def mail_script(days):
+    return _MAIL_TMPL.replace("%d", str(int(days)), 1).replace("%s", _MAIL_PRED, 1)
+
+
+_MAIL_SCRIPT = mail_script(MAIL_DAYS)
 GMAIL_QUERY = f"(from:{SENDER_QUERY} OR subject:(charging receipt)) newer_than:180d"
 
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
@@ -152,7 +165,7 @@ def parse_when(body, header_date):
     return day.astimezone().isoformat(timespec="seconds")  # shortcut: naive receipt time = Mac's local tz, fine while Sol is home-zone
 
 
-ADDR = re.compile(r"(\d{1,6}[ ]+[A-Za-z][^\n,]{2,50}?)[,\s]*\n?\s*([A-Za-z][A-Za-z .'-]{1,30}),\s*([A-Za-z]{2,}\.?)\s+(\d{5})")
+ADDR = re.compile(r"(\d{1,6}[ ]+[A-Za-z][^\n,]{2,50}?)[,\s]*\n?\s*([A-Za-z][A-Za-z .'-]{1,30}),\s*([A-Za-z]{2,}\.?),?\s+(\d{5})")
 
 
 def parse_text(text, sender="", subject="", header_date=None):
@@ -162,7 +175,7 @@ def parse_text(text, sender="", subject="", header_date=None):
                r"\b" + NUM + r"\s*kwh\b"], text)
     kwh = num(m[1]) if m else None
     m = first([r"(?:total paid|total amount(?: paid| charged)?|amount (?:paid|charged)|total (?:cost|charged|due)|grand total|order total)\s*[:\-]?\s*" + MONEY,
-               r"\btotal\b\s*[:\-]?\s*" + MONEY], text)
+               r"\btotal\b\s*[:\-]?\s*" + MONEY, MONEY + r"\s*\n\s*total\b"], text)
     total = num(m[1]) if m else None
     rate = first([r"(?:charging price|price per kwh|energy rate|rate|price)\s*[:\-]?\s*" + MONEY + r"\s*(?:/|per)\s*kwh", MONEY + r"\s*(?:/|per)\s*kwh"], text)
     price = num(rate[1]) if rate else None
@@ -275,17 +288,27 @@ def from_dir(d):
     return out
 
 
-def from_mail():
+def load_seen():
+    st = load_json(STATE, None)
+    return set(st["seen"]) if isinstance(st, dict) else set(load_json(OLD_SEEN, []))
+
+
+def save_seen(ids):
+    STATE.write_text(json.dumps({"seen": sorted(load_seen() | set(ids)), "updated": datetime.now().isoformat(timespec="seconds")}))
+
+
+def from_mail(days=MAIL_DAYS, skip_seen=True):
     """Apple Mail.app: every enabled account's INBOX/Archive/All Mail, last 180 d. Local only; senders/bodies are never printed."""
+    script = mail_script(days)
     try:
-        r = subprocess.run(["osascript", "-e", _MAIL_SCRIPT], capture_output=True, text=True, timeout=900)
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=900)
     except subprocess.TimeoutExpired:
         print("mail skipped: osascript timed out (macOS may be waiting for an Automation 'Allow' click for Mail)")
-        return [], []
+        return None, []
     if r.returncode:
         print(f"mail skipped: {r.stderr.strip()[:200]}")
-        return [], []
-    seen, out, new_ids, found, ids = set(load_json(SEEN, [])), [], [], {}, set()
+        return None, []
+    seen, out, new_ids, found, ids = load_seen() if skip_seen else set(), [], [], {}, set()
     for rec in r.stdout.split("\x1e"):
         f = rec.split("\x1f")
         if len(f) < 5 or f[0].strip() in ids:
@@ -337,6 +360,58 @@ def from_gmail():
         return []
 
 
+def log_line(msg):
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(f"{datetime.now().isoformat(timespec='seconds')} {msg}\n")
+    except OSError:
+        pass
+
+
+def fail(msg):
+    print(f"FAIL: nacs-receipts: {msg}", file=sys.stderr)
+    log_line(f"FAIL {msg}")
+    return 1
+
+
+def done(msg, a):
+    log_line(f"OK {msg}")
+    return 0
+
+
+def _hav(a, b, c, d):
+    from math import radians, sin, cos, asin, sqrt
+    p, q = radians(c - a), radians(d - b)
+    h = sin(p / 2) ** 2 + cos(radians(a)) * cos(radians(c)) * sin(q / 2) ** 2
+    return 6371000 * 2 * asin(sqrt(h))
+
+
+def listed_price(lat, lon, radius=200):
+    """Nearest non-receipt $/kWh in the app's shipped price tables (tesla/price_rows/*.json). Read-only."""
+    best = None
+    for f in sorted(PRICE_ROWS.glob("*.json")):
+        if f.name.startswith("_"):
+            continue
+        for r in load_json(f, {}).get("rows", []):
+            if r.get("price_kwh") and r.get("source") != "receipt":
+                d = _hav(lat, lon, r["lat"], r["lon"])
+                if d <= radius and (best is None or d < best[0]):
+                    best = (d, r["price_kwh"], r.get("src") or f.stem)
+    return best
+
+
+def compare(rows):
+    print("\npaid vs listed ($/kWh; listed = nearest table row within 200 m, never receipts)")
+    print("%-10s %-20s %-26s %6s %7s %7s %7s %6s" % ("date", "network", "station", "kWh", "total", "paid", "listed", "gap"))
+    for r in rows:
+        lp = listed_price(r["lat"], r["lon"])
+        gap = "-" if not lp else f"{(r['price_kwh'] - lp[1]) / lp[1] * 100:+.0f}%"
+        flag = " <-- >10%" if lp and abs(r["price_kwh"] - lp[1]) / lp[1] > 0.10 else ""
+        print("%-10s %-20s %-26s %6.1f %7s %7.3f %7s %6s%s" % (r["paid_at"][:10], r["network"][:20], (r.get("_name") or "")[:26], r["kwh"],
+              "-" if r["total"] is None else f"{r['total']:.2f}", r["price_kwh"], f"{lp[1]:.3f}" if lp else "none", gap, flag))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--emails", metavar="DIR")
@@ -344,6 +419,8 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="explicit no-post (already the default)")
     ap.add_argument("--gmail", action="store_true")
     ap.add_argument("--tesla", action="store_true")
+    ap.add_argument("--days", type=int, default=MAIL_DAYS, help="Mail look-back window (default 60)")
+    ap.add_argument("--compare", action="store_true", help="print paid vs the app's listed $/kWh (local price_rows, read-only, no Worker call); flags gaps > 10%%")
     ap.add_argument("--post", action="store_true", help="send to the Worker (default is dry run)")
     a = ap.parse_args(argv)
     if a.tesla:
@@ -354,16 +431,20 @@ def main(argv=None):
         print("--tesla: scope flag present, but the GET /api/1/dx/charging/history import is not implemented yet (stub).")
         return 3
     a.mail = a.mail or not (a.emails or a.gmail)
-    mail_parsed, mail_ids = from_mail() if a.mail else ([], [])
-    parsed = (from_dir(a.emails) if a.emails else []) + (from_gmail() if a.gmail else []) + mail_parsed
     a.post = a.post and not a.dry_run
+    mail_parsed, mail_ids = from_mail(a.days, skip_seen=a.post) if a.mail else ([], [])  # dry runs re-read everything; only --post is idempotent
+    if mail_parsed is None:  # Mail unreadable: fail loudly so launchd/cron shows it
+        return fail("Mail.app could not be read (see 'mail skipped' above)")
+    parsed = (from_dir(a.emails) if a.emails else []) + (from_gmail() if a.gmail else []) + mail_parsed
     if not parsed:
         print("no receipts parsed")
         if a.post and a.mail and mail_ids:
-            SEEN.write_text(json.dumps(sorted(set(load_json(SEEN, [])) | set(mail_ids))))
-        return 0
+            save_seen(mail_ids)
+        return done("no receipts parsed", a)
     rows, skipped = to_rows(parsed)
     table(rows)
+    if a.compare:
+        compare(rows)
     for r, why in skipped:
         print(f"skipped {r['network']} {r['paid_at']}: {why}")
     print(f"\n{len(rows)} ingestible, {len(skipped)} skipped. " + ("" if a.post else "DRY RUN (add --post to send)."))
@@ -373,8 +454,8 @@ def main(argv=None):
         ROWS.write_text(json.dumps(list(have.values()), indent=1))
     rc = post(rows) if a.post and rows else 0
     if a.post and a.mail and not rc:  # only after a successful post (or nothing to post) so failures get retried
-        SEEN.write_text(json.dumps(sorted(set(load_json(SEEN, [])) | set(mail_ids))))
-    return rc
+        save_seen(mail_ids)
+    return done(f"{len(rows)} rows, {len(skipped)} skipped, post={'yes' if a.post else 'dry'}", a) if not rc else fail("POST to Worker failed")
 
 
 if __name__ == "__main__":
