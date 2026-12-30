@@ -11,6 +11,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 — split-screen car browser (half the Tesla screen): the map/route must fit inside the visible viewport beside the panel
 - [x] 2026-12-30 — car screen: info/list covers the map in the Tesla browser; move it to a LEFT side panel with smaller text so the map stays visible (ponytail; phone layout unchanged; no working button/control changes). Awaiting Sol's in-car photos.
 - [x] 2026-12-29 — every charger Atlanta → Maryland with accurate pricing (final: 33 sites, 32 real: 22 posted + 9 live + MOBY $/min; 1 app-only Chaevi)
 - [x] 2026-12-29 — final pre-use verification (uses app tomorrow): crawlers, API price flow, Worker, page e2e
