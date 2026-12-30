@@ -11,6 +11,10 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 — map: show the driving path stop-to-stop (1→2→3→4) clearly — leg-coloured route segments + a connector from the route to each off-route stop pin. PRIORITY: do first
+- [ ] 2026-12-30 — 'Check: Stop N not reachable — replan' / 'x of y verified' must name the stop and jump to it on tap
+- [ ] 2026-12-30 — 'Plan restored · re-verify' + Re-plan row: the Re-plan button is oversized/off-style — match the rest of the panel
+- [ ] 2026-12-30 — receipts: verify paid $/kWh vs the app's prices in the background (tesla/receipts.py cron; nothing on screen)
 - [ ] 2026-12-30 — plan state shared between car browser and phone (same car/PIN): plan, sent/done marks, settings follow the car via the Worker, newest wins, reload-safe
 - [ ] 2026-12-30 — CCS toggle must sit ON the Trip plan card next to Fastest/Balanced/Cheapest (not buried in Adjust), so CCS chargers can be included when picking a different stop
 - [ ] 2026-12-30 — reached stops collapse to one line in the plan (name + ✓ done, tap to expand); the next stop stays fully visible; survives reload
