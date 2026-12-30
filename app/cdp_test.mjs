@@ -688,6 +688,18 @@ try {
     console.log('BACKUP:', JSON.stringify(bk), '|', JSON.stringify(ready), '| swap', swapOk);
     console.log(lineOk && swapOk ? 'BACKUP E2E OK' : 'BACKUP E2E FAIL');
   }
+  { // MAPSWAP: tap Stop 1's marker -> candidate pins near it; tap one -> 'Use instead of Stop 1' card; Switch -> stop id + Next-stop bar change
+    await goMiami(1.0); await ev("localStorage.tesla_pin='000000'; window.confirm=()=>true");
+    const id0 = await ev(`planNow[0].id`), nb0 = await ev(`(document.getElementById('nextbar')||{innerText:''}).innerText`);
+    await ev(`document.querySelector('.stop-marker').click()`); await sleep(500);
+    const n = await ev(`document.querySelectorAll('.swap-pin').length`), bar = await ev(`(document.querySelector('.swap-bar')||{innerText:''}).innerText`);
+    await ev(`document.querySelectorAll('.swap-pin')[0].click()`); await sleep(400);
+    const card = await ev(`(document.querySelector('.swap-card')||{innerText:''}).innerText`);
+    await ev(`[...document.querySelectorAll('.swap-go')].map(b=>b.click())`); await sleep(2500);
+    const id1 = await ev(`planNow[0].id`), nb1 = await ev(`(document.getElementById('nextbar')||{innerText:''}).innerText`), left = await ev(`!document.getElementById('swapui')`);
+    console.log('MAPSWAP:', JSON.stringify({n, bar, card, id0, id1, left}));
+    console.log(n > 0 && /Near Stop 1/.test(bar) && /Use instead of Stop 1/.test(card) && /unverified|verified/.test(card) && id1 !== id0 && nb1 !== nb0 && left ? 'MAPSWAP E2E OK' : 'MAPSWAP E2E FAIL');
+  }
   { // ADAPT (car mode, /car mocked by setting carData in the page): 'Trip so far' line, >10% deviation recomputes, infeasible shows the Replan banner
     await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");
     await send('Page.navigate', { url: carUrl }); await sleep(6500);
