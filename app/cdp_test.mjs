@@ -555,7 +555,7 @@ try {
     const carBad = await ev("(document.getElementById('ready')||{innerText:''}).innerText + '|' + (document.querySelector('#ready a')||{}).href");
     await ev("localStorage.removeItem('__stest')");
     const clean = s => !/^\W*·/.test(s) && !/·\s*$/.test(s) && !/·\s*·/.test(s) && !/Check:/.test(s);   // no stray / doubled separators
-    const okR = n >= 2 && /^(Ready|Check)\b/.test(good || '') && clean(good) && /car link OK/.test(good) && new RegExp(`${n} of ${n} stops verified`).test(good) && new RegExp(`Stop 2 \\(.*\\) not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && clean(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad) && /Offline/.test(pill2) && !/Online/.test(pill2);   // pill and readiness agree (single source of truth)
+    const okR = n >= 2 && /^(Ready|Check)\b/.test(good || '') && clean(good) && /car link OK/.test(good) && new RegExp(`${n} of ${n} stops verified`).test(good) && new RegExp(`Stop 2 · .* not verified.*${n - 1} of ${n} stops verified`, 's').test(bad) && clean(bad) && bad.includes(nm1.slice(0, 12)) && /warn|bad/.test(dot) && /^tl_/.test(fk) && /car link needs attention/.test(carBad) && /RUNBOOK\.md/.test(carBad) && /Offline/.test(pill2) && !/Online/.test(pill2);   // pill and readiness agree (single source of truth)
     console.log(okR ? 'READY OK' : 'READY FAIL ' + JSON.stringify({n, good, bad, dot, fk, carBad, pill2}));
   }
   { // TRIPMODE: /trip mocked by a fetch override (never reaches the Worker); /car and /send are not called by trip mode at all
@@ -597,7 +597,7 @@ try {
     const okT = T.btn && /Start trip/.test(T.btn.t) && !T.btn.dis && T.btn.h >= 44 && T.manual.send && T.manual.rck && T.manual.adjust && T.nopin.dis && /PIN/.test(T.nopin.hint || '')
       && T.req.length >= 1 && T.req[0].u === '/trip/start' && T.req[0].m === 'POST' && T.req[0].pin && T.req[0].n >= 1 && T.req[0].d && T.req[0].e && T.req[0].dl
       && /^Trip on · /.test(T.l0) && /End trip/.test(T.l0) && T.manual2 && /driving to Stop 1/.test(T.drive) && /Charging at Stop 1 · 68 %/.test(T.chg) && /sends when done/.test(T.chg)
-      && /Stop 1 sent to car/.test(T.sent) && T.sentMark && /Check: Stop 1 not reachable — replan/.test(T.replan) && /car asleep/.test(T.asleep)
+      && /Stop 1 sent to car/.test(T.sent) && T.sentMark && /Check: Stop 1 · .+ not reachable — replan/.test(T.replan) && /car asleep/.test(T.asleep)
       && T.after.start && !T.after.status && T.after.stopReq && T.real === 0 && T.adv && T.adv.on && T.adv.poll;
     console.log(okT ? 'TRIPMODE OK' : 'TRIPMODE FAIL');
     await ev("localStorage.removeItem('trip_on'); tm.data=null; tm.sig=''; window.__tmSt=null");

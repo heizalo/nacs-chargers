@@ -265,3 +265,19 @@ console.log('PACE OK');
   assert.equal(retargetPick(mk(null), 1, { ...a, soc: 22 }, cs, S), null);                 // already near the floor: nothing within reach
   console.log('RETARGET OK');
 }
+
+{ // COLLAPSE: reached rows fold to one line unless expanded / next / destination
+  const {collapsedRow, namedStop, tmLine} = (await import('node:module')).createRequire(import.meta.url)('./app.js');
+  assert.equal(collapsedRow(true, false, false, false), true);
+  assert.equal(collapsedRow(true, true, false, false), false);   // user expanded it
+  assert.equal(collapsedRow(true, false, true, false), false);   // first not-done stays full
+  assert.equal(collapsedRow(true, false, false, true), false);   // destination never collapses
+  assert.equal(collapsedRow(false, false, false, false), false); // not done
+  console.log('COLLAPSE OK');
+  assert.equal(namedStop(2, 'EVgo Walmart'), 'Stop 2 · EVgo Walmart');
+  assert.equal(namedStop(3, ''), 'Stop 3');
+  const d = {stops: [{name: 'a'}, {name: 'Walmart - Main St', network: 'EVgo', status: 'replan_needed'}], destination: {name: 'Home'}, current_index: 1};
+  const t = tmLine(d); assert.match(t, /^Check: Stop 2 · .*Walmart.* not reachable — replan$/, t);
+  assert.match(tmLine({...d, current_index: 2, destination: {name: 'Home', status: 'replan_needed'}}), /^Check: Destination · Home not reachable/);
+  console.log('NAMEDCHECK OK');
+}
