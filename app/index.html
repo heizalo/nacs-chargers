@@ -389,7 +389,16 @@ body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.ha
 .tl-item{scroll-margin-top:96px}.tl-item.isdone{opacity:.5}
 #offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
 .prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
-body.car.narrow main{zoom:.8;width:calc(44vw / .8);padding:0 14px} /* Tesla browser < 900 px: forced two-pane, panel scaled down so the map keeps > half the screen */
+body.car.narrow main{zoom:.8;width:clamp(360px,calc(50vw / .8),520px);padding:0 14px} /* Tesla browser < 900 px: forced two-pane, panel scaled down; 360-520 px wide (x.8) so the map keeps ~half the screen yet cards have room */
+/* narrow panel: nothing may spill past main - wrap text, let rows wrap, let flex/grid children shrink */
+body.car.narrow main :is(div,span,p,a,label,summary,li,h2,h3){overflow-wrap:anywhere;min-width:0}
+body.car.narrow :is(.cact,.tl-head,.tl-restored,.offban,.tl-act,.row>.bar,#carcard summary){flex-wrap:wrap;row-gap:6px}
+body.car.narrow .offban>span{flex:1 1 100%;min-width:0}
+body.car.narrow :is(.cact,#nextbar,.offban,.row>.bar,.tl-act) button{min-width:0;flex:1 1 auto;white-space:normal;overflow:visible;padding:0 12px}
+body.car.narrow #nextbar button{flex:none}
+body.car.narrow #nextbar .sendst,body.car.narrow .sendst{max-width:100%;white-space:normal}
+body.car.narrow main :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+body.car.narrow .triphint,body.car.narrow .tl-note,body.car.narrow .tl-ready,body.car.narrow .tl-totals,body.car.narrow .tl-avg{white-space:normal}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <div id="nextbar" hidden></div><div id="offline2" role="status" hidden></div>
