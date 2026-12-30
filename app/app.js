@@ -57,6 +57,14 @@ function project(line, cum, p) {
   }
   return best;
 }
+// Split a [lon,lat] route at route-miles (ascending) -> miles.length+1 arrays; piece i ends at miles[i], the last runs to the route end.
+function splitLegs(line, miles) {
+  const cum = cumMiles(line), tot = cum[cum.length - 1], at = m => {
+    let i = 0; while (i < line.length - 2 && cum[i + 1] < m) i++;
+    const t = cum[i + 1] > cum[i] ? (m - cum[i]) / (cum[i + 1] - cum[i]) : 0; return [line[i][0] + t * (line[i + 1][0] - line[i][0]), line[i][1] + t * (line[i + 1][1] - line[i][1])];
+  }, cuts = [0, ...miles.map(m => Math.max(0, Math.min(tot, m))), tot];
+  return cuts.slice(1).map((m, i) => [at(cuts[i]), ...line.filter((_, k) => cum[k] > cuts[i] && cum[k] < m), at(m)]);
+}
 function simplify(line, max = 100) { // evenly thin to <= max points, keep last
   if (line.length <= max) return line;
   const step = Math.ceil((line.length - 1) / (max - 1)), out = line.filter((_, i) => i % step === 0);
@@ -405,7 +413,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, simplify, toWkt, orderAlong, gDir};
+if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -1457,7 +1465,22 @@ function drawPlan() { // numbered stop markers + destination pins on the map; ev
     if (it.kind === 'stop') { planIds.add(it.c.id); show(it, `<div class="stop-marker${planSel === it.key ? ' on' : ''}">${it.n}</div>`, '', 1000); }
     else if (it.kind === 'dest') show(it, `<div class="dest-pin${planSel === it.key ? ' on' : ''}"><svg viewBox="0 0 24 24"><path d="M7 3v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4.5h11l-3 4 3 4H7z" fill="currentColor"/></svg></div>`, '', 900);
   });
+  legLines();
   markers.forEach((m, id) => styleMarker(id));
+}
+const LEG_COL = [ACC, '#bf5af2']; // alternating leg colours; a leg whose end stop is done is dimmed
+function legLines() { // route cut at each planned stop: start→1, 1→2, …, last→destination, plus a connector for off-route pins
+  const by = new Map(); planItems.forEach(it => { const g = parseInt(it.key, 10) || 0; if (!by.has(g)) by.set(g, []); by.get(g).push(it); });
+  let n = 0;
+  by.forEach((its, g) => {
+    const line = tripLegs ? tripLegs[g] && tripLegs[g].line : trip && trip.line; if (!line || line.length < 2) return;
+    const stops = its.filter(x => x.kind === 'stop' && x.c.mile != null).sort((a, b) => a.c.mile - b.c.mile), ends = [...stops, ...its.filter(x => x.kind === 'dest')];
+    const parts = splitLegs(line, stops.map(x => x.c.mile)), cum = cumMiles(line);
+    parts.forEach((pts, i) => { const it = ends[i]; if (!it || pts.length < 2) return; const col = LEG_COL[n++ % 2], op = it.done ? .35 : 1;
+      planLayer.line(pts.map(p => [p[1], p[0]]), {color: col, weight: 5, opacity: op, interactive: false});
+      if (it.kind !== 'stop') return; const q = pts[pts.length - 1], off = project(line, cum, [it.ll[1], it.ll[0]]).off;
+      if (off > 0.15) planLayer.line([[q[1], q[0]], it.ll], {color: col, weight: window.__mapEngine === 'mapkit' ? 2 : 3, opacity: op, dashArray: '2 7', interactive: false}); });
+  });
 }
 
 const PRECONDITION_LEAD_MIN = 15, PRECOND_BANNER_MIN = 20, precondShown = new Set(); // start ~15 min before the charger; banner once ETA <= 20 min (one-shot per stop)

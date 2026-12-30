@@ -97,3 +97,10 @@ got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=su
 want = [{'v': 300, 'src': 'manual'}, {'v': 262, 'src': 'learned'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}, {'v': 280, 'src': 'default'}]
 assert got == want, got
 print('LEARN OK')
+
+# Leg split (pure fn): route cut at stop miles -> contiguous pieces that sum to the whole route.
+js = ("const a=require('./app/app.js');const L=[[0,0],[0,1],[0,2],[0,3]];const P=a.splitLegs(L,[1.5*69.09,2.5*69.09]);"
+      "const m=P.map(p=>a.cumMiles(p).pop());console.log(JSON.stringify({n:P.length,join:P.slice(1).every((p,i)=>p[0][1]===P[i][P[i].length-1][1]),ends:[P[0][0][1],P[2][P[2].length-1][1]],sum:m.reduce((x,y)=>x+y),tot:a.cumMiles(L).pop(),one:a.splitLegs(L,[]).length}))")
+g = json.loads(subprocess.check_output(['node', '-e', js], cwd=root))
+assert g['n'] == 3 and g['join'] and g['ends'] == [0, 3] and abs(g['sum'] - g['tot']) < 0.01 and g['one'] == 1, g
+print('LEGLINES OK')
