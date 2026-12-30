@@ -11,6 +11,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-29 — make sure chargers on the way Atlanta → Maryland have prices (audit: 33 sites, 22 real; worker deleg_c3eb59bf hunting MERCEDES_BENZ + WALMART)
 - [x] 2026-12-29 — final pre-use verification (uses app tomorrow): crawlers, API price flow, Worker, page e2e
 - [x] 2026-12-27 — real third-party $/kWh on every card, no Tesla Superchargers, run on its own (done: price-source framework + DCFC Tracker)
 - [ ] 2026-12-27 — "a way to make our app profitable" (growth/revenue track; awaiting Sol's pick of rail, see 12-26 handoff GROWTH)
