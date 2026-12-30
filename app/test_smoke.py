@@ -75,6 +75,12 @@ for k in ('PLAN3 OK', 'PLAN4 OK', 'BACKUP OK', 'ADAPT OK', 'RETARGET OK', 'PACE 
     assert k in out, out
     print(k)
 
+# Map swap candidates (pure fn): within 10 mi of the stop, nearest first, minus the stop and other planned stops; 'all' returns everything.
+js = "const a=require('./app/app.js');const L=[{id:'a',latitude:28.50,longitude:-81.40},{id:'b',latitude:28.60,longitude:-81.40},{id:'c',latitude:28.51,longitude:-81.40},{id:'d',latitude:30,longitude:-81.40},{id:'e',latitude:28.52,longitude:-81.40}];console.log(JSON.stringify([a.swapCandidates(L,[28.5,-81.4],new Set(['a','e'])).map(x=>x.s.id),a.swapCandidates(L,[28.5,-81.4],new Set(['a']),'all').map(x=>x.s.id)]))"
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+assert got == [['c', 'b'], ['c', 'e', 'b', 'd']], got
+print('MAPSWAP OK')
+
 # Display-name cleaning (pure fn): raw AFDC names -> short readable names.
 cases = [('Orlando, FL Rechargery @ Wawa - Futures Dr', 'Rechargery', 'Rechargery at Wawa · Futures Dr'), ('7Charge - Stuart 41164', '7CHARGE', '7Charge · Stuart'),
          ('Tampa, FL Electrify America - Walmart #1234', 'Electrify America', 'Electrify America · Walmart'), ('Wawa 5002', 'EVgo', 'Wawa'),
