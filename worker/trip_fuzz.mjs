@@ -45,7 +45,7 @@ for (let run = 0; run < N; run++) {
         if (cs === 'NoPower') assert.ok(sawCharging && s.seen_charging, `run ${run}: done on NoPower before Charging seen`);
         assert.equal(before.current_index, i, `run ${run}: non-current stop marked done`); }
       if (b.status === 'done') assert.equal(s.status, 'done', `run ${run}: done stop regressed`);
-      if (s.status === 'replan_needed') { stats.replan++; assert.ok(!s.sent_at && !s.push_due, `run ${run}: replan_needed stop has push state`); }
+      if (s.status === 'replan_needed') { stats.replan++; assert.ok(!s.push_due, `run ${run}: replan_needed stop has a push due`) /* a stop already sent may later be flagged by reroute() (observed drain) */; }
       if (b.sent_at) assert.equal(s.sent_at, b.sent_at, `run ${run}: sent_at changed`); });
     assert.ok(a.current_index >= before.current_index && a.current_index <= a.stops.length, `run ${run}: index out of range`);
     a.stops.forEach((s, i) => { if (i > a.current_index) assert.ok(['pending'].includes(s.status), `run ${run}: future stop ${i} is ${s.status}`); });

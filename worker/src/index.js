@@ -1,6 +1,6 @@
 import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
-import {refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
+import {putIfChanged, refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts, ingestPosted} from './coverage.js';
@@ -194,7 +194,7 @@ export default {
             let r = await go(); if (r.status === 401) { t = await refresh(env, t); r = await go(); }
             fs = r.status === 200 ? await r.json().catch(() => null) : null;
             const st0 = await vcpStatus(env, fs);
-            if (st0.paired !== 'unknown') await env.TOKENS.put(PAIRED_KEY, String(st0.paired));
+            if (st0.paired !== 'unknown') await putIfChanged(env, PAIRED_KEY, st0.paired);
             return json({ok: true, ...st0, fleet_status_http: r.status}, 200, origin);
           }
           const known = await env.TOKENS.get(PAIRED_KEY), st = await vcpStatus(env, null);

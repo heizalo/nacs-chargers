@@ -8,6 +8,8 @@ const jget = async (env, k) => JSON.parse((await env.TOKENS.get(k)) || 'null');
 const jput = (env, k, v) => env.TOKENS.put(k, JSON.stringify(v));
 
 // Wrap the KV binding so every put in this request/cron run is counted (c.n). Only TOKENS is wrapped.
+// Write only when the stored string differs (KV free tier: 1,000 writes/day). Costs one read, saves a write.
+export const putIfChanged = async (env, k, v) => { const s = String(v); if ((await env.TOKENS.get(k)) === s) return false; await env.TOKENS.put(k, s); return true; };
 export const countKV = (env, c) => ({...env, TOKENS: {get: (...a) => env.TOKENS.get(...a), list: (...a) => env.TOKENS.list(...a), getWithMetadata: (...a) => env.TOKENS.getWithMetadata(...a),
   delete: (...a) => env.TOKENS.delete(...a), put: (...a) => (c.n++, env.TOKENS.put(...a))}});
 

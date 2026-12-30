@@ -88,7 +88,7 @@ export function step(t, car, now, L) { // L = {wh_per_mi_learned, wh_per_mi_n} f
 // shortcut: remaining miles = straight line x 1.15, `mile` along the route is not used (car's route position unknown); upgrade when the page sends it.
 function reroute(t, car, now, L) {
   const i = t.current_index, s = i < t.stops.length ? t.stops[i] : null;
-  if (!s || car.soc == null || car.lat == null || !['pending', 'sent'].includes(s.status)) return;
+  if (!s || car.soc == null || car.lat == null || !['pending', 'sent', 'replan_needed'].includes(s.status)) return;
   const b = t.base || (t.base = {soc: car.soc, odo: car.odo, lat: car.lat, lon: car.lon, mi: 0});
   if (car.odo == null) { const d = hav(b.lat, b.lon, car.lat, car.lon) / MI; if (d >= 2) { b.mi += d; b.lat = car.lat; b.lon = car.lon; } }
   const mi = car.odo != null && b.odo != null ? car.odo - b.odo : b.mi, dsoc = b.soc - car.soc;
@@ -100,11 +100,12 @@ function reroute(t, car, now, L) {
   const proj = arr(car, car.soc, s);
   s.projected_arrive = Math.round(proj * 10) / 10; s.whmi_used = Math.round(w); s.whmi_source = src;
   const dOld = hav(car.lat, car.lon, s.lat, s.lon);
+  if (proj >= t.floor && s.status === 'replan_needed') { s.status = s.sent_at ? 'sent' : 'pending'; ev(t, now, `Stop ${i + 1} reachable again (${Math.round(proj)} % arrival) · replan cleared`); } // flag was sticky: a stop flagged early never got its lead-time push
   if (proj >= t.floor || dOld < RR_NEAR_M || now - (t.rerouted_at || 0) < RR_LOCK_MS) return;
   const nx = i + 1 < t.stops.length ? t.stops[i + 1] : t.destination, nxFloor = i + 1 < t.stops.length ? t.floor : t.dest_floor;
   const best = (t.candidates || []).filter(c => (c.lat !== s.lat || c.lon !== s.lon) && hav(car.lat, car.lon, c.lat, c.lon) < dOld && hav(c.lat, c.lon, s.lat, s.lon) < dOld
       && arr(car, car.soc, c) >= t.floor && arr(c, RR_CHARGE_TO, nx) >= nxFloor).sort((a, c) => hav(car.lat, car.lon, a.lat, a.lon) - hav(car.lat, car.lon, c.lat, c.lon))[0];
-  if (!best) { if (s.status !== 'replan_needed') { s.status = 'replan_needed'; ev(t, now, `Check: Stop ${i + 1} not reachable (${Math.round(proj)} % arrival, floor ${t.floor} %) · replan`); } return; }
+  if (!best) { if (s.status !== 'replan_needed') { s.status = 'replan_needed'; delete s.push_due; ev(t, now, `Check: Stop ${i + 1} not reachable (${Math.round(proj)} % arrival, floor ${t.floor} %) · replan`); } return; }
   const kwh = d => Math.round(d / MI * ROAD_RR * w) / 1000;
   const old = {name: s.name, address: s.address, arrive_pct: Math.round(proj)};
   const n = {name: best.name, address: best.address, lat: best.lat, lon: best.lon, key: best.key, distance_mi: null, est_kwh: kwh(hav(car.lat, car.lon, best.lat, best.lon)), network: best.net || '', id: best.key || '', status: 'pending', arrive: null, charge_to: RR_CHARGE_TO, replaced: old, projected_arrive: Math.round(arr(car, car.soc, best) * 10) / 10, whmi_used: Math.round(w), whmi_source: src};
@@ -140,7 +141,7 @@ export async function tripTick(env, deps, now = Date.now()) {
   const raw = await env.TOKENS.get(KEY); if (!raw) return {skip: 'no trip'};
   const t0 = JSON.parse(raw); if (!t0.active) return {skip: 'inactive'};
   const tg0 = t0.current_index < t0.stops.length ? t0.stops[t0.current_index] : null;
-  const every = t0.asleep ? 5 : t0.mode === 'charging' || (tg0 && tg0.status === 'charging') ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides); stays 1 min after unplug until the stop is done
+  const every = t0.asleep ? 5 : t0.mode === 'charging' || (tg0 && (tg0.status === 'charging' || tg0.status === 'arrived')) ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides); 1 min from arrival until the stop is done (covers the unplug)
 
   if (Math.floor(now / 60000) % every) return {skip: 'cadence'};
   let car = null, t = JSON.parse(raw);

@@ -122,4 +122,8 @@ g = await getCurves(env, NOW + 3600001); assert.equal(g.cached, false); assert.e
   const {countKV} = await import('./src/robust.js'); const c = {n: 0}, ce = countKV(e, c);
   await ce.TOKENS.get('x'); await ce.TOKENS.put('x', '1'); await ce.TOKENS.put('y', '1'); assert.equal(c.n, 2);
 }
+{ // putIfChanged: write only on change
+  const {putIfChanged} = await import('./src/robust.js'); let n = 0; const m = new Map(), e = {TOKENS: {get: async k => m.get(k) ?? null, put: async (k, v) => { n++; m.set(k, v); }}};
+  assert.equal(await putIfChanged(e, 'p', true), true); assert.equal(await putIfChanged(e, 'p', true), false); assert.equal(await putIfChanged(e, 'p', false), true); assert.equal(n, 2);
+}
 console.log('robust_test OK');
