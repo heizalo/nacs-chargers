@@ -36,6 +36,32 @@ class T(unittest.TestCase):
         self.assertEqual(r["address"], "2180 Peachtree Industrial Boulevard, Duluth, GA 30097")
         self.assertTrue(r["paid_at"].startswith("2026-12-30T13:41"))
 
+    def test_state_file_and_exit_codes(self):
+        import tempfile
+        d = Path(tempfile.mkdtemp())
+        old = (R.STATE, R.OLD_SEEN, R.LOG)
+        R.STATE, R.OLD_SEEN, R.LOG = d / "state.json", d / "old.json", d / "log.txt"
+        try:
+            R.OLD_SEEN.write_text('["legacy"]')
+            self.assertEqual(R.load_seen(), {"legacy"})  # falls back to the pre-state list
+            R.save_seen(["a", "b"])
+            R.save_seen(["b", "c"])
+            self.assertEqual(R.load_seen(), {"legacy", "a", "b", "c"})  # first save migrates the legacy list into the state file
+            self.assertEqual(R.fail("boom"), 1)
+            self.assertIn("FAIL boom", R.LOG.read_text())
+        finally:
+            R.STATE, R.OLD_SEEN, R.LOG = old
+
+    def test_listed_price_never_uses_receipts(self):
+        rows = [{"lat": 1.0, "lon": 1.0, "price_kwh": 0.5, "source": "receipt"}, {"lat": 1.0, "lon": 1.0005, "price_kwh": 0.4}]
+        import types
+        orig = R.load_json
+        R.load_json = lambda p, d: {"rows": rows}
+        try:
+            self.assertEqual(R.listed_price(1.0, 1.0)[1], 0.4)
+        finally:
+            R.load_json = orig
+
     def test_rivian_waypoints_and_adventure(self):
         r = parse("rivian_fake.eml")
         self.assertEqual((r["network"], r["kwh"], r["total"], r["price_kwh"]), ("RIVIAN_WAYPOINTS", 12.879, 4.51, 0.35))
@@ -72,7 +98,7 @@ class T(unittest.TestCase):
             return cls(a) == cls(b) if cls(a) != "other" else re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
         afdc = {"EVGO": "EVGO", "ChargePoint Network": "ChargePoint Network", "Electrify America": "Electrify America", "Blink Network": "BLINK",
                 "Shell Recharge": "SHELL_RECHARGE", "FLO": "FLO", "RED_E": "RED_E", "ZEFNET": "ZEFNET", "EV Connect": "EV Connect",
-                "RIVIAN_ADVENTURE": "RIVIAN_ADVENTURE"}
+                "RIVIAN_ADVENTURE": "RIVIAN_ADVENTURE", "RACETRAC": "RACETRAC"}
         self.assertEqual(set(afdc), set(R.NETWORKS))
         self.assertEqual(cls("RIVIAN_WAYPOINTS"), "other")  # port only knows a few; price.js has /rivian/ -> 'rivian' for both ids (checked by hand)
         for ours, theirs in afdc.items():
