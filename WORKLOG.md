@@ -11,13 +11,14 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
-- [ ] 2026-12-29 — make sure chargers on the way Atlanta → Maryland have prices (audit: 33 sites, 22 real; worker deleg_c3eb59bf hunting MERCEDES_BENZ + WALMART)
+- [x] 2026-12-29 — every charger Atlanta → Maryland with accurate pricing (final: 33 sites, 32 real: 22 posted + 9 live + MOBY $/min; 1 app-only Chaevi)
 - [x] 2026-12-29 — final pre-use verification (uses app tomorrow): crawlers, API price flow, Worker, page e2e
 - [x] 2026-12-27 — real third-party $/kWh on every card, no Tesla Superchargers, run on its own (done: price-source framework + DCFC Tracker)
 - [ ] 2026-12-27 — "a way to make our app profitable" (growth/revenue track; awaiting Sol's pick of rail, see 12-26 handoff GROWTH)
 - [ ] 2026-12-26 — test whole-trip push and trip mode at the car (parked)
 
 ## Done
+- 2026-12-29 — ATL→MD corridor: walmart.py source (172 sites via AFDC text, abbb335); ChargePoint per-minute fees now shown as $/min tier instead of typical $/kWh (MOBY Atlanta $0.35/min+$0.99); Mercedes HPC '$0/kWh' placeholder treated as unpublished (was rendering $0); Mercedes state indexes pre-warmed GA/SC/NC/VA/MD/TN/AL/FL. Worker deployed, tests ok.
 - 2026-12-29 — pre-use check. FIXED: all 4 price crons crashed today (rev_engineer_apks.py dropped into price_sources/ -> loader AttributeError); moved to spikes/apk_research/, loader skips modules without NAME. FIXED: pin.txt had leading newline -> watchdog false 401 alarm; file trimmed, watchdog trims. Re-ran all sources manually. Verified: /health ok, selftest light 6/6, /prices live MN 10 networks, smoke 15 markers, MAPKIT LIVE OK, live files == repo.
 - 2026-12-20 — v2 map + route mode, Worker send-to-car, CCS toggle, redesign, two-pane car layout, car battery card + plan (STATUS.md; e2e markers green)
 - 2026-12-26 — pricing ladder + 18 networks typical prices, gap logger, receipts via Mail, trip mode (worker/src/trip.js), VCP signer in Worker (unpaired) (12-26 handoff)
