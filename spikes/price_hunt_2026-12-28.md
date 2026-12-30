@@ -54,3 +54,8 @@ GRAVITI_ENERGY    30    NO
 - **CHAEVI (33)**: US site has no public map (`receipt.chaevi.com` receipt lookup only; Korean site `mobile.chaevi.co.kr` is KR stations). dcfctracker/OCM list no prices.
 
 Aggregators checked (step 4): chargingnear.me and chargepeek.com network pages carry prices for <=2 stations per network (copied from AFDC/OCM) -> nothing new. dcfc_tracker already covers Universal 8, SWTCH 7, ZEFNET 1.
+
+## Round 3 (2026-12-29): MERCEDES_BENZ and WALMART
+- **MERCEDES_BENZ: already priced, no new source needed.** `worker/src/price.js` `mercedes()` adapter reads the station-page JSON-LD "Price per kWh" on mercedesbenzhpc.com (sitemap index). Worker check: Gaffney SC (AFDC 388205) -> `posted $0.53`, https://mercedesbenzhpc.com/charging-station/sc-gaffney-gaffney-outlet-marketplace/ ; Spotsylvania VA (458949) -> `posted $0.49`, https://mercedesbenzhpc.com/charging-station/va-fredericksburg-spotsylvania-town-center/ . A posted-row plug-in would rank below this live adapter, so none was written. Member/non-member split is not published.
+- **WALMART: `walmart.py`** (AFDC `ev_pricing`, 172 sites, 1 request). Walmart's own page `walmart.com/cp/ev/9145505` (and /cp/ev-charging/) returns a PerimeterX "Robot or human?" wall (not touched). dcfc_tracker had only 82 Walmart rows (1 NC). AFDC text is e.g. `$0.49 Peak / $0.27 Off-Peak per kWh`; peak/flat -> price_kwh, off-peak -> tod_text. `asof` = fetch day (AFDC `date_last_confirmed` is Dec 11 or empty). Peak hours are not stated.
+- Network average claim (evchargingstations.com): $0.47 on-peak, $0.42 Walmart+ (10% off), off-peak ~$0.29; not used as a number.
