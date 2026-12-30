@@ -1,0 +1,26 @@
+{
+  "EVGATEWAY": {
+    "error": "download_failed"
+  },
+  "SEVENCHARGE": {
+    "error": "download_failed"
+  },
+  "ZEFNET": {
+    "error": "download_failed"
+  },
+  "CIRCLEK": {
+    "error": "download_failed"
+  },
+  "CHARGELAB": {
+    "error": "download_failed"
+  },
+  "SWTCH": {
+    "error": "download_failed"
+  },
+  "NOODOE": {
+    "error": "download_failed"
+  },
+  "FORD": {
+    "error": "download_failed"
+  }
+}

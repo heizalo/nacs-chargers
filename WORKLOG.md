@@ -1,0 +1,38 @@
+# WORKLOG — nacs-chargers (NACS/CCS charger finder + send-to-car)
+
+Root: /Users/sol/nacs-chargers   Index: /Users/sol/PROJECTS.md   Related: /Users/sol/HANDOFF-2026-12-28-nacs-prices.md, /Users/sol/HANDOFF-2026-12-26-nacs-chargers.md, STATUS.md, docs/RUNBOOK.md; skill nacs-charger-finder
+
+## Goal
+Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, plans trips, shows the most accurate real $/kWh per card (never Tesla Superchargers), and sends stops to the car. Prices update unattended; a new price network is a template, not a project.
+
+## Resume here (keep current)
+- State: app and Worker live (https://heizalo.github.io/nacs-chargers/, https://tesla-send.heizalo.workers.dev). Price sources live as of 2026-12-28: flo_map, ohio_nevi, ocm_export, DCFC Tracker (3,258 sites). Daily crons 05:10 and 05:40; per 12-28 handoff the 05:40 cron had not yet fired. Current state after 2026-12-28: unknown - see HANDOFF-2026-12-28-nacs-prices.md.
+- Next step: (1) check the first 05:10 run: does FLO's ~66 min run fit the cron runner? If not, split FLO into its own cron. (2) Decide which wins for EA: per-minute live adapter vs $0.56/kWh DCFC. (3) Check Blink live adapter ($0.19/kWh on a GA site looks low). (4) Measure Worker CPU for the ~1 MB posted:idx.
+- Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
+
+## Requests (from Sol, one checkbox per item)
+- [x] 2026-12-29 — final pre-use verification (uses app tomorrow): crawlers, API price flow, Worker, page e2e
+- [x] 2026-12-27 — real third-party $/kWh on every card, no Tesla Superchargers, run on its own (done: price-source framework + DCFC Tracker)
+- [ ] 2026-12-27 — "a way to make our app profitable" (growth/revenue track; awaiting Sol's pick of rail, see 12-26 handoff GROWTH)
+- [ ] 2026-12-26 — test whole-trip push and trip mode at the car (parked)
+
+## Done
+- 2026-12-29 — pre-use check. FIXED: all 4 price crons crashed today (rev_engineer_apks.py dropped into price_sources/ -> loader AttributeError); moved to spikes/apk_research/, loader skips modules without NAME. FIXED: pin.txt had leading newline -> watchdog false 401 alarm; file trimmed, watchdog trims. Re-ran all sources manually. Verified: /health ok, selftest light 6/6, /prices live MN 10 networks, smoke 15 markers, MAPKIT LIVE OK, live files == repo.
+- 2026-12-20 — v2 map + route mode, Worker send-to-car, CCS toggle, redesign, two-pane car layout, car battery card + plan (STATUS.md; e2e markers green)
+- 2026-12-26 — pricing ladder + 18 networks typical prices, gap logger, receipts via Mail, trip mode (worker/src/trip.js), VCP signer in Worker (unpaired) (12-26 handoff)
+- 2026-12-27/28 — price-source framework tesla/price_sources/ + runner; flo_map 819 sites, ohio_nevi 16, ocm_export 107; crons installed (12-28 handoff; verified 12-27/28)
+- 2026-12-28 — DCFC Tracker scraper, commit 665daff, Worker bc58fe95; head curl-verified EVgo/Red E/Francis/bp "Posted $x (DCFC Tracker)"
+
+## Suggestions
+- 2026-12-26 — daily SEO guides (network x state $/kWh) -> Search Console first — status: offered
+- 2026-12-26 — testable-now list (PWA manifest, offline cache, post-trip summary, weekly receipts cron) — status: offered; see 12-26 handoff
+
+## Decisions
+- 2026-12-26 — automation is ADDITIVE: never remove manual controls unless Sol names them
+- 2026-12-27 — Sol declined paid DCFC Tracker Pro; scrape free state pages (1 req/10 s, 1 pass/day, stop on 403/429). Redistribution risk if the app goes public/paid.
+- 2026-12-28 — EVgo app GraphQL route dropped; closed routes (bot walls, Obscura/Crawl4AI/Firecrawl) listed in 12-28 handoff, do not redo
+
+## Notes / commands
+- Test price: curl -X POST $WORKER/prices with Origin header (Python urllib gets 403). Example in 12-28 handoff.
+- Runner: tesla/price_sources.py --source NAME|all [--dry] [--post] [--limit N] [--probe]. Runbook: docs/RUNBOOK.md "Price sources".
+- Rules: secrets only in ~/.secrets/tesla/; never print VIN/PIN/tokens; `unset PYTHONPATH`; commits prefixed `TASK:`; KV 1000 writes/day.

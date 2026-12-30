@@ -34,6 +34,9 @@ def sources():
         if m.name.startswith("_") or m.name == "TEMPLATE":
             continue
         mod = importlib.import_module("price_sources." + m.name)
+        if not hasattr(mod, "NAME"):
+            log(f"skip {m.name}: not a price source (no NAME)")
+            continue
         out[mod.NAME] = mod
     return out
 
