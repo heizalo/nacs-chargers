@@ -268,7 +268,7 @@ async function mercedes(env, budget, q) {
   if (q.lat == null || q.lon == null || !/^[A-Za-z]{2}$/.test(q.state || '')) return null;
   const idx = await mercedesIndex(env, budget, q.state);
   const m = nearest(idx.sites, q.lat, q.lon, 300);
-  if (!m || m.site.price == null) return null;
+  if (!m || !(m.site.price > 0)) return null;   // station pages show "$0/kWh" as a placeholder when no rate is set: not free, not published
   const o = blank({price_kwh: m.site.price, source: 'posted', source_url: m.site.id, notes: `Mercedes-Benz HPC station page JSON-LD "Price per kWh" (${m.dist} m match). Taxes/idle not published.`});
   o.fetched_at = new Date(idx.ts).toISOString();
   return o;
