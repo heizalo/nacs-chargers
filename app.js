@@ -411,7 +411,7 @@ const USE_MAPKIT = (() => { try { return localStorage.getItem('use_mapkit') !== 
 const MAPKIT_JS = 'https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js', MAPKIT_TOKEN_URL = 'https://tesla-send.heizalo.workers.dev/mapkit_token';
 const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const insets = () => { const m = typeof document !== 'undefined' && document.querySelector('main'); if (!m) return {l: 0, b: 0}; const r = m.getBoundingClientRect(); // panel (wide) or sheet (phone) covers part of the full-bleed map
-  return innerWidth >= 900 ? {l: Math.round(r.right), b: 0} : {l: 0, b: Math.min(Math.round(innerHeight * .6), Math.max(0, Math.round(innerHeight - r.top)))}; };
+  return innerWidth >= 900 || FORCE_WIDE ? {l: Math.round(r.right), b: 0} : {l: 0, b: Math.min(Math.round(innerHeight * .6), Math.max(0, Math.round(innerHeight - r.top)))}; };
 function leafletEngine() {
   const m = L.map('map', {zoomControl: false}).setView([28.54, -81.38], 9);
   // CARTO dark_all/voyager return an 'API KEY REQUIRED' watermark without a key (re-checked 2026-12-21), so: OSM tiles darkened by CSS (.osm in index.html).
