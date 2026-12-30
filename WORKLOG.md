@@ -7,11 +7,11 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 
 ## Resume here (keep current)
 - State: app and Worker live (https://heizalo.github.io/nacs-chargers/, https://tesla-send.heizalo.workers.dev). Price sources live as of 2026-12-28: flo_map, ohio_nevi, ocm_export, DCFC Tracker (3,258 sites). Daily crons 05:10 and 05:40; per 12-28 handoff the 05:40 cron had not yet fired. Current state after 2026-12-28: unknown - see HANDOFF-2026-12-28-nacs-prices.md.
-- Next step: (1) check the first 05:10 run: does FLO's ~66 min run fit the cron runner? If not, split FLO into its own cron. (2) Decide which wins for EA: per-minute live adapter vs $0.56/kWh DCFC. (3) Check Blink live adapter ($0.19/kWh on a GA site looks low). (4) Measure Worker CPU for the ~1 MB posted:idx.
+- Next step: (0) Sol's next in-car photo: read `Car mode: on · screen W×H` from the footer and tune `body.car.narrow main` width/zoom; ask if the bottom-sheet oddity is gone. (1) check the first 05:10 run: does FLO's ~66 min run fit the cron runner? If not, split FLO into its own cron. (2) Decide which wins for EA: per-minute live adapter vs $0.56/kWh DCFC. (3) Check Blink live adapter ($0.19/kWh on a GA site looks low). (4) Measure Worker CPU for the ~1 MB posted:idx.
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
-- [ ] 2026-12-30 — car screen: info/list covers the map in the Tesla browser; move it to a LEFT side panel with smaller text so the map stays visible (ponytail; phone layout unchanged; no working button/control changes). Awaiting Sol's in-car photos.
+- [x] 2026-12-30 — car screen: info/list covers the map in the Tesla browser; move it to a LEFT side panel with smaller text so the map stays visible (ponytail; phone layout unchanged; no working button/control changes). Awaiting Sol's in-car photos.
 - [x] 2026-12-29 — every charger Atlanta → Maryland with accurate pricing (final: 33 sites, 32 real: 22 posted + 9 live + MOBY $/min; 1 app-only Chaevi)
 - [x] 2026-12-29 — final pre-use verification (uses app tomorrow): crawlers, API price flow, Worker, page e2e
 - [x] 2026-12-27 — real third-party $/kWh on every card, no Tesla Superchargers, run on its own (done: price-source framework + DCFC Tracker)
@@ -19,6 +19,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - [ ] 2026-12-26 — test whole-trip push and trip mode at the car (parked)
 
 ## Done
+- 2026-12-30 — car photos showed the PHONE sheet in the Tesla browser (viewport < 900 px, even full-width): car mode now forces the two-pane layout below 900 px (`FORCE_WIDE` rewrites the inline stylesheet's media queries, `body.narrow` zooms the panel to ~44 vw), footer shows `screen W×H` so the car viewport can be read from a photo. `app/force_wide_shots.mjs` (FORCEWIDE OK at 800x600/1024/1200/phone). Commit 931de62, gh-pages a4292ce. Unverified in car; next photo → tune panel width/fonts.
 - 2026-12-29 — ATL→MD corridor: walmart.py source (172 sites via AFDC text, abbb335); ChargePoint per-minute fees now shown as $/min tier instead of typical $/kWh (MOBY Atlanta $0.35/min+$0.99); Mercedes HPC '$0/kWh' placeholder treated as unpublished (was rendering $0); Mercedes state indexes pre-warmed GA/SC/NC/VA/MD/TN/AL/FL. Worker deployed, tests ok.
 - 2026-12-29 — pre-use check. FIXED: all 4 price crons crashed today (rev_engineer_apks.py dropped into price_sources/ -> loader AttributeError); moved to spikes/apk_research/, loader skips modules without NAME. FIXED: pin.txt had leading newline -> watchdog false 401 alarm; file trimmed, watchdog trims. Re-ran all sources manually. Verified: /health ok, selftest light 6/6, /prices live MN 10 networks, smoke 15 markers, MAPKIT LIVE OK, live files == repo.
 - 2026-12-20 — v2 map + route mode, Worker send-to-car, CCS toggle, redesign, two-pane car layout, car battery card + plan (STATUS.md; e2e markers green)
