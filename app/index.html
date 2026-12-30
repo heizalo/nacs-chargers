@@ -389,6 +389,7 @@ body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.ha
 .tl-item{scroll-margin-top:96px}.tl-item.isdone{opacity:.5}
 #offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
 .prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
+body.car.narrow main{zoom:.8;width:calc(44vw / .8);padding:0 14px} /* Tesla browser < 900 px: forced two-pane, panel scaled down so the map keeps > half the screen */
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <div id="nextbar" hidden></div><div id="offline2" role="status" hidden></div>

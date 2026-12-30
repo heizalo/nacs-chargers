@@ -396,6 +396,11 @@ if (typeof module !== 'undefined') module.exports = {networkLabel, pickWhMi, min
 const CAR_MODE = typeof location !== 'undefined' && (new URLSearchParams(location.search).has('car') ||
   (() => { let v = null; try { v = localStorage.getItem('car_mode'); } catch (e) {} return v === '1' || (v !== '0' && /Tesla/i.test(navigator.userAgent)); })());
 if (typeof document !== 'undefined' && CAR_MODE) document.body.classList.add('car');
+// The Tesla browser reports < 900 CSS px wide, so the phone bottom sheet covered the map in the car: car mode always gets the
+// two-pane layout. Flip the inline stylesheet's breakpoints instead of duplicating every rule.
+const FORCE_WIDE = CAR_MODE && typeof innerWidth !== 'undefined' && innerWidth < 900;
+if (FORCE_WIDE) { document.body.classList.add('narrow'); try { for (const r of [...document.styleSheets].find(x => !x.href).cssRules) { if (!r.media) continue; const m = r.media.mediaText;
+  if (/min-width:\s*900px/.test(m)) r.media.mediaText = 'all'; else if (/max-width:\s*(899|600)px/.test(m)) r.media.mediaText = 'not all'; } } catch (e) {} }
 let posSrc = null;
 let reqSeq = 0; // monotonically increasing id for nearby/route queries; responses whose id != reqSeq are stale and ignored
 let last = null, lastT = 0, lastSrc = null, pendT = 0, carActive = false; // position pipeline state (see onFix)
@@ -503,7 +508,7 @@ function recentre() { // car fix when fresh, else the browser fix; same zoom; ca
   follow = CAR_MODE; userMoved = false; mv(() => map.setView([f.latitude, f.longitude], null)); if (CAR_MODE) updateCarOnMap(); syncRec();
 }
 function sheetInit() { // phone (< 900 px): main = frosted bottom sheet with 3 snaps. Drag the handle / head, or the list while it sits at scrollTop 0 (downward). Wide: a plain floating panel.
-  const sh = document.querySelector('main'), gr = $('grab'), mq = matchMedia('(max-width:899px)'), PEEK = 96, HEAD = '#grab,#seg,#msg';
+  const sh = document.querySelector('main'), gr = $('grab'), mq = FORCE_WIDE ? {matches: false, addEventListener() {}} : matchMedia('(max-width:899px)'), PEEK = 96, HEAD = '#grab,#seg,#msg';
   let ys = {}, curY = 0, cur = 'half', st = null, just = false;
   const phone = () => mq.matches, near = y => Object.keys(ys).reduce((b, k) => Math.abs(ys[k] - y) < Math.abs(ys[b] - y) ? k : b, 'half');
   function snap(name, instant) { ys = {full: 0, half: Math.max(0, sh.offsetHeight - Math.round(innerHeight * .5)), peek: sh.offsetHeight - PEEK}; cur = name; sh.dataset.snap = name;
@@ -1120,7 +1125,7 @@ function fitChips() { // never clip chip line 2: drop 'Recommended' first on nar
 if (typeof window !== 'undefined') window.addEventListener('resize', fitChips);
 let liftedFor = null; // trip object already lifted to: only a fresh plan moves the sheet, never a re-render
 function liftPlan() { // phone: after Plan route lift the sheet to full and scroll the Trip plan card to the top of it
-  const lk = tripLegs || trip, p = $('plan'); if (!lk || planFrozen || !p || p.style.display === 'none' || lk === liftedFor || !window.__sheet || !matchMedia('(max-width:899px)').matches) return;
+  const lk = tripLegs || trip, p = $('plan'); if (!lk || planFrozen || !p || p.style.display === 'none' || lk === liftedFor || !window.__sheet || FORCE_WIDE || !matchMedia('(max-width:899px)').matches) return;
   liftedFor = lk; window.__sheet.snap('full'); requestAnimationFrame(() => { const m = document.querySelector('main'); m.scrollTop = Math.max(0, p.offsetTop - $('grab').offsetHeight - 4); });
 }
 function renderPlan() {
@@ -1622,7 +1627,7 @@ if (typeof document !== 'undefined') {
   syncClear(); restorePlan(); window.addEventListener('online', () => renderPlan()); window.addEventListener('offline', () => renderPlan());
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // not on localhost tests (http)
   $('pinbtn').onclick = setPin;
-  const cl = $('carlink'); cl.textContent = 'Car mode: ' + (CAR_MODE ? 'on' : 'off');
+  const cl = $('carlink'); cl.textContent = 'Car mode: ' + (CAR_MODE ? 'on' : 'off') + ' · screen ' + innerWidth + '×' + innerHeight; // size readout: the car's real viewport is only known from a photo
   cl.onclick = e => { e.preventDefault(); try { localStorage.setItem('car_mode', CAR_MODE ? '0' : '1'); } catch (x) {}
     location.href = location.pathname + location.search.replace(/([?&])car(=[^&]*)?(&|$)/, (m, p, v, n) => n ? p : '').replace(/[?&]$/, ''); };
   const msg = $('msg');
