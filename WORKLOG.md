@@ -11,6 +11,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 — streamlined sending: once a destination is entered/planned (car mode, PIN set) the DESTINATION is sent to the Tesla first, in one go, automatically; each charger stop sent afterwards is just a stop (per-stop send unchanged). Code only; deploy tomorrow
 - [ ] 2026-12-30 — hands-free next stop: when telemetry shows charging ended (cable disconnected / no longer charging) the next charger is pushed to the Tesla automatically, no tap. Build + test on recorded telemetry; DO NOT DEPLOY until Sol says (Cloudflare credits near limit today; trip in progress)
 - [ ] 2026-12-30 — audit Worker Cloudflare usage (requests, KV writes, cron) and cut what is not needed; report what is near the free-tier limit
 - [ ] 2026-12-30 — map: show the driving path stop-to-stop (1→2→3→4) clearly — leg-coloured route segments + a connector from the route to each off-route stop pin. PRIORITY: do first
