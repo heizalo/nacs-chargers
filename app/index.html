@@ -386,7 +386,14 @@ body.car #locbtn{width:44px;height:44px;padding:0}
 body.car #nextbar{min-height:56px;gap:16px;padding:8px 16px}body.car #nextbar .nb-n{font-size:22px}body.car #nextbar .nb-m{font-size:16px}body.car #nextbar button{min-width:120px;min-height:56px}
 @media(min-width:900px){#nextbar{top:8px;margin-top:8px}}
 body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.hasnext h1{top:var(--nbh,60px)}}
-.tl-item{scroll-margin-top:96px}.tl-item.isdone{opacity:.5}
+.tl-item{scroll-margin-top:96px}.tl-item.isdone{opacity:.6}
+/* reached stops: one tappable line */
+.tl-item.collapsed{padding-bottom:10px}button.tl-dl{display:block;width:100%;min-height:var(--hs);height:auto;padding:4px 0;background:none;color:var(--sec);font-size:var(--t3,14px)!important;font-weight:500;text-align:left;white-space:normal;overflow-wrap:anywhere}body.car button.tl-dl{padding:4px 0}
+/* Re-plan next to the restored pill: compact secondary, same height and type size as .spill */
+#replanfrozen,body.car #replanfrozen{height:var(--hl);min-height:var(--hl);padding:0 12px;font-size:var(--t3,12px)!important;font-weight:600;border-radius:999px;line-height:1}
+/* optimizer + CCS toggle: side by side, CCS wraps under the segmented control when narrow */
+.tl-modebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}.tl-modebar #planmode{flex:1 1 240px;min-width:0;margin:0}
+label.tl-ccs{display:inline-flex;align-items:center;gap:8px;min-height:var(--hs);padding:0 12px;border-radius:999px;background:var(--fill);color:var(--fg);font-size:var(--t3,14px);white-space:nowrap;cursor:pointer}label.tl-ccs input{width:20px;height:20px;margin:0;accent-color:var(--acct)}body.car label.tl-ccs{min-height:var(--hp);font-size:16px}body.car label.tl-ccs input{width:28px;height:28px}
 #offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
 .prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
 body.car.narrow main{zoom:.8;width:clamp(360px,calc(50vw / .8),520px);padding:0 14px} /* Tesla browser < 900 px: forced two-pane, panel scaled down; 360-520 px wide (x.8) so the map keeps ~half the screen yet cards have room */
