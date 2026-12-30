@@ -32,7 +32,7 @@ const MOCK = String.raw`(()=>{const f=window.fetch;window.__sends=[];window.__re
   }
   return f.apply(this,arguments)}})()`;
 await send('Page.enable'); await send('Page.addScriptToEvaluateOnNewDocument', {source: `(()=>{const f=fetch;window.fetch=function(u,o){return String(u).includes('/vcp/status')?Promise.resolve(new Response('{"ok":true,"paired":false}',{status:200,headers:{'Content-Type':'application/json'}})):f.apply(this,arguments)}})()`}); await send('Page.addScriptToEvaluateOnNewDocument', {source: MOCK}); // vcp/status mocked: unpaired -> 'pair the virtual key' hint // /car /send /trip /prices /status /terrain /selftest mocked (copied from next_test.mjs)
-const CHECKJS = `(()=>{const M=document.querySelector('main'),m=M.getBoundingClientRect(),bad=[];for(const e of document.querySelectorAll('#swapui *')){const r=e.getBoundingClientRect();if(r.width&&(r.right>m.right+1||r.left<m.left-1))bad.push(e.className+' R'+Math.round(r.right));}if(M.scrollWidth>M.clientWidth)bad.push('main scroll');return bad})()`;
+const CHECKJS = `(()=>{const M=document.querySelector('main').getBoundingClientRect(),P=document.querySelector('.swap-card'),B=document.querySelector('.swap-bar'),map=document.getElementById('map').getBoundingClientRect(),bad=[];if(document.querySelector('main #swapui'))bad.push('swap UI inside panel');for(const [n,e] of [['card',P],['bar',B]]){if(!e){bad.push(n+' missing');continue}const r=e.getBoundingClientRect();if(r.left<map.left-1||r.right>map.right+1||r.top<map.top-1||r.bottom>map.bottom+1)bad.push(n+' outside map');if(innerWidth>=900||document.body.classList.contains('narrow')){if(r.left<M.right-1&&r.right>M.left&&r.top<M.bottom&&r.bottom>M.top)bad.push(n+' overlaps panel')}}const bs=[...document.querySelectorAll('.swap-go,.swap-no,.swap-cx')].filter(b=>b.getBoundingClientRect().height<44);if(bs.length)bad.push('small buttons');return bad})()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms)), ev = async e => (await send('Runtime.evaluate', {expression: e, awaitPromise: true, returnByValue: true})).result.value;
 fs.mkdirSync('evidence', {recursive: true});
 for (const [W, H, name] of [[720, 1000, 'car720'], [1200, 800, 'car1200']]) {
@@ -47,7 +47,7 @@ for (const [W, H, name] of [[720, 1000, 'car720'], [1200, 800, 'car1200']]) {
   await ev(`document.querySelectorAll('.swap-pin')[0].click()`); await sleep(500);
   const card = await ev(`(document.querySelector('.swap-card')||{innerText:''}).innerText`);
   await ev(`document.querySelector('main').scrollTop=0`); await sleep(300);
-  const sc = await send('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync('evidence/mapswap_' + name + '.png', Buffer.from(sc.data, 'base64'));
+  const sc = await send('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync('evidence/mappop_' + name.replace('car1200','1200') + '.png', Buffer.from(sc.data, 'base64')); fs.writeFileSync('evidence/mapswap_' + name + '.png', Buffer.from(sc.data, 'base64'));
   const chk = await ev(CHECKJS);
   await ev(`[...document.querySelectorAll('.swap-go')].map(b=>b.click())`); await sleep(2500);
   const id1 = await ev(`planNow[0].id`), nb1 = await ev(`(document.getElementById('nextbar')||{innerText:''}).innerText`), left = await ev(`!document.getElementById('swapui')`);

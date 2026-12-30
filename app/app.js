@@ -449,7 +449,7 @@ function leafletEngine() {
   return {name: 'leaflet', raw: m,
     setView: (ll, z) => m.setView(ll, z == null ? m.getZoom() : z, {animate: false}), getZoom: () => m.getZoom(), getCenter: () => m.getCenter(),
     inView: ll => m.getBounds().contains(ll), panTo: ll => m.panTo(ll), fit: pts => { const i = insets(); m.fitBounds(pts, {paddingTopLeft: [40 + i.l, 40], paddingBottomRight: [40, 40 + i.b], animate: false}); },
-    onUser: cb => m.on('zoomstart dragstart', cb), onTap: cb => m.on('click', cb), destroy: () => m.remove(),
+    px: ll => m.latLngToContainerPoint(ll), onMove: cb => m.on('move zoom', cb), onUser: cb => m.on('zoomstart dragstart', cb), onTap: cb => m.on('click', cb), destroy: () => m.remove(),
     group() { const g = L.layerGroup().addTo(m); return {
       clear: () => g.clearLayers(), line: (pts, o) => L.polyline(pts, o).addTo(g),
       html(ll, html, n, o = {}) { const l = L.marker(ll, {icon: icon(html, n), interactive: !!o.click, keyboard: false, zIndexOffset: o.z || 0}).addTo(g);
@@ -481,6 +481,7 @@ function mapkitEngine() {
       m.setRegionAnimated(region([(a + b) / 2 - i.b / (2 * H) * dLa, (c + d) / 2 - i.l / (2 * W) * dLo], new mapkit.CoordinateSpan(dLa, dLo)), false); },
     onUser(cb) { const f = () => { if (Date.now() - lastInput < 1500) cb(); }; ['region-change-start', 'scroll-start', 'zoom-start'].forEach(t => m.addEventListener(t, f)); },
     onTap(cb) { try { m.addEventListener('single-tap', cb); } catch (e) {} }, // background tap (unverified on the real MapKit engine)
+    px(ll) { const p = m.convertCoordinateToPointOnPage(C(ll)), r = el.getBoundingClientRect(); return {x: p.x - scrollX - r.left, y: p.y - scrollY - r.top}; }, onMove(cb) { try { m.addEventListener('region-change-end', cb); m.addEventListener('scroll-end', cb); m.addEventListener('zoom-end', cb); } catch (e) {} }, // popup anchor (unverified on the real MapKit engine)
     destroy: () => m.destroy(),
     group() { const g = {a: [], o: []}; return {
       clear() { m.removeAnnotations(g.a); m.removeOverlays(g.o); g.a = []; g.o = []; },
@@ -522,7 +523,7 @@ const $ = id => document.getElementById(id);
 
 function setEngine(e) { // install an engine and replay what was drawn before it was ready (or before a fallback)
   map = e; layer = e.group(); topLayer = e.group(); planLayer = e.group(); carMk = null; follow = CAR_MODE; fitNext = true;
-  e.onTap(() => leaveSwap());
+  e.onTap(() => leaveSwap()); e.onMove(() => swapPlace());
   e.onUser(() => { if (progr) return; userMoved = true; follow = false; syncRec(); });
   window.__mapEngine = e.name; window.__mapReady = true; syncRec();
   if (lastDraw) drawMap(...lastDraw); drawPlan(); updateCarOnMap();
@@ -1494,13 +1495,14 @@ function drawSwap() {
   const it = swapMode && planItems.find(x => x.key === swapMode.key); if (!it) { swapMode = null; return; }
   const skip = new Set([it.c.id, ...planNow.map(c => c.id)]), cands = swapCandidates(cur, it.ll, skip, swapMode.scope), pk = cands.find(x => x.s.id === swapMode.pick);
   cands.forEach(x => planLayer.html([x.s.latitude, x.s.longitude], `<div class="swap-pin${pk && pk.s.id === x.s.id ? ' on' : ''}"></div>`, CAR_MODE ? 34 : 26, {z: 800, tip: networkLabel(x.s.ev_network) + ' · ' + displayName(x.s.station_name, x.s.ev_network), click: () => { swapMode.pick = x.s.id; drawPlan(); }}));
-  const p = $('plan'), u = document.createElement('div'); u.id = 'swapui'; p.prepend(u);
+  const u = document.createElement('div'); u.id = 'swapui'; document.body.append(u); // lives over the MAP (position:fixed), never in the left panel
   const bar = mk(u, 'div', 'swap-bar'); mk(bar, 'span', 'swap-t', `Near Stop ${it.n}`);
-  [[10, 'within 10 mi'], ['all', 'all along route']].forEach(([v, lab]) => { const b = mk(bar, 'button', 'sec swap-tg' + (swapMode.scope === v ? ' on' : ''), lab); b.type = 'button'; b.onclick = () => { swapMode.scope = v; swapMode.pick = null; drawPlan(); }; });
+  [[10, 'within 10 mi'], ['all', 'all']].forEach(([v, lab]) => { const b = mk(bar, 'button', 'sec swap-tg' + (swapMode.scope === v ? ' on' : ''), lab); b.type = 'button'; b.onclick = () => { swapMode.scope = v; swapMode.pick = null; drawPlan(); }; });
   mk(bar, 'span', 'swap-n', `${cands.length} shown`);
   const x = mk(bar, 'button', 'sec swap-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Leave swap mode'); x.onclick = leaveSwap;
-  if (!pk) return;
+  if (!pk) return swapPlace();
   const swapScope = swapMode.scope, st = statusOf(pk.s), card = mk(u, 'div', 'swap-card'), sent = isSent(it.key);
+  const cx = mk(card, 'button', 'sec swap-cx', '×'); cx.type = 'button'; cx.setAttribute('aria-label', 'Close'); cx.onclick = () => { swapMode.pick = null; drawPlan(); };
   mk(card, 'div', 'swap-ct', `${displayName(pk.s.station_name, pk.s.ev_network)} · ${networkLabel(pk.s.ev_network)} · ${st.trusted === true ? 'verified' : 'unverified'} · ${pk.d.toFixed(1)} mi from Stop ${it.n}`);
   mk(card, 'div', 'swap-cq', sent ? `Stop ${it.n} was already sent to the car. Replace it?` : `Use instead of Stop ${it.n}?`);
   if (swapMode.err) mk(card, 'div', 'swap-err', swapMode.err);
@@ -1508,6 +1510,18 @@ function drawSwap() {
   go.onclick = () => { const id = pk.s.id, k = `${it.leg}:${it.idx}`; swapMode = null; doSwap(it, id, true);
     if (!planNow.some(c => c.id === id)) { swaps.delete(k); swapMode = {key: it.key, scope: swapScope, pick: id, err: 'Out of range — the car cannot reach it above the floor.'}; renderPlan(); } };
   no.onclick = () => { swapMode.pick = null; drawPlan(); };
+  swapPlace();
+}
+function swapPlace() { // bar: top of the free map (wide) / just above the sheet (phone); card: above or below the picked pin, clamped inside the free map area
+  const u = $('swapui'), bar = u && u.querySelector('.swap-bar'); if (!bar || !map) return;
+  const r = $('map').getBoundingClientRect(), i = insets(), wide = innerWidth >= 900 || FORCE_WIDE, L0 = Math.max(r.left, i.l) + 8, R0 = r.right - 8, T0 = r.top + 8, B0 = r.bottom - i.b - 8;
+  bar.style.maxWidth = (R0 - L0 - 64) + 'px'; bar.style.left = L0 + 'px'; if (wide) bar.style.top = T0 + 'px'; else bar.style.bottom = (innerHeight - B0) + 'px';
+  const card = u.querySelector('.swap-card'), it = swapMode && planItems.find(x => x.key === swapMode.key), pk = swapMode && swapMode.pick; if (!card || !it) return;
+  const s = cur.find(c => c.id === pk); if (!s) return;
+  const p = map.px([s.latitude, s.longitude]), x = r.left + p.x, y = r.top + p.y, w = Math.min(CAR_MODE ? 360 : 300, R0 - L0), gap = (CAR_MODE ? 17 : 13) + 8;
+  card.style.width = w + 'px'; const h = card.offsetHeight, bb = bar.getBoundingClientRect(), top0 = wide ? bb.bottom + 8 : T0, bot0 = wide ? B0 : bb.top - 8;
+  let t = y - gap - h; if (t < top0) t = y + gap; t = Math.max(top0, Math.min(t, bot0 - h));
+  card.style.left = Math.max(L0, Math.min(x - w / 2, R0 - w)) + 'px'; card.style.top = t + 'px';
 }
 function drawPlan() { // numbered stop markers + destination pins on the map; every other charger stays small and dim
   if (!map) return;
