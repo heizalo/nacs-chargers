@@ -199,7 +199,11 @@ async function chargepoint(env, budget, q) {
   });
   o.fetched_at = new Date(j._t).toISOString();
   o._cached = hit;
-  if (o.price_kwh == null) { o.notes = 'ChargePoint reports no per-kWh energy fee (' + JSON.stringify(sp.energyFee || null).slice(0, 120) + '). ' + o.notes; o.source = 'live'; }
+  const perMin = ef && /^MIN/i.test(String(ef.unit || '')) && ef.amount > 0 ? r2(ef.amount) : null;
+  if (perMin != null) {   // per-minute billing (e.g. MOBY Atlanta $0.35/min): surface the real fee as a minute tier; the page renders $/min
+    o.tiers = [{price_min: perMin, label: 'per minute'}];
+    o.notes = 'Billed $' + perMin.toFixed(2) + ' per minute, not per kWh. ' + o.notes;
+  } else if (o.price_kwh == null) { o.notes = 'ChargePoint reports no per-kWh energy fee (' + JSON.stringify(sp.energyFee || null).slice(0, 120) + '). ' + o.notes; o.source = 'live'; }
   return o;
 }
 
@@ -526,7 +530,7 @@ async function priceCore(env, q, budget) {
   const stateTyp = typ && typ.scope === 'state' ? typ : null;
   const typState = x => blank({price_kwh: x.price, session_fee: t && t.session || null, source: 'typical', source_url: 'https://afdc.energy.gov/stations/',
     notes: `typical for ${x.state} from ${x.n} AFDC sites (median posted $/kWh)` + (err ? ` Live lookup failed: ${err}.` : '')});
-  if (out && out.live && out.price_kwh == null && (stateTyp || (t && t.kwh != null))) {
+  if (out && out.live && out.price_kwh == null && !(out.tiers && out.tiers.some(x => x.price_min > 0)) && (stateTyp || (t && t.kwh != null))) {   // a real per-minute fee is an actual price: never overlay a typical $/kWh on it
     // live station without per-kWh fee: keep live ports, add typical price
     const f = stateTyp ? typState(stateTyp) : {price_kwh: t.kwh, source_url: t.url, notes: `No per-kWh fee returned; showing typical (${t.asof}).`};
     out.price_kwh = f.price_kwh; out.source = 'typical'; out.source_url = f.source_url;
