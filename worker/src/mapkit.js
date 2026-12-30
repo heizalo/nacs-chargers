@@ -14,9 +14,10 @@ export async function mint(env, origin, nowMs = Date.now()) {
 }
 
 export async function mapkitToken(env, origin, nowMs = Date.now()) {
-  const c = JSON.parse((await env.TOKENS.get('mapkit_token')) || 'null');
+  const key = 'mapkit_token:' + origin; // one cached token per page origin (token carries the origin claim)
+  const c = JSON.parse((await env.TOKENS.get(key)) || 'null');
   if (c && c.token && c.expires_at - nowMs > MIN_LEFT * 1000) return c;
   const t = await mint(env, origin, nowMs);
-  await env.TOKENS.put('mapkit_token', JSON.stringify(t));
+  await env.TOKENS.put(key, JSON.stringify(t));
   return t;
 }

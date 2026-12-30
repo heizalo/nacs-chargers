@@ -9,11 +9,13 @@ import {sendNav, status as vcpStatus, waypointString, placeIdCached, PAIRED_KEY}
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
+const ORIGINS = new Set([ORIGIN, 'https://nacs-chargers.pages.dev']); // GitHub Pages primary + Cloudflare Pages mirror (GitHub's runner queue stalled for hours on 2026-12-30)
+const allowed = o => ORIGINS.has(o);
 const AUTH = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
 const API = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 
 const cors = o => ({
-  'Access-Control-Allow-Origin': o === ORIGIN ? ORIGIN : 'null',
+  'Access-Control-Allow-Origin': allowed(o) ? o : 'null',
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, x-pin',
   'Access-Control-Max-Age': '86400',
@@ -253,8 +255,8 @@ export default {
     }
     if (url.pathname === '/mapkit_token') { // MapKit JS JWT, no PIN; only for the Pages origin (the JWT's origin claim pins it too)
       if (req.method !== 'GET') return json({ok: false, error: 'GET required'}, 405, origin);
-      if (origin !== ORIGIN) return json({ok: false, error: 'origin not allowed'}, 403, origin);
-      try { const t = await mapkitToken(env, ORIGIN); return json({token: t.token, expires_at: t.expires_at}, 200, origin); }
+      if (!allowed(origin)) return json({ok: false, error: 'origin not allowed'}, 403, origin);
+      try { const t = await mapkitToken(env, origin); /* token origin must match the page's origin */ return json({token: t.token, expires_at: t.expires_at}, 200, origin); }
       catch (e) { return json({ok: false, error: 'mapkit unavailable'}, 500, origin); }
     }
     if (url.pathname === '/terrain') {

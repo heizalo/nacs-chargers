@@ -692,6 +692,7 @@ try {
     await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");
     await send('Page.navigate', { url: carUrl }); await sleep(6500);
     await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(3000);
+    for (let k = 0; k < 40 && /Routing|Finding|Planning|Looking/.test(await ev("document.getElementById('msg').textContent")); k++) await sleep(1000);   // route must finish before the car snapshots (its completion clears swaps)
     const snap = (b, o) => `carData={ok:true,state:'online',stale:false,battery_level:${b},odometer:${o},lat:28.54,lon:-81.38,gps_ts:Date.now(),ts:Date.now()};renderCar();renderPlan();`;
     await ev("carBusy=true;" + snap(45, 1000)); await sleep(14000); await ev(snap(45, 1000)); await sleep(500);   // base = 45% @ 1000 mi (carBusy blocks any real refresh)
     const A = await ev(snap(34, 1030) + "[document.getElementById('tripsofar')?.innerText||'', !!document.getElementById('adaptban')]");
@@ -702,6 +703,27 @@ try {
     console.log('ADAPT e2e:', JSON.stringify({ A, B, C, D }));
     const adOk = /^Trip so far: 2\d\d Wh\/mi \(plan 280\)$/.test(A[0]) && A[1] === false && /^Trip so far: 375 Wh\/mi \(plan 280\)$/.test(B[0]) && C[2] === ids0 && /Consumption higher than planned — (Stop \d+|Destination) arrival -?\d+%/.test(C[1]) && D[0] === false && /plan 825/.test(D[1]);
     console.log(adOk ? 'ADAPT E2E OK' : 'ADAPT E2E FAIL');
+  }
+  { // RETARGET E2E (car mode, /car mocked by setting carData in the page; never leaves the page): ~+43% observed consumption makes Stop 1 unreachable -> auto swap + 'Rerouted:' banner + Undo
+    await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1'); localStorage.car_dest='10'");
+    await send('Page.navigate', { url: carUrl }); await sleep(6500);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(3000);
+    const snap = (b, o) => `carData={ok:true,state:'online',stale:false,battery_level:${b},odometer:${o},lat:28.54,lon:-81.38,gps_ts:Date.now(),ts:Date.now()};renderCar();renderPlan();`;
+    await ev("window.__lg=[];for(const m of ['clear','delete','set']){const o=swaps[m].bind(swaps);swaps[m]=(...a)=>{__lg.push(m+':'+String(a[0])+' '+new Error().stack.split('\\n')[2].trim().slice(-40));return o(...a)}}");
+    await ev("carBusy=true;" + snap(90, 1000)); await sleep(20000); await ev(snap(90, 1000)); await sleep(500);   // base = 90% @ 1000 mi
+    const ids0 = await ev("planNow.map(c=>c.id).join()");
+    await ev(snap(79, 1020)); await sleep(1500);   // 11% over 20 mi = 412 Wh/mi
+    console.log('RETARGET diag:', await ev("JSON.stringify([window.__lg,swaps.size,[...retargeted],!!rerouted,typeof whOverride==='number'?whOverride:null,JSON.stringify(adaptState)])"));
+    const R = await ev("[document.getElementById('reroutedban')?.innerText||'', planNow.map(c=>c.id).join(), (document.getElementById('nextbar')||{textContent:''}).textContent, planNow[0]&&planNow[0].name, !!document.getElementById('adaptreplan')]");
+    await ev("document.getElementById('reroutedundo')?.click()"); await sleep(1500);
+    const U = await ev("[!!document.getElementById('reroutedban'), planNow.map(c=>c.id).join(), !!document.getElementById('adaptreplan')]");
+    await ev(snap(79, 1020)); await sleep(1500);   // once per stop: the same bad stop is not swapped again
+    const A = await ev("[!!document.getElementById('reroutedban'), planNow.map(c=>c.id).join()]");
+    console.log('RETARGET e2e:', JSON.stringify({ ids0, R, U, A }));
+    const rtOk = /^Rerouted: Stop 1 → .+ — .+ would have arrived at \d+%\nUndo$/.test(R[0]) && R[1] !== ids0 && R[1].split(',').length === ids0.split(',').length && R[2].includes((R[0].match(/→ (.+?) — /) || [])[1] || '\u0000')
+      && U[0] === false && U[1] === ids0 && U[2] === true && A[0] === false && A[1] === ids0;
+    console.log(rtOk ? 'RETARGET E2E OK' : 'RETARGET E2E FAIL');
+    await ev("localStorage.removeItem('car_dest')");
   }
   { // PACE E2E + RATE (car mode, /car mocked by setting carData + trackBase in the page; snapshot ts are synthetic and never leave the page)
     await ev("localStorage.removeItem('__terr'); localStorage.tesla_pin='000000'; localStorage.removeItem('car_batt'); localStorage.removeItem('plan_v1')");

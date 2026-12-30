@@ -11,6 +11,9 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 — car plan screen: add the CCS option inside the Trip plan card (Adjust) too
+- [ ] 2026-12-30 — car side panel: names/labels spill out of their boxes (photo) — fix text overflow
+- [ ] 2026-12-30 — analyse the car's telemetry log: actual Wh/mi vs the planner's assumption (car seems to use more than calculated); report findings
 - [ ] 2026-12-30 — use telemetry (actual battery drain) to re-estimate arrival %, and when the planned stop is no longer reachable above the floor, automatically re-target to the closest reachable charger instead of just warning (page car mode + Worker trip mode)
 - [ ] 2026-12-30 — split-screen car browser (half the Tesla screen): the map/route must fit inside the visible viewport beside the panel
 - [x] 2026-12-30 — car screen: info/list covers the map in the Tesla browser; move it to a LEFT side panel with smaller text so the map stays visible (ponytail; phone layout unchanged; no working button/control changes). Awaiting Sol's in-car photos.

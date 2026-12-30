@@ -1,7 +1,7 @@
 // Pure charging-plan math checks. node app/plan_test.mjs  (prints PLAN OK)
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-const { hopFactor, terrainSummary, tripObserved, adaptStops, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, dayMatch, parkCost, optimizePlans, evalPlan, tradeoffText, BEAM, MODE_TV, TIME_VALUE } = createRequire(import.meta.url)('./app.js');
+const { hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, reachableMiles, pickStops, chargeMinutes, socAfter, planCharging, costForStop, rateNow, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, dayMatch, parkCost, optimizePlans, evalPlan, tradeoffText, BEAM, MODE_TV, TIME_VALUE } = createRequire(import.meta.url)('./app.js');
 const near = (a, b, e = 0.5) => assert.ok(Math.abs(a - b) <= e, `${a} !~ ${b}`);
 const o = { whPerMi: 300, kwh: 75, reserve: 10 };            // 300 Wh/mi * 100 mi = 30 kWh = 40% of 75
 near(socAfter(100, 90, 300, 75), 50);
@@ -249,4 +249,19 @@ console.log('PACE OK');
   assert.ok(!run([mkC('x', 190, 0, 0.4, 150)], 15).balanced.plan.feasible);
   assert.equal(MODE_TV.fastest, 60); assert.equal(MODE_TV.cheapest, 3); assert.equal(TIME_VALUE, 15);
   console.log(`OPT: stops ${worst} max, runs ${big.stats.runs}, pool ${big.stats.plans}, cands/slot ${big.stats.maxCands}`); console.log('OPT OK');
+}
+
+{ // RETARGET: pure replacement choice for a stop that fails at the observed Wh/mi
+  const T = (id, mile, trusted = true) => ({ id, name: id, mile, off: 0, kw: 150, nacs: true, trusted });
+  const st = (id, mile, extra = {}) => ({ id, mile, off: 0, arrive: 30, chargeTo: 80, ...extra });
+  const S = { kwh: 75, floor: 20, ceiling: 80, destFloor: 10, miles: 300 }, a = { whMi: 378, pos: 10, soc: 50 }; // 378 Wh/mi = 0.504 %/mi
+  // car at mile 10 with 50%: reach floor after 59 mi. bad stop at mile 90; next stop at 130.
+  const mk = bk => [st('bad', 90, { backup: bk }), st('nx', 130)];
+  const cs = [T('bk', 55), T('a', 30), T('b', 50), T('far', 80), T('un', 20, false), T('bad', 90), T('nx', 130)];
+  assert.equal(retargetPick(mk({ id: 'bk' }), 1, a, cs, S), 'bk');                         // backup reachable -> backup
+  assert.equal(retargetPick(mk({ id: 'far' }), 1, a, cs, S), 'a');                          // backup beyond reach -> nearest reachable verified ahead (unverified 'un' skipped)
+  assert.equal(retargetPick(mk(null), 1, a, cs.filter(c => c.id !== 'a'), S), 'b');         // no backup: nearest of what is left
+  assert.equal(retargetPick(mk(null), 1, a, [T('far', 80), T('un', 20, false)], S), null);  // nothing reachable -> null
+  assert.equal(retargetPick(mk(null), 1, { ...a, soc: 22 }, cs, S), null);                 // already near the floor: nothing within reach
+  console.log('RETARGET OK');
 }
