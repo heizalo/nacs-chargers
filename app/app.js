@@ -1069,7 +1069,11 @@ function planPill(s) { // status dot + one word: Online · 6 free | Verified | U
 }
 function tlSend(it, next) { // this row's own Send; the first unsent row is the highlighted one (#plansend)
   const w = document.createElement('div'); w.className = 'tl-sendw';
-  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e); return w; }
+  if (it.sent) { const e = document.createElement('span'); e.className = 'tl-sent'; e.textContent = '✓ ' + (sentAt.has(it.key) ? 'Sent ' + sentAt.get(it.key) : 'Sent'); w.append(e);
+    if (hasPin()) { const st = document.createElement('span'), r = btn('Resend', null); st.className = 'sendst'; r.className = 'tl-send sec tl-resend'; r.dataset.key = it.key; r.setAttribute('aria-label', 'Send ' + it.label + ' to car again'); // the car sometimes drops a nav push; a sent stop stays resendable
+      if (inflight.has(it.key)) { r.disabled = true; r.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
+      r.onclick = () => sendRow(it, r, st, 'Resend'); w.append(r, st); }
+    return w; }
   const st = document.createElement('span'), b = btn('Send', null); st.className = 'sendst'; b.className = 'tl-send' + (next ? ' next' : ' sec'); b.dataset.key = it.key; b.dataset.sid = it.c ? String(it.c.id) : '';
   if (next) b.id = 'plansend'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
   if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; st.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
@@ -1179,7 +1183,7 @@ function renderNext() {
   const t = mk0(bar, 'div', 'nb-t'); mk0(t, 'div', 'nb-k', 'Next stop');
   mk0(t, 'div', 'nb-n', it.kind === 'stop' ? `Stop ${it.n} · ${displayName(it.c.name, it.c.s.ev_network)}` : it.name).id = 'nextname';
   const m = mk0(t, 'div', 'nb-m', nextMeta(it)); m.id = 'nextmeta';
-  if (it.sent) { mk0(bar, 'span', 'tl-sent', '✓ Sent'); const d = mk0(bar, 'button', 'sec', 'Done'); d.id = 'nextdone'; d.type = 'button'; d.setAttribute('aria-label', 'Mark ' + it.label + ' as done'); d.onclick = () => { markDone(it.key); renderPlan(); }; }
+  if (it.sent) { mk0(bar, 'span', 'tl-sent', '✓ Sent'); if (hasPin()) { const st = mk0(bar, 'span', 'sendst'), r = mk0(bar, 'button', 'sec', 'Resend'); r.id = 'nextresend'; r.type = 'button'; r.setAttribute('aria-label', 'Send ' + it.label + ' to car again'); if (inflight.has(it.key)) { r.disabled = true; r.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); } r.onclick = () => sendRow(it, r, st, 'Resend'); } const d = mk0(bar, 'button', 'sec', 'Done'); d.id = 'nextdone'; d.type = 'button'; d.setAttribute('aria-label', 'Mark ' + it.label + ' as done'); d.onclick = () => { markDone(it.key); renderPlan(); }; }
   else if (hasPin()) { const st = mk0(bar, 'span', 'sendst'), b = mk0(bar, 'button', '', 'Send'); b.id = 'nextsend'; b.type = 'button'; b.setAttribute('aria-label', 'Send ' + it.label + ' to car');
     if (inflight.has(it.key)) { b.disabled = true; b.textContent = 'Sending…'; } else if (sendMsg.has(it.key)) { st.className = 'sendst err'; st.textContent = sendMsg.get(it.key); }
     b.onclick = () => sendRow(it, b, st, 'Send'); }
