@@ -126,3 +126,11 @@ Symptom of forgetting: job status "Script timed out after 3600s" and nothing in 
 ### Cloudflare free-tier audit (2026-12-30 UTC day, read via the GraphQL analytics API)
 - Today by 21:59 UTC: 658 KV writes (limit 1,000), 4,088 reads, 133 lists, 2,016 requests. Writes ran 60–153/h from 16:00 UTC, ≈ 1 per page-driven request (cron-only hours: 0–5/h). Trip mode itself is ≈ 12/h; the logger ≈ 6/h while the car is awake.
 - Likely first limit: KV writes. Page-side drivers (app/, not changed here): `loadPrices(cur)` every 30 s while visible, `recheckPlanned` every 10 min, `/car` refresh. Proposals: lengthen the 30 s price reload to ≥ 2 min; `SNAP_MS` 5 → 10 min in trip.js; stop `car()` writing `car_cache` when called by the logger.
+
+## Plan sync
+The car browser and the phone share one plan (stops, sent/done marks, plan settings: Wh/mi, kWh, floor, destination %, ceiling, CCS toggle, mode/advanced).
+- `GET /plan` → `{ok, plan, updated}` or 404; `PUT /plan` body `{plan, updated}` (client ms; body ≤ 64 KB, else 413). PIN-gated (`x-pin`), same CORS origins as `/send`. KV key `plan`; newest `updated` wins, an older PUT is ignored (`stored:false`), an identical plan is not rewritten.
+- Page: every `plan_v1` write goes through `writePlan()`; with a PIN set it debounces 3 s, then PUTs unless the plan is unchanged since the last push. On load and when the tab becomes visible (max once per 60 s) it GETs; a newer remote plan is applied through `restorePlan()` and a 5 s pill says "Plan updated from your other device". Offline or any error: silent, local copy wins. Car mode and the PIN never sync.
+- Quota: ≈ 1 KV write per plan change (planning, Sent, Done; settings ride along with the next plan save; a typical trip day ≈ 10–20), ≈ 1 KV read per device open or return to the tab. Limit is 1,000 writes/day.
+- Known limit: "Clear" removes the plan locally only; the other device keeps the old plan until a new one is planned.
+- Test: `node worker/plansync_test.mjs` (`PLANSYNC OK`); page `python3 app/test_smoke.py` (`PLANSYNC OK`), e2e `SYNC OK`.

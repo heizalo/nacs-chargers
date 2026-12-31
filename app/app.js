@@ -413,7 +413,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine};
+if (typeof module !== 'undefined') module.exports = {shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine, planMerge};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -1065,7 +1065,7 @@ const sentAt = new Map(); // row key ('leg:chargerId' | 'leg:dest') -> clock tim
 let planItems = [], planSel = null, planEdit = null, planAlt = null, planLayer = null; // planItems: stop/destination points for drawPlan(); planSel: focused row; planEdit: stop whose charge stepper is open
 const planIds = new Set();
 const fmtTot = min => { const m = Math.max(0, Math.round(min)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
-function markSent(key, ts = Date.now()) { sentAt.set(key, fmtTime(ts)); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
+function markSent(key, ts = Date.now()) { sentAt.set(key, fmtTime(ts)); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.sent = Object.fromEntries(sentAt); writePlan(sv); } } catch (e) {} }
 const isSent = key => sentAt.has(key);
 // Destination-first: a NEW plan in car mode with a PIN pushes the destination to the car once; per-stop sends then replace the nav target as before.
 function shouldAutoDest(o) { return !!(o && o.pin && o.car && !o.frozen && !o.sent && !o.tried && !o.off); } // function declaration: hoisted for the module.exports guard
@@ -1081,7 +1081,7 @@ function collapsedRow(done, expanded, firstNotDone, isDest) { return !!done && !
 function namedStop(n, name) { return name ? `Stop ${n} · ${name}` : `Stop ${n}`; }
 const planExp = new Set(); // done rows the user expanded this session (not persisted)
 function planJump(key) { planSel = key; planExp.add(key); renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
-function markDone(key) { planDone.add(key); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.done = [...planDone]; localStorage.setItem('plan_v1', JSON.stringify(sv)); } } catch (e) {} }
+function markDone(key) { planDone.add(key); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.done = [...planDone]; writePlan(sv); } } catch (e) {} }
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
   const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
   e.append(d, i.cls === 'off' ? 'Offline' : i.cls === 'on' ? 'Online' + (st.ports_available != null && st.ports_total > 0 ? ` · ${st.ports_available} free` : st.ports_total > 0 ? ` · ${st.ports_total} stalls` : '') : i.cls === 'afdc' ? 'Verified' : 'Unverified'); return e;
@@ -1259,7 +1259,30 @@ const SLIM_S = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', '
 function savePlan(items, totTxt, startSub, from) {
   if (!trip || planFrozen || !items.some(x => x.kind === 'dest') || items.some(x => x.kind === 'gap' || x.kind === 'note')) return;
   const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, backup: x.c.backup, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
-  try { localStorage.setItem('plan_v1', JSON.stringify({v: 1, ts: Date.now(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)})); syncClear(); } catch (e) {}
+  try { writePlan({v: 1, settings: planSettings(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)}); syncClear(); } catch (e) {}
+}
+// ---- plan sync: plan_v1 (+ plan settings) mirrors to the Worker so the car and the phone show the same plan. Newest `ts` wins; car mode and the PIN never sync. ----
+const PLAN_URL = 'https://tesla-send.heizalo.workers.dev/plan', PLAN_SET_KEYS = ['car_whmi', 'wh_manual', 'car_kwh', 'car_floor', 'car_dest', 'car_ceil', 'show_ccs', 'plan_adv_v1']; // plan_adv_v1 holds mode, ceiling-side advanced knobs
+function planSettings() { return Object.fromEntries(PLAN_SET_KEYS.map(k => [k, lsGet(k)])); }
+function planMerge(local, remote) { return remote && Number.isFinite(remote.updated) && !(local && local.ts >= remote.updated) ? 'remote' : 'local'; } // newer wins; equal or missing remote keeps local
+const planSig = sv => JSON.stringify({...sv, ts: 0});
+let planPushT = 0, planPushed = '', planPulledAt = 0;
+function writePlan(sv) { sv.ts = Date.now(); localStorage.setItem('plan_v1', JSON.stringify(sv)); planPushSoon(); }
+function planPushSoon() { if (typeof document === 'undefined' || !hasPin()) return; clearTimeout(planPushT); planPushT = setTimeout(planPush, 3000); }
+async function planPlay(method, body) { const ac = new AbortController(), to = setTimeout(() => ac.abort(), 6000); try { return await fetch(PLAN_URL, {method, headers: {'x-pin': lsGet('tesla_pin') || '', ...(body ? {'Content-Type': 'application/json'} : {})}, body, signal: ac.signal}); } finally { clearTimeout(to); } }
+async function planPush() { // skip when unchanged since the last push: every PUT that changes the plan costs one KV write
+  let sv = null; try { sv = JSON.parse(lsGet('plan_v1')); } catch (e) {} if (!sv || !hasPin() || planSig(sv) === planPushed) return;
+  try { const r = await planPlay('PUT', JSON.stringify({plan: sv, updated: sv.ts})); if (r.ok) planPushed = planSig(sv); } catch (e) {} // offline: local copy wins, next save retries
+}
+function syncPill(t) { const d = document.createElement('div'); d.id = 'syncpill'; d.textContent = t; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);max-width:90vw;z-index:9999;padding:8px 16px;border-radius:999px;background:#0071e3;color:#fff;font:600 14px system-ui;box-shadow:0 2px 12px #0006'; document.body.append(d); setTimeout(() => d.remove(), 5000); }
+function planApply(remote) { // same path as a reload: write plan_v1, then restorePlan()
+  const sv = {...remote.plan, ts: remote.updated}; try { Object.entries(sv.settings || {}).forEach(([k, v]) => { if (!PLAN_SET_KEYS.includes(k)) return; if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }); localStorage.setItem('plan_v1', JSON.stringify(sv)); } catch (e) { return; }
+  planPushed = planSig(sv); showCcs = lsGet('show_ccs') === '1'; { const c = $('ccs'); if (c) c.checked = showCcs; } restorePlan(); syncPill('Plan updated from your other device');
+}
+async function planPull(force) {
+  if (!hasPin() || (!force && Date.now() - planPulledAt < 60000)) return; planPulledAt = Date.now();
+  try { const r = await planPlay('GET'); if (!r.ok) return; const j = await r.json(); let loc = null; try { loc = JSON.parse(lsGet('plan_v1')); } catch (e) {}
+    if (planMerge(loc, j) === 'remote' && j.plan && j.plan.v === 1) planApply(j); } catch (e) {} // offline / bad reply: silent, local wins
 }
 function replanFrozen() { const r = planFrozen && planFrozen.redo; if (!r || !r.dests.length) return; pendingOff.forEach((st, id) => statMap.set(id, st)); pendingOff.clear(); $('from').value = r.from; $('dest').value = r.dests[0]; $('legs').textContent = ''; r.dests.slice(1).forEach(addLegInput); (r.dests.length > 1 ? runTrip(r.from, r.dests) : runRoute(r.from, r.dests[0])); }
 function restorePlan() { // load: show the saved plan (not recomputed) until the user plans again
@@ -1703,7 +1726,7 @@ if (typeof document !== 'undefined') {
   $('addleg').onclick = () => addLegInput('').focus(); $('cleartrip').onclick = clearTrip;
   $('sortd').onclick = () => setSort('distance'); $('sortp').onclick = () => setSort('price'); setSort(sortMode);
   try { const sv = JSON.parse(lsGet('trip_v1')); if (sv && sv.dests && sv.dests.length > 1) { $('from').value = sv.from || ''; $('dest').value = sv.dests[0]; sv.dests.slice(1).forEach(addLegInput); } } catch (e) {} // saved trip: inputs restored, press Plan route
-  syncClear(); restorePlan(); window.addEventListener('online', () => renderPlan()); window.addEventListener('offline', () => renderPlan());
+  syncClear(); restorePlan(); planPull(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') planPull(); }); window.addEventListener('online', () => renderPlan()); window.addEventListener('offline', () => renderPlan());
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // not on localhost tests (http)
   $('pinbtn').onclick = setPin;
   const cl = $('carlink'); cl.textContent = 'Car mode: ' + (CAR_MODE ? 'on' : 'off') + ' · screen ' + innerWidth + '×' + innerHeight; // size readout: the car's real viewport is only known from a photo
