@@ -457,7 +457,7 @@ try {
   console.log(`ADV flags: dflt=${dflt.startsWith('near')} removed=${adv.stops === '' && adv.feasible === false} stored=${adv.ls.maxDetour === 0.5} reset=${/^null\|3$/.test(reset)} carH=${adv.h} tv=${adv.tv} pri=${adv.pri} |`,
     dflt.startsWith('near') && adv.stops === '' && adv.feasible === false && adv.ls.maxDetour === 0.5 && /^null\|3$/.test(reset) && adv.h >= 56 && adv.tv === 15 && adv.pri === 0 ? 'ADV OK' : 'ADV FAIL');
   // evidence screenshots: 2-stop route (phone), car mode
-  await ev("localStorage.car_batt='45'; localStorage.removeItem('plan_adv_v1')");
+  await ev("localStorage.car_batt='45'; localStorage.removeItem('plan_adv_v1'); localStorage.removeItem('trip_v1')"); // TRIP leaves a saved Orlando->Tampa->Orlando trip whose extra leg would turn Orlando->Miami into a 2-leg trip
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send('Page.navigate', { url }); await sleep(6000);
   await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Miami, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(18000);
@@ -568,6 +568,7 @@ try {
         if(/\\/trip\\/stop$/.test(s)&&window.__tmSt){window.__tmSt={...window.__tmSt,active:false,last_event:'Trip ended by you',ended_at:2}}
         return Promise.resolve(new Response(JSON.stringify(window.__tmSt||{ok:true,active:false}),{status:200,headers:{'content-type':'application/json'}}))}
       if(/workers\\.dev\\/(car|send)/.test(s))window.__tmReal++;return f.apply(this,arguments)}})()`);
+    fs0.mkdirSync('evidence/tripmode', { recursive: true });
     const shots = async (tag) => { const pl = "document.documentElement.style.scrollBehavior='auto';(document.getElementById('tripmode')||document.getElementById('plan')).scrollIntoView({block:'center'})";
       await ev(pl); await sleep(500); fs0.writeFileSync(`evidence/tripmode/${tag}.png`, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };
     const T = {};
@@ -836,6 +837,10 @@ try {
     await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   }
   { // WHOLETRIP car mode (same Orlando -> Tampa car-mode page as CAR OVERFLOW): paired:true shows a >= 56 px pill below Start trip; screenshot
+    // DESTFIRST left a page loaded at 720 px (FORCE_WIDE zoom .8: a 56 px pill measures 45); FORCE_WIDE is decided at load, so reload at 1200 px and re-plan
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.__pm='mock'; localStorage.__carmock='offline'"); await send('Page.navigate', { url: carUrl }); await sleep(8000);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
     await installWT(); await ev(`window.__wtM={paired:true,places:'ok'};window.__wtReq=[];wt={paired:null,ts:0,loading:false,busy:false,msg:''};localStorage.tesla_pin='000000';tm.data=null;tm.sig='';preSig='';renderPlan()`); await sleep(1500);
     await ev("document.getElementById('wtsend').click()"); await sleep(1500);
     await ev("document.documentElement.style.scrollBehavior='auto';document.getElementById('wholetrip').scrollIntoView({block:'center'})"); await sleep(500);

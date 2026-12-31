@@ -1,6 +1,9 @@
 // Card header layout check + screenshots (evidence/cards_car.png, cards_phone.png). Tesla UA -> auto car mode; /prices,/status,/terrain mocked. node >=22.
 import { spawn } from 'node:child_process';
-const url = process.argv[2] || 'http://localhost:8766/index.html';
+// Usage: serve app/ (python3 -m http.server 8766 in app/), then  node app/cards_test.mjs [http://localhost:8766/index.html]   (env NACS_URL, NACS_CDP)
+const url = process.argv[2] || process.env.NACS_URL || 'http://localhost:8766/index.html';
+if (/^(-h|--help)$/.test(process.argv[2] || '')) { console.log('Usage: node app/cards_test.mjs [page-url]   default http://localhost:8766/index.html (or env NACS_URL); serve app/ first'); process.exit(0); }
+try { await fetch(url, {method: 'HEAD'}); } catch (e) { console.error('CARDS FAIL: cannot reach ' + url + '\nUsage: serve app/ first (cd app && python3 -m http.server 8766), then node app/cards_test.mjs [page-url]   (env NACS_URL)'); process.exit(1); }
 const port = +process.env.NACS_CDP || 9355, prof = `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });

@@ -1088,7 +1088,7 @@ const planDone = new Set(); // row keys already passed (auto-resume, trip mode, 
 function collapsedRow(done, expanded, firstNotDone, isDest) { return !!done && !expanded && !firstNotDone && !isDest; } // reached stops fold to one line; the Next stop, the destination and rows the user opened stay full
 function namedStop(n, name) { return name ? `Stop ${n} · ${name}` : `Stop ${n}`; }
 const planExp = new Set(); // done rows the user expanded this session (not persisted)
-function planJump(key) { planSel = key; planExp.add(key); renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
+function planJump(key) { planSel = key; planExp.add(key); focusKey = 'tl_' + key; renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
 function markDone(key) { planDone.add(key); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.done = [...planDone]; writePlan(sv); } } catch (e) {} }
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
   const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
