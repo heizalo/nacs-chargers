@@ -1,6 +1,6 @@
 import {handleWaypoints} from './waypoints.js';
 import {logTick, learned, sessionsList, samplesList, logStatus} from './sessions.js';
-import {putIfChanged, refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, VERSION} from './robust.js';
+import {putIfChanged, refreshChain, seedTokens, selftest, healthDegraded, getCurves, countKV, flushStats, kvStats, VERSION} from './robust.js';
 import {terrain} from './terrain.js';
 import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts, ingestPosted} from './coverage.js';
@@ -77,11 +77,12 @@ async function signedCommand(env, b64) {
 }
 const vcpDeps = env => ({signedCommand: b => signedCommand(env, b), now: () => Date.now(), rand: n => crypto.getRandomValues(new Uint8Array(n))});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const CAR_TTL = 120, WAKE_GAP = 600;
+const CAR_TTL = 120, WAKE_GAP = 600, CACHE_PUT_GAP = 600000;
+let memCar = null; // car_cache lives here for CAR_TTL; KV gets it at most once per 10 min (a write per /car poll burned the quota)
 
 async function car(env, wake) {
-  const cache = JSON.parse((await env.TOKENS.get('car_cache')) || 'null');
-  const now = Date.now();
+  const kvc = JSON.parse((await env.TOKENS.get('car_cache')) || 'null'), now = Date.now();
+  const cache = memCar && (!kvc || memCar.ts > kvc.ts) ? memCar : kvc;
   if (cache && cache.data && now - cache.ts < CAR_TTL * 1000) return {...cache.data, ok: true, stale: false, cached: true, cache_age_s: Math.round((now - cache.ts) / 1000)};
   const read = () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data%3Bvehicle_state%3Bclimate_state');
   let state = 'unknown', res = null;
@@ -105,7 +106,8 @@ async function car(env, wake) {
       lat: num(d.latitude), lon: num(d.longitude), heading: num(d.heading), gps_ts, speed: d.speed, ts: now,
       charger_voltage: c.charger_voltage, charger_actual_current: c.charger_actual_current, charge_energy_added: c.charge_energy_added,
       charge_miles_added_rated: c.charge_miles_added_rated, odometer: num(vs.odometer), outside_temp: num(cl.outside_temp)}; // whitelist: vehicle_state also holds the VIN
-    await env.TOKENS.put('car_cache', JSON.stringify({data, ts: now}));
+    memCar = {data, ts: now};
+    if (!kvc || now - kvc.ts >= CACHE_PUT_GAP) await env.TOKENS.put('car_cache', JSON.stringify(memCar));
     return {ok: true, ...data, stale: false};
   }
   const out = {ok: true, state, stale: true, lat: null, lon: null, heading: null, gps_ts: null, ts: now, cache_age_s: cache ? Math.round((now - cache.ts) / 1000) : null};
@@ -121,8 +123,9 @@ const runSelftest = (env, light, c) => selftest(env, {light, version: VERSION, v
   kvw: () => ({this_request: c ? c.n : null, last_cron: lastCron})});
 
 export default {
-  async fetch(req, env0) {
+  async fetch(req, env0, ctx) {
     const c = {n: 0}, env = countKV(env0, c);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(flushStats(env).catch(() => {}));
     const origin = req.headers.get('Origin') || '';
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin)});
@@ -139,6 +142,10 @@ export default {
         if (url.pathname === '/curves') return json({ok: true, ...await getCurves(env)}, 200, origin);
         return json(await runSelftest(env, url.searchParams.get('light') === '1', c), 200, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/kvstats') {   // PIN-gated: today's KV writes by key prefix
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try { return json({ok: true, ...await kvStats(env)}, 200, origin); } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/gaps' || url.pathname === '/prices/ingest') {   // PIN-gated coverage loop
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
@@ -290,6 +297,7 @@ export default {
   },
   async scheduled(event, env0, ctx) {
     const c = {n: 0}, env = countKV(env0, c);
+    ctx.waitUntil(flushStats(env).catch(() => {}));
     if (event.cron === TRIP_CRON) { // every minute: returns at once when no trip is active (one KV read, no write, no Tesla call)
       return ctx.waitUntil(tripTick(env, {
         readCar: () => vapi(env, '/vehicle_data?endpoints=charge_state%3Bdrive_state%3Blocation_data%3Bvehicle_state'), learned: () => learned(env),

@@ -81,8 +81,8 @@ export async function logTick(env, readCar, now = Date.now()) {
     if (d.upstream_status) await putErr('vehicle_data http ' + d.upstream_status);
     st = {...st, mode, next_poll_ts: nextPollTs(mode, now)};
     if (!d.stale && d.ts !== (st.last && st.last.ts)) {
-      const s = toSample(d);
-      await env.TOKENS.put('log:sample:' + s.ts, JSON.stringify(s), {expirationTtl: TTL, metadata: s}); // metadata lets list() serve /samples cheaply
+      const s = toSample(d), sk = [s.battery_level, s.charging_state, s.odometer, s.lat, s.lon, s.charger_power, s.speed].join();
+      if (s.charging_state === 'Charging' || sk !== (st.last && st.last.sk)) await env.TOKENS.put('log:sample:' + s.ts, JSON.stringify(s), {expirationTtl: TTL, metadata: s}); // metadata lets list() serve /samples cheaply; a sample equal to the previous one is not written (quota)
       const seg = segment(st.last, s);
       if (seg != null) await put('log:consumption', addSegment(JSON.parse((await env.TOKENS.get('log:consumption')) || 'null'), seg));
       const o = st.open ? JSON.parse((await env.TOKENS.get('log:session:' + st.open)) || 'null') : null;
@@ -90,7 +90,7 @@ export async function logTick(env, readCar, now = Date.now()) {
       if (closed) await putSession(env, o, closed);
       else if (open) await putSession(env, open);
       const day = dayOf(s.ts);
-      st = {...st, last: lastOf(s), open: open ? open.start_ts : null, day, day_n: (st.day === day ? st.day_n : 0) + 1};
+      st = {...st, last: {...lastOf(s), sk}, open: open ? open.start_ts : null, day, day_n: (st.day === day ? st.day_n : 0) + 1};
     }
     await putState(st);
     return {polled: true, mode};

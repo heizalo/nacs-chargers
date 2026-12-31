@@ -10,8 +10,27 @@ const jput = (env, k, v) => env.TOKENS.put(k, JSON.stringify(v));
 // Wrap the KV binding so every put in this request/cron run is counted (c.n). Only TOKENS is wrapped.
 // Write only when the stored string differs (KV free tier: 1,000 writes/day). Costs one read, saves a write.
 export const putIfChanged = async (env, k, v) => { const s = String(v); if ((await env.TOKENS.get(k)) === s) return false; await env.TOKENS.put(k, s); return true; };
+// Per-prefix write counter (this isolate), flushed to KV `kvstats:<UTC day>` at most once per 10 min; /kvstats = flushed + unflushed.
+const kvDelta = {}, isolateT0 = Date.now(); let lastFlush = isolateT0;
+const prefixOf = k => String(k).split(':').slice(0, 2).join(':');
+export const statsDelta = () => ({...kvDelta});
+export async function flushStats(env, now = Date.now()) {
+  if (now - lastFlush < 600000 || !Object.keys(kvDelta).length) return false;
+  lastFlush = now;
+  const d = {...kvDelta}; for (const k in d) delete kvDelta[k];
+  const key = 'kvstats:' + new Date(now).toISOString().slice(0, 10), cur = await jget(env, key) || {};
+  for (const k in d) cur[k] = (cur[k] || 0) + d[k];
+  cur.kvstats = (cur.kvstats || 0) + 1; // this write
+  await env.TOKENS.put(key, JSON.stringify(cur), {expirationTtl: 3 * 86400});
+  return true;
+}
+export async function kvStats(env, now = Date.now()) {
+  const day = new Date(now).toISOString().slice(0, 10), by = await jget(env, 'kvstats:' + day) || {};
+  for (const [k, n] of Object.entries(kvDelta)) by[k] = (by[k] || 0) + n;
+  return {day, writes: Object.values(by).reduce((a, b) => a + b, 0), by_prefix: by, note: 'writes made by this Worker; per-isolate counters flush to KV every 10 min'};
+}
 export const countKV = (env, c) => ({...env, TOKENS: {get: (...a) => env.TOKENS.get(...a), list: (...a) => env.TOKENS.list(...a), getWithMetadata: (...a) => env.TOKENS.getWithMetadata(...a),
-  delete: (...a) => env.TOKENS.delete(...a), put: (...a) => (c.n++, env.TOKENS.put(...a))}});
+  delete: (...a) => env.TOKENS.delete(...a), put: (k, ...a) => { c.n++; const p = prefixOf(k); kvDelta[p] = (kvDelta[p] || 0) + 1; console.log('kvput ' + p); return env.TOKENS.put(k, ...a); }}});
 
 export function hav(a1, o1, a2, o2) {
   const R = 6371000, t = Math.PI / 180, dA = (a2 - a1) * t, dO = (o2 - o1) * t;

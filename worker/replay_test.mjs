@@ -103,7 +103,7 @@ const arrive = async w => { await w.at(2, raw(smp('Charging', 21, {limit: 80})))
 }
 { // 2h early unplug, unreachable, a candidate closer than stop 2 that is reachable -> rerouted and THAT is pushed
   const cand = {name: 'Closer Charger', address: '9 Near St, Greenville, SC', lat: 34.4, lon: -83.1, key: '0:c', net: 'EA'};
-  const b = body({candidates: [cand]}); b.stops[1].est_kwh = 60; b.stops[1].distance_mi = 200; const w = world(b); await arrive(w); await w.at(1, raw(smp('Charging', 50)));
+  const b = body({candidates: [cand], ceiling: 80}); b.stops[1].est_kwh = 60; b.stops[1].distance_mi = 200; const w = world(b); await arrive(w); await w.at(1, raw(smp('Charging', 50)));
   await w.at(1, raw(smp('Disconnected', 52), {door: false}));
   assert.deepEqual(w.sent, ['Closer Charger, 9 Near St, Greenville, SC']); assert.equal(w.stop(1).name, 'Closer Charger'); assert.equal(w.stop(1).status, 'sent');
   pass('early unplug, unreachable: rerouted to the closest reachable candidate and that one is pushed');
@@ -157,5 +157,23 @@ const arrive = async w => { await w.at(2, raw(smp('Charging', 21, {limit: 80})))
   for (let m = 0; m < 60; m++) await w2.at(1, raw(smp('Charging', 30 + m / 2, {limit: 90})));
   console.log('    trip KV writes, 1 charging hour (60 polls): ' + (w2.env.puts - p0)); assert.ok(w2.env.puts - p0 <= 14);
   pass('trip KV writes <= 14/hour while driving or charging (5-min snapshot only; position/SoC moves never write)');
+}
+// ===== 7. fake-asleep car: a forgotten trip costs <= 1 KV write and <= 1 wake per 10 min, then auto-ends =====
+{
+  const w = world(PAGE, 1.8e12); const t = w.trip(); t.mode = 'driving'; t.car = {soc: 50, ...STOP1, ts: w.now}; t.anchor = {...STOP1, ts: w.now}; w.kv.set('trip', JSON.stringify(t)); // parked AT a stop: the 90-min idle rule does not apply, only the 3 h rule
+  let wakes = 0; const asleep = {status: 408};
+  const dep = {readCar: async () => asleep, send: async () => true, wake: async () => { wakes++; }};
+  const {tripTick: tt} = await import('./src/trip.js');
+  const p0 = w.env.puts; let now = w.now;
+  for (let m = 1; m <= 60; m++) { now += 60000; await tt(w.env, dep, now); }
+  console.log('    asleep trip, 60 one-minute cron ticks: KV writes ' + (w.env.puts - p0) + ', wakes ' + wakes);
+  assert.ok(w.env.puts - p0 <= 6 && wakes <= 6 && wakes >= 1); pass('asleep car: <= 1 KV write and <= 1 wake per 10 min (60 ticks)');
+  for (let m = 61; m <= 200; m++) { now += 60000; await tt(w.env, dep, now); }
+  assert.equal(w.trip().active, false); assert.equal(w.trip().last_event, 'Trip ended: no movement for 3 h'); pass('asleep/unmoved 3 h: trip auto-ends (no movement for 3 h)');
+  const x = world(PAGE, 1.8e12); const t2 = x.trip(); t2.mode = 'parked'; t2.car = {soc: 50, lat: 35.2, lon: -80.8, ts: x.now}; x.kv.set('trip', JSON.stringify(t2));
+  await x.at(2, raw(smp('Disconnected', 50, {lat: 35.21, lon: -80.8}))); assert.equal(x.trip().active, false); assert.match(x.trip().last_event, /destination reached/);
+  pass('parked within 1 mi of the destination: trip auto-ends (destination reached)');
+  assert.equal(newTrip(PAGE, 1).trip.ceiling, 70); assert.equal(newTrip({...PAGE, ceiling: 85}, 1).trip.ceiling, 85); assert.equal(newTrip(PAGE, 1).trip.floor, 15);
+  pass('ceiling defaults to 70, honours body.ceiling; floor untouched');
 }
 console.log(`REPLAY OK (${ok} checks)`);

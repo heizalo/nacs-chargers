@@ -1,7 +1,7 @@
 import {hav} from './robust.js';
 // Trip mode: KV `trip` follows the car through the planned stops and pushes the NEXT stop (or the destination) when charging at a stop is done.
 // Pure step function (tested in ../trip_test.mjs, no network) + tripTick orchestrator. Never writes KV unless something that matters changed.
-export const KEY = 'trip', ARRIVE_M = 300, ARRIVE_CHG_M = 500, END_IDLE_MS = 90 * 60000, WAKE_GAP_MS = 600000, SNAP_MS = 300000, MAX_TRIES = 3, ROAD = 1.25, ROAD_RR = 1.15, MIN_OBS_MI = 15, RR_LOCK_MS = 600000, RR_NEAR_M = 1609, RR_CHARGE_TO = 80, MI = 1609.34;
+export const KEY = 'trip', ARRIVE_M = 300, ARRIVE_CHG_M = 500, END_IDLE_MS = 90 * 60000, WAKE_GAP_MS = 600000, SNAP_MS = 300000, MAX_TRIES = 3, ROAD = 1.25, ROAD_RR = 1.15, MIN_OBS_MI = 15, RR_LOCK_MS = 600000, RR_NEAR_M = 1609, CEILING = 70, NOMOVE_MS = 3 * 3600000, NOMOVE_M = 805, DEST_M = 1609, SLEEP_EVERY = 10, MI = 1609.34;
 const num = v => typeof v === 'number' && isFinite(v) ? v : null;
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 
@@ -25,7 +25,7 @@ export function newTrip(b, now) {
   const candidates = (Array.isArray(b.candidates) ? b.candidates : []).slice(0, 40).map(c => { const p = pt(c); return p && {...p, mile: num(c.mile), net: clip(c.net, 40)}; }).filter(Boolean);
   const lim = (v, d, lo, hi) => num(v) != null && v >= lo && v <= hi ? v : d;
   return {trip: {active: true, started_at: now, stops, destination: {...dest, status: 'pending'}, candidates, current_index: 0, last_poll: null, last_event: 'Trip started', log: [{ts: now, e: 'Trip started'}],
-    auto_send: b.auto_send !== false, usable_kwh: lim(b.usable_kwh, 75, 30, 200), floor: lim(b.floor, 20, 0, 90), dest_floor: lim(b.dest_floor, 10, 0, 90), lead_min: lim(b.lead_min, 15, 1, 60),
+    auto_send: b.auto_send !== false, ceiling: lim(b.ceiling, CEILING, 50, 100), usable_kwh: lim(b.usable_kwh, 75, 30, 200), floor: lim(b.floor, 20, 0, 90), dest_floor: lim(b.dest_floor, 10, 0, 90), lead_min: lim(b.lead_min, 15, 1, 60),
     mode: 'parked', asleep: false, car: null, idle_since: null, last_wake: 0}};
 }
 export const sameTrip = (a, b) => a && b && a.active && JSON.stringify([a.stops.map(s => s.id + s.lat), a.destination.lat, a.destination.lon]) === JSON.stringify([b.stops.map(s => s.id + s.lat), b.destination.lat, b.destination.lon]);
@@ -41,11 +41,13 @@ export function step(t, car, now, L) { // L = {wh_per_mi_learned, wh_per_mi_n} f
   if (!car) {
     t.asleep = true;
     if (t.mode === 'driving' && now - t.last_wake >= WAKE_GAP_MS) { t.last_wake = now; t.wake_now = true; ev(t, now, 'Car asleep while driving · wake requested'); }
-    const c0 = t.car; return idle(t, now, c0 && c0.lat != null ? p => hav(c0.lat, c0.lon, p.lat, p.lon) : null);
+    const c0 = t.car, d0 = c0 && c0.lat != null ? p => hav(c0.lat, c0.lon, p.lat, p.lon) : null;
+    return autoEnd(t, now, d0 && d0(t.destination)) || idle(t, now, d0);
   }
   t.asleep = false;
   const moving = car.speed > 0;
   t.mode = car.cs === 'Charging' ? 'charging' : moving ? 'driving' : 'parked';
+  if (car.lat != null && car.lon != null && (t.mode === 'charging' || !t.anchor || hav(t.anchor.lat, t.anchor.lon, car.lat, car.lon) > NOMOVE_M)) t.anchor = {lat: car.lat, lon: car.lon, ts: now}; // last place the car was seen to move from (charging = alive)
   t.car = {soc: car.soc, cs: car.cs, lat: car.lat, lon: car.lon, speed: car.speed, spd: moving ? Math.round(((t.car && t.car.spd) || car.speed) * 0.7 + car.speed * 0.3) : (t.car && t.car.spd) || 0, ts: now};
   if (t.mode === 'charging') t.base = null; // consumption baseline restarts after every charge
   const dist = p => car.lat != null && car.lon != null ? hav(car.lat, car.lon, p.lat, p.lon) : Infinity;
@@ -82,7 +84,13 @@ export function step(t, car, now, L) { // L = {wh_per_mi_learned, wh_per_mi_n} f
   }
   const dd = dist(t.destination);
   if (dd <= ARRIVE_M && !moving && (car.shift == null || car.shift === 'P') && car.cs !== 'Charging') return end(t, now, 'Arrived at destination');
-  return idle(t, now, dist);
+  return autoEnd(t, now, dd) || idle(t, now, dist);
+}
+// AUTO-END: parked within 1 mi of the destination, or no movement > 0.5 mi for 3 h (asleep counts as parked). Returns t when it ended the trip.
+function autoEnd(t, now, dd) {
+  if (dd != null && dd <= DEST_M && (t.asleep || t.mode === 'parked')) return end(t, now, 'Trip ended: destination reached');
+  if (now - (t.anchor ? t.anchor.ts : t.started_at) >= NOMOVE_MS) return end(t, now, 'Trip ended: no movement for 3 h');
+  return null;
 }
 // Observed consumption -> projected arrival at the next stop -> re-target to the nearest reachable candidate when it falls below the floor.
 // shortcut: remaining miles = straight line x 1.15, `mile` along the route is not used (car's route position unknown); upgrade when the page sends it.
@@ -104,11 +112,11 @@ function reroute(t, car, now, L) {
   if (proj >= t.floor || dOld < RR_NEAR_M || now - (t.rerouted_at || 0) < RR_LOCK_MS) return;
   const nx = i + 1 < t.stops.length ? t.stops[i + 1] : t.destination, nxFloor = i + 1 < t.stops.length ? t.floor : t.dest_floor;
   const best = (t.candidates || []).filter(c => (c.lat !== s.lat || c.lon !== s.lon) && hav(car.lat, car.lon, c.lat, c.lon) < dOld && hav(c.lat, c.lon, s.lat, s.lon) < dOld
-      && arr(car, car.soc, c) >= t.floor && arr(c, RR_CHARGE_TO, nx) >= nxFloor).sort((a, c) => hav(car.lat, car.lon, a.lat, a.lon) - hav(car.lat, car.lon, c.lat, c.lon))[0];
+      && arr(car, car.soc, c) >= t.floor && arr(c, t.ceiling || CEILING, nx) >= nxFloor).sort((a, c) => hav(car.lat, car.lon, a.lat, a.lon) - hav(car.lat, car.lon, c.lat, c.lon))[0];
   if (!best) { if (s.status !== 'replan_needed') { s.status = 'replan_needed'; delete s.push_due; ev(t, now, `Check: Stop ${i + 1} not reachable (${Math.round(proj)} % arrival, floor ${t.floor} %) · replan`); } return; }
   const kwh = d => Math.round(d / MI * ROAD_RR * w) / 1000;
   const old = {name: s.name, address: s.address, arrive_pct: Math.round(proj)};
-  const n = {name: best.name, address: best.address, lat: best.lat, lon: best.lon, key: best.key, distance_mi: null, est_kwh: kwh(hav(car.lat, car.lon, best.lat, best.lon)), network: best.net || '', id: best.key || '', status: 'pending', arrive: null, charge_to: RR_CHARGE_TO, replaced: old, projected_arrive: Math.round(arr(car, car.soc, best) * 10) / 10, whmi_used: Math.round(w), whmi_source: src};
+  const n = {name: best.name, address: best.address, lat: best.lat, lon: best.lon, key: best.key, distance_mi: null, est_kwh: kwh(hav(car.lat, car.lon, best.lat, best.lon)), network: best.net || '', id: best.key || '', status: 'pending', arrive: null, charge_to: t.ceiling || CEILING, replaced: old, projected_arrive: Math.round(arr(car, car.soc, best) * 10) / 10, whmi_used: Math.round(w), whmi_source: src};
   t.stops[i] = n; if (num(nx.est_kwh) != null) nx.est_kwh = kwh(hav(best.lat, best.lon, nx.lat, nx.lon));
   t.rerouted_at = now; if (t.auto_send) n.push_due = 'reroute';
   ev(t, now, `Rerouted: Stop ${i + 1} → ${best.name} (${old.name} would arrive at ${old.arrive_pct} %)`);
@@ -136,12 +144,12 @@ export function applyPush(t, ok, now) {
 }
 
 // ---- orchestrator: deps = {readCar: () => {status, body}, send: text => ok, wake: () => void} ----
-const sig = t => JSON.stringify({...t, last_poll: 0, car: 0, wake_now: 0, base: t.base && [t.base.soc, t.base.odo, Math.floor(t.base.mi)], stops: t.stops.map(s => ({...s, projected_arrive: 0, whmi_used: 0}))}); // live estimates alone never cost a KV write
+const sig = t => JSON.stringify({...t, last_poll: 0, car: 0, anchor: 0, wake_now: 0, base: t.base && [t.base.soc, t.base.odo, Math.floor(t.base.mi)], stops: t.stops.map(s => ({...s, projected_arrive: 0, whmi_used: 0}))}); // live estimates alone never cost a KV write
 export async function tripTick(env, deps, now = Date.now()) {
   const raw = await env.TOKENS.get(KEY); if (!raw) return {skip: 'no trip'};
   const t0 = JSON.parse(raw); if (!t0.active) return {skip: 'inactive'};
   const tg0 = t0.current_index < t0.stops.length ? t0.stops[t0.current_index] : null;
-  const every = t0.asleep ? 5 : t0.mode === 'charging' || (tg0 && (tg0.status === 'charging' || tg0.status === 'arrived')) ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides); 1 min from arrival until the stop is done (covers the unplug)
+  const every = t0.asleep ? SLEEP_EVERY : t0.mode === 'charging' || (tg0 && (tg0.status === 'charging' || tg0.status === 'arrived')) ? 1 : 2; // minutes between polls: stateless (cron fires every minute, parity decides); 1 min from arrival until the stop is done (covers the unplug)
 
   if (Math.floor(now / 60000) % every) return {skip: 'cadence'};
   let car = null, t = JSON.parse(raw);
@@ -155,7 +163,7 @@ export async function tripTick(env, deps, now = Date.now()) {
   const due = dueSend(t);
   if (due) applyPush(t, await deps.send(due.text).catch(() => false), now);
   delete t.wake_now;
-  if (sig(t) !== sig(t0) || now - (t0.last_poll || 0) >= SNAP_MS || !t.active) await env.TOKENS.put(KEY, JSON.stringify(t));
+  if (sig(t) !== sig(t0) || now - (t0.last_poll || 0) >= (t.asleep ? SLEEP_EVERY * 60000 : SNAP_MS) || !t.active) await env.TOKENS.put(KEY, JSON.stringify(t));
   return {polled: true, mode: t.mode, active: t.active, pushed: !!due};
 }
 

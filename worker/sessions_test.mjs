@@ -42,4 +42,9 @@ puts = 0; for (const m of [10, 20, 30, 40]) await logTick(env3, asleep, T + m * 
 puts = 0; await logTick(env3, async () => ({stale: true, state: 'asleep', ts: T}), T + 120 * M); assert.equal(puts, 1); // due: next_poll_ts changed -> 1 put
 puts = 0; await logTick(env3, async () => ({upstream_status: 500, state: 'x'}), T + 240 * M); await logTick(env3, async () => ({upstream_status: 500, state: 'x'}), T + 270 * M);
 assert.equal(puts, 3); // last_error once (same msg not rewritten) + log:state per poll
+// identical consecutive sample (parked, same SoC/odo/pos) -> no new log:sample put, log:state still moves
+const kv4 = new Map(), env4 = {TOKENS: {get: async k => kv4.get(k) ?? null, put: async (k, v) => void kv4.set(k, v), list: async () => ({keys: [], list_complete: true})}};
+const park = ts => async () => ({state: 'online', ts, charging_state: 'Disconnected', battery_level: 50, odometer: 9, lat: 34, lon: -84});
+await logTick(env4, park(T + 1), T + 1); await logTick(env4, park(T + 31 * M), T + 31 * M);
+assert.equal([...kv4.keys()].filter(k => k.startsWith('log:sample:')).length, 1);
 console.log('sessions_test OK');
