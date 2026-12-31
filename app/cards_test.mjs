@@ -67,7 +67,8 @@ try {
   if (/_|NETWORK$/.test(lab)) fail('raw network ids');
   const tiles = await ev("[...document.querySelectorAll('.leaflet-tile')].map(i=>i.src)"); console.log('tiles:', tiles.length, tiles[0]);
   if (!tiles.length || !tiles.every(t => /tile\.openstreetmap\.org/.test(t))) fail('tiles not OSM');
-  await ev(stress);
+  await ev(stress); await ev("document.querySelectorAll('.row.cx').forEach(e=>e.classList.remove('cx'))"); // rows are one line by default (ellipsis); this layout check is about the expanded card
+  
   const c1 = await ev(CHECK); console.log('car stress issues:', JSON.stringify(c1)); if (c1.length) fail('car layout');
   await ev("document.querySelector('main').scrollTop=0;window.scrollTo(0,0)");
   await shot('evidence/cards_car.png', 1200, 800, false);
@@ -75,7 +76,8 @@ try {
   await ev("localStorage.setItem('car_mode','0')"); await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send('Page.navigate', { url }); await sleep(9000);
   console.log('phone car class (expect false):', await ev("document.body.classList.contains('car')"));
-  await ev(stress); const c2 = await ev(CHECK); console.log('phone stress issues:', JSON.stringify(c2)); if (c2.length) fail('phone layout');
+  await ev(stress); await ev("document.querySelectorAll('.row.cx').forEach(e=>e.classList.remove('cx'))"); // rows are one line by default (ellipsis); this layout check is about the expanded card
+   const c2 = await ev(CHECK); console.log('phone stress issues:', JSON.stringify(c2)); if (c2.length) fail('phone layout');
   await ev("document.querySelector('.row').scrollIntoView({block:'start'})");
   await shot('evidence/cards_phone.png', 390, 844, true);
   { // PRICE LABELS T1: one string per source, same .prc slot (paintRow on synthetic infos; receipt branch dormant until T2 sends it)
