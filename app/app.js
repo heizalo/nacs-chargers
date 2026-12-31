@@ -1129,7 +1129,6 @@ function vicBlock(d, it) {
     const m = document.createElement('span'); m.className = 'tl-vm'; m.textContent = [`${x.d.toFixed(1)} mi`, pk && pk.kw ? `${pk.kw} kW` : s.ev_dc_fast_num ? `${s.ev_dc_fast_num} DC` : null, r && r.kind === 'kwh' ? `$${r.rate.toFixed(2)}` : 'price ?', pillInfo(s).text].filter(Boolean).join(' · '); b.append(m);
     b.onclick = e => { e.stopPropagation(); vicSwap(it, s.id); }; });
 }
-function planJump(key) { planSel = key; planExp.add(key); renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
 function markDone(key) { planDone.add(key); try { const sv = JSON.parse(lsGet('plan_v1')); if (sv) { sv.done = [...planDone]; writePlan(sv); } } catch (e) {} }
 function planPill(s) { // status dot + one word: Online · 6 free | Verified | Unverified | Offline
   const i = pillInfo(s), st = latestStat(s), e = document.createElement('span'), d = document.createElement('i'); e.className = 'spill ' + i.cls; d.className = 'sdot'; if (i.title) e.title = i.title;
