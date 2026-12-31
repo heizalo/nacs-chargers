@@ -410,6 +410,49 @@ body.car.narrow .triphint,body.car.narrow .tl-note,body.car.narrow .tl-ready,bod
 #swapui{position:fixed;z-index:15;left:0;top:0;width:0;height:0}#swapui .swap-bar,#swapui .swap-card{position:fixed;background:rgba(28,28,30,.96);color:var(--fg,#f5f5f7);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 24px rgba(0,0,0,.5);overflow-wrap:anywhere}
 .swap-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-radius:14px;padding:6px 8px}.swap-t{font-weight:600}.swap-n{color:var(--sec);font-size:13px}.swap-bar button{min-height:44px;padding:0 14px}.swap-bar .on{background:var(--acc,#0a84ff);color:#fff}
 .swap-card{box-sizing:border-box;padding:12px 12px 12px;border-radius:16px}.swap-cx{position:absolute;top:2px;right:2px;min-width:44px;min-height:44px;padding:0;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center}.swap-ct{padding-right:40px;font-size:14px}.swap-err{color:var(--err);margin-top:6px}.swap-cq{font-weight:600;margin:6px 0}.swap-btns{display:flex;flex-wrap:wrap;gap:8px}.swap-btns button{flex:1 1 110px;min-height:48px}.swap-go{background:var(--acc,#0a84ff);color:#fff}body.car .swap-bar button,body.car .swap-btns button,body.car .swap-cx{min-height:56px}body.car .swap-cx{min-width:56px}
+
+/* ---- Compact rows: every row/card is ONE line until tapped (next stop open). 48 px lines (56 in car mode), ellipsis, chevron; the map never moves ---- */
+:root{--cxh:48px}body.car{--cxh:56px}
+.rchev{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:28px;height:28px;color:var(--sec);font-size:16px;line-height:1}.rchev::before{content:'▾'}.rchev[aria-expanded=true]::before{content:'▴'}
+.row{position:relative}.row:not(.cx)>.rchev{position:absolute;top:6px;right:8px}
+.row.cx{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:8px;min-height:var(--cxh);padding:4px 12px!important;margin:4px 0!important;cursor:pointer;overflow:hidden}
+.row.cx>*:not(.num){flex:0 0 auto!important;width:auto!important;margin:0!important;min-width:0}
+.row.cx>:is(.net,.addr,.meta,.pmeta,.badges,.srow){position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}
+.row.cx>.num{margin-right:0!important;flex:0 0 32px!important}
+.row.cx>.name{order:1;flex:1 1 0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.row.cx>.dist{order:2;white-space:nowrap;font-size:14px;max-width:34%;overflow:hidden;text-overflow:ellipsis}
+.row.cx>.prc{order:3;white-space:nowrap;font-size:14px;max-width:30%;overflow:hidden;text-overflow:ellipsis}
+
+.row.cx>.bar{order:4;display:flex;gap:8px;min-width:0}.row.cx>.bar>:not(.send){position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}.row.cx>.bar>.send{min-height:calc(var(--cxh) - 12px);padding:0 14px}
+.row.cx>.rchev{order:5}
+body.car .row.cx>.name{font-size:20px}body.car .row.cx>.dist,body.car .row.cx>.prc{font-size:16px}
+@media(max-width:560px){.row.cx>.dist{display:none}.row.cx>.prc{max-width:34%}}
+.row.cx.hl{border-color:var(--acc)}
+/* plan rows */
+.tl-item.cx,.tl-item.ox{--cxh:48px}body.car .tl-item.cx{--cxh:56px}
+.tl-line{display:none}.tl-item.cx .tl-line{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--cxh);padding:0;background:none;color:var(--fg);text-align:left;font:inherit;border-radius:10px}
+.tl-ln-n{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;font-weight:600}.tl-ln-m{flex:0 1 auto;white-space:nowrap;color:var(--sec);font-size:14px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;max-width:56%}.tl-chv{flex:0 0 auto;color:var(--sec);font-size:16px}
+body.car .tl-ln-n{font-size:20px}body.car .tl-ln-m{font-size:16px}
+.tl-item.cx{align-items:center;padding:0 8px;min-height:var(--cxh)}.tl-item.cx.tl-dest{padding-bottom:4px}
+.tl-item.cx .tl-body>:not(.tl-line){position:absolute!important;width:0!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}
+.tl-item.cx :is(.tl-chip,.tl-alt){position:absolute!important;width:0!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}
+.tl-item.cx>:not(.tl-dot):not(.tl-body):not(.tl-side){position:absolute!important;width:0!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}
+.tl-item.cx .tl-side{margin:0;flex-direction:row}.tl-item.cx .tl-act{align-items:center}.tl-item.cx button.tl-send{min-height:44px;padding:0 14px;white-space:nowrap}body.car .tl-item.cx button.tl-send{min-height:56px}.tl-item.cx .tl-sent{min-height:0;font-size:13px;white-space:nowrap}.tl-item.cx .tl-sendw{display:flex;align-items:center;gap:6px}
+.tl-item.cx .sendst{position:absolute!important;width:0!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}
+button.tl-less{display:flex;align-items:center;justify-content:center;grid-column:2/-1;width:100%;min-height:44px;margin-top:8px;background:var(--fill);color:var(--sec);font-size:14px}body.car button.tl-less{min-height:56px;font-size:17px}
+.tl-item.isdone .tl-dl{min-height:calc(var(--cxh,48px) - 8px);display:flex;align-items:center;color:var(--sec)}body.car .tl-item.isdone .tl-dl{min-height:56px;font-size:17px}
+/* next stop: neighbours */
+.tl-vic{grid-column:2/-1;display:flex;flex-direction:column;gap:6px;margin-top:10px}
+button.tl-vo{display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left;width:100%;min-height:48px;padding:6px 12px;border-radius:12px;background:var(--fill);color:var(--fg)}body.car button.tl-vo{min-height:56px}
+.tl-vn{font-size:15px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl-vm{font-size:13px;color:var(--sec);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.car .tl-vn{font-size:18px}body.car .tl-vm{font-size:15px}
+.swap-pin.vic{opacity:.75;border-style:dashed}
+/* panel furniture: one line each */
+.tl-restored{min-height:44px;margin:4px 0;flex-wrap:nowrap}body.car .tl-restored{min-height:56px}.tl-restored .tl-rtxt{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl-restored button{flex:0 0 auto;min-height:36px;padding:0 14px}body.car .tl-restored button{min-height:48px}
+.tl-ready{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}.tl-ready.open{white-space:normal}body.car .tl-ready{min-height:44px}
+.tl-notes{margin:4px 0}.tl-notes{position:relative}.tl-notes>.tl-note{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none}.tl-notes.open>.tl-note{position:static!important;width:auto!important;height:auto!important;overflow:visible!important;clip-path:none!important;white-space:normal!important;pointer-events:auto;margin:4px 0!important}button.tl-nt{display:flex;align-items:center;min-height:44px;background:none;color:var(--sec);padding:0 4px;font-size:14px}body.car button.tl-nt{min-height:56px;font-size:17px}
+#plan .pstop.tl-item.cx{padding:0 8px}#plan .pstop.tl-item.isdone{padding:4px 8px 4px}#plan .tl-item.cx.tl-dest{padding:0 8px}
+#plan .tl-item.cx,body.car #plan .tl-item.cx{grid-template-columns:28px minmax(0,1fr) auto;align-items:center}body.car #plan .tl-item.cx{grid-template-columns:34px minmax(0,1fr) auto}#plan .tl-item.cx>.tl-side{grid-column:3;grid-row:1}#plan .tl-item.cx>.tl-body{grid-column:2;grid-row:1}#plan .tl-item.cx>.tl-dot{grid-column:1;grid-row:1}
+.triphint,.tl-totals,.tl-note,.tl-ready:not(.open){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl-ready:not(.open)>*{white-space:nowrap}#plan .tl-item.isdone button.tl-dl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:var(--cxh,48px);padding:0}body.car #plan .tl-item.isdone button.tl-dl{line-height:56px}button.tripgo{min-height:48px}body.car button.tripgo{min-height:56px}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <div id="nextbar" hidden></div><div id="offline2" role="status" hidden></div>
