@@ -144,6 +144,7 @@ function chargeMinutes(fromSoc, toSoc, stationKw, kWh = 75) {
 // ramps up from 0 below posLo, falls to `edge` at 100% (never the absolute edge). Detour penalty (per mile off-route): <=1 mi cheap, 1-3 mi medium, >3 mi heavy.
 const SPEED_FACTOR = 1.12; // OSRM demo durations are conservative: real highway pace ~12% faster (shortcut: applied to whole routes, not only highway-dominant segments; upgrade with steps=true class data)
 const TIME_VALUE = 15, NATIONAL_RATE = 0.48, MODE_TV = {fastest: 60, cheapest: 3}, MODES = ['fastest', 'balanced', 'cheapest'], BEAM = {k: 4, depth: 5, width: 2}; // $/h of your time per mode (Balanced = the user's Advanced value); $/kWh fallback; beam caps: candidates per slot, stops per plan, survivors per mode per level
+const CEIL_DEF = 70; // default 'charge up to %' (floor stays 20); a saved car_ceil keeps its value
 const PLAN_DEFAULTS = {mode: 'balanced', timeValue: TIME_VALUE, maxDetour: 3, priority: 'stops', minStalls: 1, minKw: 100, allowUnverified: false, buffer: 2, speed: SPEED_FACTOR}; // the Advanced settings (plan_adv_v1); one place for defaults
 const PRIORITY_W = {stops: {pos: 4.5}, cheap: {price: 2}, detour: {det: 2.5}}; // 'Fewer stops' | 'Cheaper' | 'Shorter detour' -> weight overrides on PLAN_W
 const PLAN_W = {stalls: 1.5, pos: 3, posLo: 0.7, posHi: 0.95, edge: 0.6, det: 1, detNear: 0.5, detMid: 1.5, detFar: 4, ports: 0.8, kw: 0.6, price: 0.4};
@@ -211,11 +212,11 @@ function terrainSummary(hops) {
   const pct = Math.round((mean(h => isFinite(h.factor) ? h.factor : 1) - 1) * 100);
   return {pct, terms, text: `Terrain and weather: ${pct >= 0 ? '+' : '−'}${Math.abs(pct)}%` + (terms.length ? ` (${terms.join(', ')})` : '')};
 }
-// legProfile {miles, soc}; chargers [{id,name,mile,kw,nacs,trusted,price,ports}] (mile = along the route); settings {whPerMi,kwh,floor=20,ceiling=80,buffer=2,allowUnverified,exclude:[ids]}.
+// legProfile {miles, soc}; chargers [{id,name,mile,kw,nacs,trusted,price,ports}] (mile = along the route); settings {whPerMi,kwh,floor=20,ceiling=70,buffer=2,allowUnverified,exclude:[ids]}.
 // Only c.trusted === true is ever auto-picked; with allowUnverified, untrusted chargers may fill a gap no trusted charger can (flagged unverified).
 // -> {feasible, needed, stops:[{...c, arrive, chargeTo, minutes, kwhAdded, unverified}], arriveSoc, gapFrom, soc, gapUnv (an untrusted charger could fill the gap)}
 function pickStops(legProfile, chargers, settings = {}) {
-  const {whPerMi = 280, kwh = 75, floor = 20, ceiling = 80, buffer = PLAN_DEFAULTS.buffer, allowUnverified = PLAN_DEFAULTS.allowUnverified, maxDetour = PLAN_DEFAULTS.maxDetour, minStalls = PLAN_DEFAULTS.minStalls, minKw = PLAN_DEFAULTS.minKw, priority = PLAN_DEFAULTS.priority} = settings, miles = legProfile.miles;
+  const {whPerMi = 280, kwh = 75, floor = 20, ceiling = CEIL_DEF, buffer = PLAN_DEFAULTS.buffer, allowUnverified = PLAN_DEFAULTS.allowUnverified, maxDetour = PLAN_DEFAULTS.maxDetour, minStalls = PLAN_DEFAULTS.minStalls, minKw = PLAN_DEFAULTS.minKw, priority = PLAN_DEFAULTS.priority} = settings, miles = legProfile.miles;
   const W = {...PLAN_W, ...(PRIORITY_W[priority] || {})};
   const ex = new Set(settings.exclude || []), F = typeof legProfile.factor === 'function' ? legProfile.factor : null; // F(a, b): terrain factor between route miles
   const cons = (m, from) => m * whPerMi * (F && from != null ? F(from, from + m) : 1) / 1000 / kwh * 100; // %SoC to drive m miles starting at route mile `from`
@@ -416,7 +417,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine, swapCandidates};
+if (typeof module !== 'undefined') module.exports = {shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine, swapCandidates, slimCorr, CEIL_DEF};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -590,6 +591,7 @@ function select(id, scroll) {
 const highlight = id => select(id, true);
 function drawMap(stations, line, extra) {
   lastDraw = [stations, line, extra]; if (!map) return;
+  if (corrSet && planFrozen) { const ids = new Set(stations.map(s => s.id)); stations = [...stations, ...corrSet.filter(s => !ids.has(s.id))]; }
   layer.clear(); markers.clear(); const pts = [];
   if (me) { if (!meMarker && !carMk) layer.html([me.latitude, me.longitude], youHtml, youSz()); pts.push([me.latitude, me.longitude]); }
   (extra || []).forEach(l => { layer.line(l.map(p => [p[1], p[0]]), {color: ACC, weight: 4, opacity: .4}); l.forEach(p => pts.push([p[1], p[0]])); });
@@ -681,7 +683,7 @@ function render(stations) {
     if (mode === 'route') { const ad = btn(stops.has(s.id) ? 'Remove stop' : 'Add stop', () => { stops.has(s.id) ? stops.delete(s.id) : stops.set(s.id, s); render(cur); updateTrip(); }); ad.className = 'sec add'; bar.append(ad); }
     bar.append(sh); d.append(bar); list.append(d); paintRow(d, s);
   });
-  if (mode === 'nearby') drawMap(stations, null); else markers.forEach((m, id) => styleMarker(id)); // route mode: the map is drawn elsewhere, just renumber
+  if (mode === 'nearby' || (corrSet && planFrozen)) drawMap(stations, null); else markers.forEach((m, id) => styleMarker(id)); // route mode: the map is drawn elsewhere, just renumber
   if (stations.length) loadPrices(stations);
   paintSummary();
 }
@@ -845,7 +847,7 @@ function setSort(m) {
 
 // ---- Tesla battery card + charging plan (UI) ----
 const CAR_URL = 'https://tesla-send.heizalo.workers.dev/car';
-const SET_DEF = {car_whmi: 280, car_kwh: 75, car_floor: 20, car_dest: 20, car_ceil: 80};
+const SET_DEF = {car_whmi: 280, car_kwh: 75, car_floor: 20, car_dest: 20, car_ceil: CEIL_DEF};
 let carT = 0, carData = null, carMsg = '', carBusy = false;
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 if (typeof document !== 'undefined') try { // v1 'Reserve %' -> v2 'Arrive with at least' (floor)
@@ -1106,7 +1108,7 @@ function tlSend(it, next) { // this row's own Send; the first unsent row is the 
   w.append(b, st); return w;
 }
 async function sendRow(it, b, st, label) { if (await postSend(b, st, it.text, label, it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } } // the one per-stop send: row button and Next stop bar
-function doSwap(it, id, asked) { // replace stop it with charger id (alternative or backup) and re-plan the rest; asks first if the stop was already sent (asked = the map card already did)
+function doSwap(it, id, asked) { if (planFrozen && !thawPlan()) return; // replace stop it with charger id (alternative or backup) and re-plan the rest; asks first if the stop was already sent (asked = the map card already did)
   if (isSent(it.key)) { if (!asked && !confirm('This stop was already sent. Replace it?')) return; sentAt.delete(it.key); }
   focusKey = `tl_${it.leg}:${id}`; swaps.set(`${it.leg}:${it.idx}`, id); [...swaps.keys()].forEach(k => { const [l, i] = k.split(':'); if (+l === it.leg && +i > it.idx) swaps.delete(k); }); planAlt = null; planSel = null; planChanged = true; renderPlan();
 }
@@ -1265,13 +1267,26 @@ const SLIM_S = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', '
 function savePlan(items, totTxt, startSub, from) {
   if (!trip || planFrozen || !items.some(x => x.kind === 'dest') || items.some(x => x.kind === 'gap' || x.kind === 'note')) return;
   const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, backup: x.c.backup, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
-  try { localStorage.setItem('plan_v1', JSON.stringify({v: 1, ts: Date.now(), trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)})); syncClear(); } catch (e) {}
+  const corr = mode === 'route' ? slimCorr(tripLegs ? tripLegs.flatMap(L => L.stations) : cur) : []; // the route's corridor chargers: a restored plan redraws them and can swap
+  const body = c => JSON.stringify({v: 1, ts: Date.now(), corr: c.length ? c : undefined, trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)});
+  let txt = body(corr); if (corr.length && txt.length > CORR_CAP) { txt = body([]); if (!corrWarned) { corrWarned = true; console.warn('plan_v1: corridor chargers dropped (> 1.5 MB)'); } }
+  try { localStorage.setItem('plan_v1', txt); } catch (e) { try { localStorage.setItem('plan_v1', body([])); } catch (e2) {} } // quota: keep the plan itself, drop the corridor set
+  syncClear();
 }
+const CORR_CAP = 1500000; let corrWarned = false, corrSet = null; // corrSet: corridor chargers of a restored (frozen) plan
+const SLIM_C = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', 'station_name', 'street_address', 'city', 'state', 'zip', 'ev_pricing', 'status_code', 'date_last_confirmed', 'open_date', 'ev_dc_fast_num', 'access_days_time', 'ev_connector_types', 'along', 'off'];
+function slimCorr(list) { const seen = new Set(); return (list || []).filter(s => s.along != null && !seen.has(s.id) && seen.add(s.id)).map(s => { const o = Object.fromEntries(SLIM_C.map(k => [k, s[k]]).filter(([, v]) => v != null && v !== '')); o.ev_charging_units = (s.ev_charging_units || []).map(u => ({connectors: Object.fromEntries(['TESLA', 'J1772COMBO'].filter(k => u.connectors && u.connectors[k]).map(k => [k, {port_count: u.connectors[k].port_count, power_kw: u.connectors[k].power_kw}]))})); return o; }); }
 function replanFrozen() { const r = planFrozen && planFrozen.redo; if (!r || !r.dests.length) return; pendingOff.forEach((st, id) => statMap.set(id, st)); pendingOff.clear(); $('from').value = r.from; $('dest').value = r.dests[0]; $('legs').textContent = ''; r.dests.slice(1).forEach(addLegInput); (r.dests.length > 1 ? runTrip(r.from, r.dests) : runRoute(r.from, r.dests[0])); }
 function restorePlan() { // load: show the saved plan (not recomputed) until the user plans again
   let sv = null; try { sv = JSON.parse(lsGet('plan_v1')); } catch (e) {} if (!sv || sv.v !== 1 || !Array.isArray(sv.items) || !sv.items.some(x => x.kind === 'stop' || x.kind === 'dest')) return;
-  planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); planDone.clear(); (sv.done || []).forEach(k => planDone.add(k)); renderPlan();
+  planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); planDone.clear(); (sv.done || []).forEach(k => planDone.add(k)); corrSet = Array.isArray(sv.corr) && sv.corr.length ? sv.corr : null; renderPlan(); if (corrSet && map) drawMap(cur, null); // corridor pins along the whole route
 }
+function thawPlan() { // first swap on a restored plan: go live on the saved corridor chargers (no AFDC call), pinning the saved stops so only the swapped one changes
+  const f = planFrozen; if (!f || !corrSet || !f.redo || f.redo.dests.length !== 1 || !planStart()) return false;
+  f.items.forEach(x => { if (x.kind === 'stop') swaps.set(`${x.leg}:${x.idx}`, x.c.id); });
+  cur = corrSet; corrSet = null; planFrozen = null; mode = 'route'; trip = {...f.trip}; fitNext = false; render(cur); drawMap(cur, trip.line, []); return true;
+}
+const swapPool = () => planFrozen && corrSet ? corrSet : cur;
 // ---- pre-trip readiness: light self-test of the car link + a status re-check of every planned stop, one line at the top of the plan card ----
 const SELFTEST_URL = 'https://tesla-send.heizalo.workers.dev/selftest?light=1', RUNBOOK_URL = 'https://github.com/heizalo/nacs-chargers/blob/main/docs/RUNBOOK.md';
 let preSt = null, preSeq = 0, preSig = ''; const preStat = new Map();
@@ -1322,7 +1337,9 @@ function tmBody() { // the computed plan: ordered stops + destination with per-l
   const leg = (m, arrive) => { const o = {distance_mi: Math.round(Math.max(0, m - mile) * 10) / 10, est_kwh: Math.round(Math.max(0, soc - arrive) / 100 * kwh * 10) / 10}; mile = m; return o; };
   const stops = st.map(it => { const c = it.c, o = {name: c.name, address: addrOf(c.s), lat: it.ll[0], lon: it.ll[1], network: networkLabel(c.s.ev_network), id: String(c.id), key: it.key, arrive: Math.round(c.arrive), charge_to: Math.round(c.chargeTo), ...leg(c.mile || 0, c.arrive)}; soc = c.chargeTo; return o; });
   const d = ds[0], destination = {name: d.name, address: d.text, lat: d.ll[0], lon: d.ll[1], key: d.key, ...leg(trip && trip.miles || mile, d.soc)};
-  return {stops, destination, usable_kwh: kwh, floor: setting('car_floor'), dest_floor: setting('car_dest'), lead_min: PRECONDITION_LEAD_MIN, auto_send: tmAuto()};
+  const inPlan = new Set(st.map(it => it.c.id)), candidates = planChargers(cur).filter(c => !inPlan.has(c.id)).sort((a, b) => (b.trusted - a.trusted) || (a.off - b.off)).slice(0, 40).sort((a, b) => a.mile - b.mile) // corridor chargers for the Worker's swap / re-target; lat/lon + mile along the route
+    .map(c => ({name: c.name, address: addrOf(c.s), lat: c.s.latitude, lon: c.s.longitude, network: networkLabel(c.s.ev_network), net: networkLabel(c.s.ev_network), id: String(c.id), mile: Math.round(c.mile * 10) / 10}));
+  return {stops, destination, candidates, ceiling: setting('car_ceil'), usable_kwh: kwh, floor: setting('car_floor'), dest_floor: setting('car_dest'), lead_min: PRECONDITION_LEAD_MIN, auto_send: tmAuto()};
 }
 async function tmRun(path, body) { if (tm.busy) return; tm.busy = true; tm.sig = ''; renderPlan(); try { const j = await tmCall(path, 'POST', body); if (j) tmSync(j); } finally { tm.busy = false; renderPlan(); } }
 function tripBlock(p) {
@@ -1486,14 +1503,14 @@ function renderPlan0() {
 const mk = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => { if (e.key === 'Escape') leaveSwap(); });
 let swapMode = null; // {key, scope: 10 | 'all', pick: charger id awaiting Switch/Cancel}
-function enterSwap(it) { if (planFrozen) return;
-  if (!swapMode || swapMode.key !== it.key) { swapMode = {key: it.key, scope: 10, pick: null}; if (map && it.ll) { follow = false; syncRec(); const pts = [it.ll, ...swapCandidates(cur, it.ll, new Set([it.c.id])).map(x => [x.s.latitude, x.s.longitude])]; mv(() => map.fit(pts)); } } // fit stop + its 10 mi candidates into the free part of the map
+function enterSwap(it) { if (planFrozen && !(corrSet && planFrozen.redo && planFrozen.redo.dests.length === 1)) return;
+  if (!swapMode || swapMode.key !== it.key) { swapMode = {key: it.key, scope: 10, pick: null}; if (map && it.ll) { follow = false; syncRec(); const pts = [it.ll, ...swapCandidates(swapPool(), it.ll, new Set([it.c.id])).map(x => [x.s.latitude, x.s.longitude])]; mv(() => map.fit(pts)); } } // fit stop + its 10 mi candidates into the free part of the map
 }
 function leaveSwap() { if (!swapMode) return; swapMode = null; drawPlan(); }
 function drawSwap() {
   const old = $('swapui'); if (old) old.remove();
   const it = swapMode && planItems.find(x => x.key === swapMode.key); if (!it) { swapMode = null; return; }
-  const skip = new Set([it.c.id, ...planNow.map(c => c.id)]), cands = swapCandidates(cur, it.ll, skip, swapMode.scope), pk = cands.find(x => x.s.id === swapMode.pick);
+  const skip = new Set([it.c.id, ...planNow.map(c => c.id)]), cands = swapCandidates(swapPool(), it.ll, skip, swapMode.scope), pk = cands.find(x => x.s.id === swapMode.pick);
   cands.forEach(x => planLayer.html([x.s.latitude, x.s.longitude], `<div class="swap-pin${pk && pk.s.id === x.s.id ? ' on' : ''}"></div>`, CAR_MODE ? 34 : 26, {z: 800, tip: networkLabel(x.s.ev_network) + ' · ' + displayName(x.s.station_name, x.s.ev_network), click: () => { swapMode.pick = x.s.id; drawPlan(); }}));
   const u = document.createElement('div'); u.id = 'swapui'; document.body.append(u); // lives over the MAP (position:fixed), never in the left panel
   const bar = mk(u, 'div', 'swap-bar'); mk(bar, 'span', 'swap-t', `Near Stop ${it.n}`);
