@@ -1,0 +1,72 @@
+diff --git a/worker/src/index.js b/worker/src/index.js
+index fce6219..b201ccb 100644
+--- a/worker/src/index.js
++++ b/worker/src/index.js
+@@ -6,6 +6,7 @@ import {mapkitToken} from './mapkit.js';
+ import {gapsList, ingestReceipts, ingestPosted} from './coverage.js';
+ import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
+ import {sendNav, status as vcpStatus, waypointString, placeIdCached, PAIRED_KEY} from './vcp.js';
++import {planSync} from './plansync.js';
+ import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
+ 
+ const ORIGIN = 'https://heizalo.github.io';
+@@ -16,7 +17,7 @@ const API = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
+ 
+ const cors = o => ({
+   'Access-Control-Allow-Origin': allowed(o) ? o : 'null',
+-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
++  'Access-Control-Allow-Methods': 'POST, GET, PUT, OPTIONS',
+   'Access-Control-Allow-Headers': 'Content-Type, x-pin',
+   'Access-Control-Max-Age': '86400',
+   'Vary': 'Origin',
+@@ -153,6 +154,11 @@ export default {
+         return json(r.body, r.status, origin);
+       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+     }
++    if (url.pathname === '/plan') { // cross-device plan sync: PIN-gated, newest wins, writes only when the plan changed
++      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
++      try { const r = await planSync(env, req.method, req.method === 'PUT' ? await req.text() : ''); return json(r.body, r.status, origin); }
++      catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
++    }
+     if (url.pathname === '/send' && req.method === 'POST') {
+       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+       const b = await req.json().catch(() => ({}));
+diff --git a/worker/src/plansync.js b/worker/src/plansync.js
+new file mode 100644
+index 0000000..5fbf617
+--- /dev/null
++++ b/worker/src/plansync.js
+@@ -0,0 +1,14 @@
++// Cross-device plan sync: one KV key `plan` = {plan, updated}. Newest `updated` wins; an unchanged plan costs no write.
++import {putIfChanged} from './robust.js';
++export const PLAN_KEY = 'plan', PLAN_MAX = 65536;
++export async function planSync(env, method, text) {
++  const cur = JSON.parse((await env.TOKENS.get(PLAN_KEY)) || 'null');
++  if (method === 'GET') return cur ? {status: 200, body: {ok: true, plan: cur.plan, updated: cur.updated}} : {status: 404, body: {ok: false, error: 'no plan'}};
++  if (method !== 'PUT') return {status: 405, body: {ok: false, error: 'GET or PUT'}};
++  if (text.length > PLAN_MAX) return {status: 413, body: {ok: false, error: 'plan too large'}};
++  let b; try { b = JSON.parse(text); } catch (e) { b = null; }
++  if (!b || typeof b.plan !== 'object' || b.plan === null || !Number.isFinite(b.updated)) return {status: 400, body: {ok: false, error: 'need {plan, updated}'}};
++  if (cur && (cur.updated > b.updated || JSON.stringify(cur.plan) === JSON.stringify(b.plan))) return {status: 200, body: {ok: true, stored: false, updated: cur.updated}};
++  await putIfChanged(env, PLAN_KEY, JSON.stringify({plan: b.plan, updated: b.updated}));
++  return {status: 200, body: {ok: true, stored: true, updated: b.updated}};
++}
+diff --git a/worker/plansync_test.mjs b/worker/plansync_test.mjs
+new file mode 100644
+index 0000000..a138c0f
+--- /dev/null
++++ b/worker/plansync_test.mjs
+@@ -0,0 +1,13 @@
++import assert from 'node:assert/strict';
++import {planSync} from './src/plansync.js';
++let puts = 0; const kv = new Map(), env = {TOKENS: {get: async k => kv.get(k) ?? null, put: async (k, v) => (puts++, void kv.set(k, v))}};
++const put = (plan, updated) => planSync(env, 'PUT', JSON.stringify({plan, updated}));
++assert.equal((await planSync(env, 'GET', '')).status, 404);
++let r = await put({a: 1}, 100); assert.equal(r.body.stored, true); assert.equal(puts, 1);
++r = await planSync(env, 'GET', ''); assert.deepEqual([r.status, r.body.plan, r.body.updated], [200, {a: 1}, 100]);
++r = await put({a: 0}, 50); assert.equal(r.body.stored, false); assert.equal(puts, 1); assert.deepEqual((await planSync(env, 'GET', '')).body.plan, {a: 1}); // older ignored
++r = await put({a: 1}, 200); assert.equal(r.body.stored, false); assert.equal(puts, 1); // identical plan: no write
++r = await put({a: 2}, 300); assert.equal(r.body.stored, true); assert.equal(puts, 2); assert.equal((await planSync(env, 'GET', '')).body.updated, 300);
++assert.equal((await planSync(env, 'PUT', 'x'.repeat(70000))).status, 413);
++assert.equal((await planSync(env, 'PUT', '{"plan":1}')).status, 400); assert.equal((await planSync(env, 'POST', '')).status, 405); assert.equal(puts, 2);
++console.log('PLANSYNC OK');

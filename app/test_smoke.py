@@ -81,6 +81,12 @@ got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=su
 assert got == [['c', 'b'], ['c', 'e', 'b', 'd']], got
 print('MAPSWAP OK')
 
+# Plan sync merge rule (pure fn): newer remote wins, equal keeps local, missing remote keeps local.
+js = "const a=require('./app/app.js');const m=a.planMerge;console.log(JSON.stringify([m({ts:5},{updated:6}),m({ts:5},{updated:5}),m({ts:5},{updated:4}),m({ts:5},null),m(null,{updated:1}),m({ts:5},{})]))"
+got = json.loads(subprocess.check_output(['node', '-e', js], cwd=root, stderr=subprocess.DEVNULL))
+assert got == ['remote', 'local', 'local', 'local', 'remote', 'local'], got
+print('PLANSYNC OK')
+
 # Display-name cleaning (pure fn): raw AFDC names -> short readable names.
 cases = [('Orlando, FL Rechargery @ Wawa - Futures Dr', 'Rechargery', 'Rechargery at Wawa · Futures Dr'), ('7Charge - Stuart 41164', '7CHARGE', '7Charge · Stuart'),
          ('Tampa, FL Electrify America - Walmart #1234', 'Electrify America', 'Electrify America · Walmart'), ('Wawa 5002', 'EVgo', 'Wawa'),

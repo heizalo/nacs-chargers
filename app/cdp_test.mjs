@@ -1,7 +1,7 @@
 // Headless end-to-end check: spoof GPS, load the page, count rows, verify Navigate link. node >=22.
 import { spawn } from 'node:child_process';
 const url = process.argv[2] || 'https://heizalo.github.io/nacs-chargers/';
-const port = 9333, prof = `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
+const port = +process.env.NACS_CDP || 9333, prof = process.env.NACS_PROFILE || `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 2500));
@@ -28,6 +28,7 @@ const PRICE_MOCK = String.raw`(()=>{if(localStorage.getItem('__autodest'))localS
  const stt=i=>localStorage.getItem('__st')==='none'?undefined:(i%7===3?{state:'unknown',trusted:false,ports_total:null,ports_available:null,ports_dc:null,checked_at:null,source:'afdc',reason:'AFDC only, never confirmed'}:{state:'online',trusted:true,ports_total:4,ports_available:2,ports_dc:4,checked_at:new Date().toISOString(),source:'mock',reason:'mock'});
  const mi=i=>{const b=mi0(i),st=stt(i);if(st)b.status=st;return b;};
  window.fetch=function(u,o){const s=String(u);
+  if(s.includes('tesla-send')&&s.includes('/plan')){const m=(o&&o.method)||'GET',g=localStorage.getItem('__psget');(window.__pslog=window.__pslog||[]).push({m,pin:o&&o.headers&&o.headers['x-pin'],body:m==='PUT'?JSON.parse(o.body):null});if(m==='PUT')return Promise.resolve(new Response('{"ok":true}',{status:200}));return Promise.resolve(g?new Response(g,{status:200}):new Response('{}',{status:404}));} // plan sync never reaches the real Worker; GET answers localStorage.__psget
   if(s.includes('tesla-send')&&s.includes('/mapkit_token'))return Promise.resolve(new Response('{}',{status:503})); // localhost is not an allowed MapKit origin: exercise the Leaflet fallback, never hit the Worker
   if(s.includes('tesla-send')&&s.includes('/terrain'))return Promise.resolve(new Response('{}',{status:500}));
   if(s.includes('tesla-send')&&s.includes('/selftest')){window.__streq=(window.__streq||0)+1;return Promise.resolve(new Response(JSON.stringify({ok:localStorage.getItem('__stest')!=='fail',checks:[]}),{status:200,headers:{'Content-Type':'application/json'}}));}
@@ -655,6 +656,26 @@ try {
     console.log('OFFLINE local:', JSON.stringify(off), off.ban && off.n >= 1 && off.pill ? 'OFFLINE PLAN OK' : 'OFFLINE PLAN FAIL');
   }
 
+  { // SYNC: /plan is mocked in the page (never the Worker). plan -> exactly one debounced PUT with the PIN header; newer remote on load -> adopted; older remote -> ignored
+    await ev("localStorage.tesla_pin='000000'; localStorage.car_batt='80'; localStorage.removeItem('plan_v1'); localStorage.removeItem('__psget')");
+    await send('Page.navigate', { url }); await sleep(3000);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(20000);
+    const puts = await ev("window.__pslog.filter(x=>x.m==='PUT').map(x=>({pin:x.pin,v:x.body.plan.v,n:x.body.plan.items.length,upd:x.body.updated===x.body.plan.ts,set:!!x.body.plan.settings}))");
+    await sleep(4000); const again = await ev("window.__pslog.filter(x=>x.m==='PUT').length"); // nothing changed -> still one
+    const gets0 = await ev("window.__pslog.filter(x=>x.m==='GET').map(x=>x.pin)");
+    const before = await ev("document.getElementById('plan').innerText");
+    // newer remote plan, served on the next page load
+    await ev("(()=>{const sv=JSON.parse(localStorage.plan_v1);sv.totals='REMOTE-NEWER';sv.items=sv.items.filter(x=>x.kind!=='stop');localStorage.__psget=JSON.stringify({ok:true,plan:sv,updated:Date.now()+60000})})()");
+    await send('Page.navigate', { url }); await sleep(4000);
+    const adopted = await ev("({txt:document.getElementById('plan').innerText,pill:(document.getElementById('syncpill')||{}).textContent,pin:window.__pslog.filter(x=>x.m==='GET').map(x=>x.pin)})");
+    // older remote plan + visibilitychange (>60 s rule bypassed by resetting the timer): ignored
+    const mid = adopted.txt;
+    await ev("(()=>{const sv=JSON.parse(localStorage.plan_v1);sv.totals='REMOTE-OLDER';localStorage.__psget=JSON.stringify({ok:true,plan:sv,updated:1});planPulledAt=0;Object.defineProperty(document,'visibilityState',{get:()=>'visible',configurable:true});document.dispatchEvent(new Event('visibilitychange'))})()"); await sleep(2000);
+    const old = await ev("({txt:document.getElementById('plan').innerText,gets:window.__pslog.filter(x=>x.m==='GET').length})");
+    console.log('SYNC page:', JSON.stringify({ puts, again, gets0, adoptedPill: adopted.pill, adoptedPin: adopted.pin, changed: adopted.txt !== before, oldIgnored: old.txt === mid, oldGets: old.gets }));
+    console.log(puts.length === 1 && puts[0].pin === '000000' && puts[0].v === 1 && puts[0].n >= 1 && puts[0].upd && puts[0].set && again === 1 && gets0.length >= 1 && gets0.every(x => x === '000000') && adopted.pill === 'Plan updated from your other device' && adopted.txt !== before && adopted.pin.every(x => x === '000000') && old.txt === mid && old.gets >= 2 ? 'SYNC OK' : 'SYNC FAIL');
+    await ev("localStorage.removeItem('tesla_pin'); localStorage.removeItem('plan_v1'); localStorage.removeItem('car_batt'); localStorage.removeItem('__psget')");
+  }
   // ---- TERRAIN / BACKUP / ADAPT (all mocked: /terrain by localStorage.__terr = factor | 'fail'; /car never leaves the page) ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.__trq=[];window.fetch=function(u,o){const s=String(u);
     if(s.includes('tesla-send')&&s.includes('/terrain')&&localStorage.__terr){window.__trq.push(s);const m=localStorage.__terr;if(m==='fail')return Promise.resolve(new Response('{}',{status:500}));
