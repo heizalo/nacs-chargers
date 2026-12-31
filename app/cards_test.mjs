@@ -1,7 +1,7 @@
 // Card header layout check + screenshots (evidence/cards_car.png, cards_phone.png). Tesla UA -> auto car mode; /prices,/status,/terrain mocked. node >=22.
 import { spawn } from 'node:child_process';
 const url = process.argv[2] || 'http://localhost:8766/index.html';
-const port = 9355, prof = `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
+const port = +process.env.NACS_CDP || 9355, prof = `${process.env.TMPDIR || '/tmp'}/nacs-chrome-${Date.now()}`;
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 2500));
