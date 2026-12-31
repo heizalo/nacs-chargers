@@ -1,9 +1,9 @@
 // Corridor chargers on a restored plan. Seeds plan_v1 (+ corr built by spreading AFDC sample rows along the route), reloads (= restore) and checks:
 // pins along the route, swap mode on the restored plan with ZERO AFDC calls, the /trip/start body (ceiling 70 + candidates), the 70 % default.
 // Screenshots car 1200x800 + phone 390x844 into evidence/. Every tesla-send + AFDC fetch is mocked and counted, nothing goes live.
-// Usage: serve app/ then  node app/corridor_test.mjs http://localhost:PORT   (env NACS_CDP, NACS_PROFILE)
+// Usage: serve app/ then  node app/corridor_test.mjs [http://localhost:PORT]   (env NACS_URL, NACS_CDP, NACS_PROFILE; default :8766)
 import {spawn, execSync} from 'node:child_process'; import fs from 'node:fs';
-const BASE = process.argv[2] || 'http://localhost:8766', port = +process.env.NACS_CDP || 9342, prof = process.env.NACS_PROFILE || '/tmp/nacs-chrome-corridor';
+const BASE = (process.argv[2] || process.env.NACS_URL || 'http://localhost:8766').replace(/\/(index\.html)?$/, ''), port = +process.env.NACS_CDP || 9342, prof = process.env.NACS_PROFILE || '/tmp/nacs-chrome-corridor';
 const here = new URL('.', import.meta.url).pathname;
 try { execSync('rm -rf ' + prof); } catch (e) {}
 const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], {stdio: 'ignore'});

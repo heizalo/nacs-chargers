@@ -1,0 +1,11 @@
+NOWRAP FAIL 560x800 [".nav<button>Navigate label clipped 94 > 71",".car<button>Send to car text 92 > 48 w111",".nav<button>Navigate label clipped 94 > 71",".nav<button>Refresh label clipped 90 > 71",".nav<button>Wake car label clipped 96 > 71",".nav<button>Re-plan label clipped 90 > 71"] buttons 133 send 25
+NOOVERLAP OK 560x800 [] ccsl true ["508:Navigate=71!clip|Send to c=111|Navigate=71!clip|Refresh=71!clip|Wake car=71!clip|Re-plan=71!clip"] msgH 43
+NOWRAP FAIL 640x900 [".nav<button>Navigate label clipped 100 > 83",".nav<button>Navigate label clipped 100 > 83",".nav<button>Refresh label clipped 96 > 83",".nav<button>Wake car label clipped 102 > 83",".nav<button>Re-plan label clipped 96 > 83"] buttons 133 send 25
+NOOVERLAP OK 640x900 [] ccsl true ["588:Navigate=83!clip|Send to c=134|Navigate=83!clip|Refresh=83!clip|Wake car=83!clip|Re-plan=83!clip"] msgH 43
+NOWRAP FAIL 720x1000 [".nav<button>Navigate label clipped 106 > 94",".nav<button>Navigate label clipped 106 > 94",".nav<button>Refresh label clipped 101 > 94",".nav<button>Wake car label clipped 107 > 94",".nav<button>Re-plan label clipped 102 > 94"] buttons 133 send 25
+NOOVERLAP OK 720x1000 [] ccsl true ["668:Navigate=94!clip|Send to c=157|Navigate=94!clip|Refresh=94!clip|Wake car=94!clip|Re-plan=94!clip"] msgH 43
+NOWRAP FAIL 800x600 [".nav<button>Navigate label clipped 111 > 106",".nav<button>Navigate label clipped 112 > 106",".nav<button>Wake car label clipped 113 > 106"] buttons 133 send 25
+NOOVERLAP OK 800x600 [] ccsl true ["748:Navigate=106!clip|Send to c=179|Navigate=106!clip|Refresh=106|Wake car=106!clip|Re-plan=106"] msgH 43
+NOWRAP FAIL 1200x800 [".nav<button>Navigate label clipped 88 > 58",".car<button>Send to car text 202 > 48 w92",".nav<button>Navigate label clipped 88 > 58",".nav<button>Refresh label clipped 83 > 58",".nav<button>Wake car label clipped 89 > 58",".nav<button>Re-plan label clipped 84 > 58"] buttons 133 send 25
+NOOVERLAP FAIL 1200x800 ["#msg text taller than its box 65 > 20 [display=block height=20px maxHeight=none overflow=visible flex=0 1 auto position=static lineHeight=21.6px]","#ccsl overlaps #msg"] ccsl true ["444:Navigate=58!clip|Send to c=92|Navigate=58!clip|Refresh=58!clip|Wake car=58!clip|Re-plan=58!clip"] msgH 61
+FORCEWIDE FAIL

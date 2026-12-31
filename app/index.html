@@ -61,6 +61,7 @@ button.add{background:var(--fill);color:var(--acct)}
 #plan,#tripsum{margin:12px 0}
 #rf #legs{flex:1 1 100%;display:flex;flex-direction:column;gap:8px}#rf #legs:empty{display:none}#rf #legs input{flex:none;width:100%}
 #rf #addleg,#rf #cleartrip{flex:1 1 40%}
+#msg,#opts,#seg,#f{flex:none!important}/* root cause of the pill-over-text bug: #msg had flex-shrink:1 + min-height:20px in the column-flex panel, so a wrapped summary was squeezed to one line and its text spilled over the pill below */
 #opts{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px}
 #sortseg{margin:0;align-items:center;padding:2px;flex:0 0 auto}#sortseg .sl{font-size:13px;color:var(--sec);padding:0 8px 0 10px}#sortseg button{flex:0 0 auto;min-height:var(--hs);padding:0 14px;font-size:14px}
 .prc{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;font-size:17px}
@@ -390,9 +391,9 @@ body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.ha
 /* reached stops: one tappable line */
 .tl-item.collapsed{padding-bottom:10px}button.tl-dl{display:block;width:100%;min-height:var(--hs);height:auto;padding:4px 0;background:none;color:var(--sec);font-size:var(--t3,14px)!important;font-weight:500;text-align:left;white-space:normal;overflow-wrap:anywhere}body.car button.tl-dl{padding:4px 0}
 /* Re-plan next to the restored pill: compact secondary, same height and type size as .spill */
-#replanfrozen,body.car #replanfrozen{height:var(--hl);min-height:var(--hl);padding:0 12px;font-size:13px!important;font-weight:600;border-radius:999px;line-height:1;background:var(--fill);color:var(--acct)}body.car #replanfrozen{font-size:14px!important}
+#replanfrozen,body.car #replanfrozen{height:var(--hl);min-height:var(--hl);padding:0 12px;font-size:13px!important;font-weight:600;border-radius:999px;line-height:1;background:var(--fill);color:var(--acct)}body.car #replanfrozen{height:var(--hp);min-height:var(--hp);padding:0 20px;font-size:16px!important}
 /* optimizer + CCS toggle: side by side, CCS wraps under the segmented control when narrow */
-.tl-modebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}.tl-modebar #planmode{flex:1 1 240px;min-width:0;margin:0}
+.tl-modebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}.tl-modebar #planmode{flex:1 1 240px;min-width:min(100%,max-content);margin:0}
 label.tl-ccs{display:inline-flex;align-items:center;gap:8px;min-height:var(--hs);padding:0 12px;border-radius:999px;background:var(--fill);color:var(--fg);font-size:var(--t3,14px);white-space:nowrap;cursor:pointer}label.tl-ccs input{width:20px;height:20px;margin:0;accent-color:var(--acct)}body.car label.tl-ccs{min-height:var(--hp);font-size:16px}body.car label.tl-ccs input{width:28px;height:28px}
 #offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
 .prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
@@ -410,6 +411,15 @@ body.car.narrow .triphint,body.car.narrow .tl-note,body.car.narrow .tl-ready,bod
 #swapui{position:fixed;z-index:15;left:0;top:0;width:0;height:0}#swapui .swap-bar,#swapui .swap-card{position:fixed;background:rgba(28,28,30,.96);color:var(--fg,#f5f5f7);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 24px rgba(0,0,0,.5);overflow-wrap:anywhere}
 .swap-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-radius:14px;padding:6px 8px}.swap-t{font-weight:600}.swap-n{color:var(--sec);font-size:13px}.swap-bar button{min-height:44px;padding:0 14px}.swap-bar .on{background:var(--acc,#0a84ff);color:#fff}
 .swap-card{box-sizing:border-box;padding:12px 12px 12px;border-radius:16px}.swap-cx{position:absolute;top:2px;right:2px;min-width:44px;min-height:44px;padding:0;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center}.swap-ct{padding-right:40px;font-size:14px}.swap-err{color:var(--err);margin-top:6px}.swap-cq{font-weight:600;margin:6px 0}.swap-btns{display:flex;flex-wrap:wrap;gap:8px}.swap-btns button{flex:1 1 110px;min-height:48px}.swap-go{background:var(--acc,#0a84ff);color:#fff}body.car .swap-bar button,body.car .swap-btns button,body.car .swap-cx{min-height:56px}body.car .swap-cx{min-width:56px}
+/* PERMANENT INVARIANTS (Sol, car photo, Tesla split-screen 560-640 px) - never regress:
+   1) "Send to car" (.send button.car) and every .bar button keep their label on ONE line: nowrap + min-width:max-content;
+      the .bar wraps (Send takes its own full-width row) instead of squeezing the button to a few px (letter-per-line).
+   2) The "Also show CCS" pill (#ccsl / #opts) is a normal flow row BELOW the summary (#msg); it never overlaps the text
+      (no absolute/negative-margin tricks; the summary may wrap freely). Guards: force_wide_shots.mjs NOWRAP/NOOVERLAP. */
+.send button.car{white-space:nowrap!important;min-width:max-content!important;flex-shrink:0}
+body.car .bar,body.car .row>.bar{flex-wrap:wrap!important}
+body.car .bar button,body.car .row>.bar>button,body.car.narrow :is(.cact,#nextbar,.offban,.row>.bar,.tl-act) button{white-space:nowrap!important;min-width:max-content!important;flex-shrink:0}
+body.car .send,body.car .row>.bar>.send{flex:2 1 max-content!important}
 </style></head><body class="wide2"><div id="map"></div><main>
 <div class="grab" id="grab" role="button" tabindex="0" aria-label="Resize panel"><i></i></div>
 <div id="nextbar" hidden></div><div id="offline2" role="status" hidden></div>
