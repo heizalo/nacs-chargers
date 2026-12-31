@@ -6,6 +6,7 @@ import {mapkitToken} from './mapkit.js';
 import {gapsList, ingestReceipts, ingestPosted} from './coverage.js';
 import {KEY as TRIP_KEY, newTrip, sameTrip, publicTrip, tripTick, ev as tripEv} from './trip.js';
 import {sendNav, status as vcpStatus, waypointString, placeIdCached, PAIRED_KEY} from './vcp.js';
+import {planSync} from './plansync.js';
 import {priceOne, priceBatch, statusOne, rateLimited} from './price.js';
 
 const ORIGIN = 'https://heizalo.github.io';
@@ -16,7 +17,7 @@ const API = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 
 const cors = o => ({
   'Access-Control-Allow-Origin': allowed(o) ? o : 'null',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'POST, GET, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, x-pin',
   'Access-Control-Max-Age': '86400',
   'Vary': 'Origin',
@@ -159,6 +160,11 @@ export default {
         const r = b && !Array.isArray(b) && b.posted ? await ingestPosted(env, b) : await ingestReceipts(env, b);
         return json(r.body, r.status, origin);
       } catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
+    }
+    if (url.pathname === '/plan') { // cross-device plan sync: PIN-gated, newest wins, writes only when the plan changed
+      if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);
+      try { const r = await planSync(env, req.method, req.method === 'PUT' ? await req.text() : ''); return json(r.body, r.status, origin); }
+      catch (e) { return json({ok: false, error: String(e.message || e).slice(0, 200)}, 500, origin); }
     }
     if (url.pathname === '/send' && req.method === 'POST') {
       if (!safeEq(req.headers.get('x-pin') || '', String(env.API_PIN))) return json({ok: false, error: 'bad pin'}, 401, origin);

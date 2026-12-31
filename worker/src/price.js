@@ -172,7 +172,7 @@ async function cpFetch(env, budget, dev) {
     const slim = {_t: Date.now(), stationPrice: j.stationPrice, openCloseStatus: j.openCloseStatus, stationStatus: j.stationStatusV2 || j.stationStatus,
       portsInfo: {ports: ((j.portsInfo || {}).ports || []).map(p => ({status: p.statusV2 || p.status, level: p.level, dl: p.displayLevel}))}, latitude: j.latitude, longitude: j.longitude};
     mem.set(key, {t: slim._t, v: slim});
-    await kvPut(env, budget, 'price:r:' + key, slim, 120);
+    await kvPut(env, budget, 'price:r:' + key, slim, 1800); // long KV expiry: freshness is the _t check above; a live entry lets write-on-change skip identical results
     return {j: slim, hit: false};
   })();
   cpInflight.set(key, p);
@@ -464,7 +464,7 @@ async function blink(env, budget, q) {
       }
     }
     mem.set(key, {t: r._t, v: r});
-    await kvPut(env, budget, 'price:r:' + key, r, r.none ? BLINK_NEG_TTL : 300);
+    await kvPut(env, budget, 'price:r:' + key, r, r.none ? BLINK_NEG_TTL : 1800); // see cpFetch: expiry != freshness
   }
   if (r.none) { q._neg = hit; return null; }     // no flexible plan / no price -> typical table (negative-cached 24 h)
   const cur = blinkNow(r.tiers, q.state);
