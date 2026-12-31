@@ -12,6 +12,8 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Blockers / needs Sol: car-side tests need Sol at the car (pair virtual key via https://tesla.com/_ak/heizalo.github.io, then `bash spikes/vcp_first_test.sh --status`, whole-trip test, trip-mode test; checklist in 12-26 handoff "Next to the car"). Revenue rail (Stripe Pro / affiliate / iOS wrapper) unpicked.
 
 ## Requests (from Sol, one checkbox per item)
+- [ ] 2026-12-30 22:15 — car screen photo: each stop card is too tall. Collapse every stop to ONE line (e.g. `2 · Sheetz Store 647 · 22→54% · 9 min · $11.63 · Send`); tap the line to expand to the full card (status, detour, pricing, backup, …). Next-stop card may stay expanded. Keep every control reachable in the expanded state.
+- [x] 2026-12-30 22:05 — planner efficiency stays FIXED (280 Wh/mi), do not switch to measured rolling efficiency (suggestion declined)
 - [ ] 2026-12-30 (evening) — continue the NACS work, apply the changes Sol asked for, mindful of Cloudflare quota; DELEGATE the work (3 workers) to finish faster
 - [ ] 2026-12-30 — charge ceiling default 80 → 70 % (charging curve: above 70 % is slow); floor STAYS 20 % (Sol, firm). Planner/Worker/trip reroute all read ceiling from settings (SET_DEF.car_ceil, planner `ceiling`, Worker trip 'charge to 80%' feasibility) — change the default everywhere, Sol can still set it in Settings
 - [x] 2026-12-30 — default Wh/mi stays 280 (Sol decided 12-30: keep as-is; telemetry-learned Wh/mi handles the rest). DECLINED
