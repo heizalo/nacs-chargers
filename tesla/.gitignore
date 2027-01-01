@@ -1,3 +1,6 @@
 geocode_cache.json
 receipts_posted.json
 charging_scope_ok
+reconcile_log.jsonl
+reconcile_findings.md
+__pycache__/

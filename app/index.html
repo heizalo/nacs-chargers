@@ -256,6 +256,8 @@ details[open]>summary::after{transform:rotate(90deg)}
 #trip{background:rgba(44,44,46,.96);border:1px solid var(--hair);border-radius:16px;box-shadow:0 -4px 20px rgba(0,0,0,.3)}
 .seg{background:var(--fill)}.seg button.on{background:rgba(255,255,255,.22);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 input[type=text],input:not([type]),input[type=number]{background:var(--fill);border:1px solid transparent}
+/* NEVER-AGAIN (Sol 2027-01-01): iOS Safari auto-zooms the page when a focused input's font-size < 16px and does not zoom back (Battery % in .meta was 13-14px). Every text/number input and select stays >= 16px. */
+input[type=text],input:not([type]),input[type=number],input[type=search],select{font-size:max(16px,1em)}
 .net,.tl-net,.tl-alth{font-size:13px;font-weight:600;letter-spacing:.06em}
 .name{font-size:17px;font-weight:600;letter-spacing:-.01em}body.car .name{font-size:24px;margin:0 0 1px}
 .row>.dist,.meta{font-size:13px}body.car .row>.dist{font-size:16px}body.car .meta{font-size:15px}body.car .net,body.car .tl-net{font-size:15px}
