@@ -5,12 +5,9 @@
   <key>Label</key><string>local.nacs-receipts</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>/Users/sol/nacs-chargers/tesla/receipts.py</string>
-    <string>--mail</string>
-    <string>--post</string>
-    <string>--days</string>
-    <string>60</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>/usr/bin/python3 tesla/receipts.py --mail --post --days 60; rc=$?; /usr/bin/python3 tesla/receipts_reconcile.py || true; exit $rc</string>
   </array>
   <key>WorkingDirectory</key><string>/Users/sol/nacs-chargers</string>
   <key>EnvironmentVariables</key>
