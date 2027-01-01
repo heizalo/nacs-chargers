@@ -1342,8 +1342,9 @@ function planApply(remote) { // same path as a reload: write plan_v1, then resto
 }
 async function planPull(force) {
   if (!hasPin() || (!force && Date.now() - planPulledAt < 60000)) return; planPulledAt = Date.now();
-  try { const r = await planPlay('GET'); if (!r.ok) return; const j = await r.json(); let loc = null; try { loc = JSON.parse(lsGet('plan_v1')); } catch (e) {}
-    if (planMerge(loc, j) === 'remote' && j.plan && j.plan.v === 1) planApply(j); } catch (e) {} // offline / bad reply: silent, local wins
+  try { let loc = null; try { loc = JSON.parse(lsGet('plan_v1')); } catch (e) {} const r = await planPlay('GET');
+    if (!r.ok) { if (loc && (r.status === 404 || r.status === 204)) planPush(); return; } // the Worker has no plan yet: an already-planned device seeds it on load so the other device can pull
+    const j = await r.json(); const w = planMerge(loc, j); if (w === 'remote' && j.plan && j.plan.v === 1) planApply(j); else if (w === 'local' && loc) planPush(); } catch (e) {} // offline / bad reply: silent, local wins
 }
 const CORR_CAP = 1500000; let corrWarned = false, corrSet = null; // corrSet: corridor chargers of a restored (frozen) plan
 const SLIM_C = ['id', 'ev_network', 'ev_network_ids', 'latitude', 'longitude', 'station_name', 'street_address', 'city', 'state', 'zip', 'ev_pricing', 'status_code', 'date_last_confirmed', 'open_date', 'ev_dc_fast_num', 'access_days_time', 'ev_connector_types', 'along', 'off'];
