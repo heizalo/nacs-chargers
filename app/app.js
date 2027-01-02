@@ -418,7 +418,7 @@ function minDepart(leg, chargers, o, id, lo, hi) {
   const ok = v => { const q = run(v); return q.feasible && q.stops.length === n0 && q.stops.some(s => s.id === id); }; // same plan shape: no extra stop, destination still reached
   if (hi <= lo || !ok(hi)) return Math.max(lo, hi); let a = lo, b = hi; while (a < b) { const m = Math.floor((a + b) / 2); if (ok(m)) b = m; else a = m + 1; } return a;
 }
-if (typeof module !== 'undefined') module.exports = {stopSummary, sessionFor, doneSummary, shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine, swapCandidates, slimCorr, CEIL_DEF, planMerge};
+if (typeof module !== 'undefined') module.exports = {stopSummary, sessionFor, doneSummary, shouldAutoDest, networkLabel, pickWhMi, minDepart, displayName, parkCost, costForStop, rateNow, tierAt, dayMatch, priceKey, scheduleStops, observedPace, paceFactor, SPEED_FACTOR, PLAN_DEFAULTS, minRate, fmtTime, fmtClock, fmtDur, socAfter, planCharging, reachableMiles, pickStops, evalPlan, optimizePlans, tradeoffText, TIME_VALUE, NATIONAL_RATE, MODE_TV, BEAM, chargeMinutes, carCurve, hopFactor, terrainSummary, tripObserved, adaptStops, retargetPick, PLAN_W, plugs, filterStations, hav, cumMiles, project, splitLegs, simplify, toWkt, orderAlong, gDir, collapsedRow, namedStop, tmLine, swapCandidates, slimCorr, CEIL_DEF, planMerge, carSnap, adoptCar};
 
 // ---- UI ----
 // Car mode = Tesla in-car browser (UA 'Tesla'), ?car in the URL, or the footer toggle (localStorage car_mode '1'; '0' forces it off unless ?car).
@@ -870,9 +870,10 @@ function learnedRow(par) { // 'Learned from your driving: 262 Wh/mi (38 trips)' 
   cb.onchange = () => { try { localStorage.setItem('wh_use_learned', cb.checked ? '1' : '0'); } catch (e) {} renderCar(); renderPlan(); }; par.append(l);
 }
 function manualBatt() { const v = parseFloat(lsGet('car_batt')); return v >= 0 && v <= 100 ? v : null; }
-function startSoc() { // car data if fresh (<15 min), else manual override, else last known car value
-  const d = carData, has = d && d.battery_level != null;
-  if (has && !d.stale && Date.now() - d.ts < 15 * 60000) return {soc: d.battery_level, src: 'car'};
+function startSoc() { // telemetry first (Sol 2027-01-01: the car's own reading must drive the plan): fresh car (<15 min) → last known car reading (<6 h, the Worker caches it) → the typed value only when the car gave nothing
+  const d = carData, has = d && d.battery_level != null, age = has ? Date.now() - d.ts : Infinity;
+  if (has && !d.stale && age < 15 * 60000) return {soc: d.battery_level, src: 'car'};
+  if (has && age < 6 * 3600000) return {soc: d.battery_level, src: 'car ' + ago(d.ts)};
   const m = manualBatt(); if (m != null) return {soc: m, src: 'manual'};
   if (has) return {soc: d.battery_level, src: 'last known'};
   return null;
@@ -881,7 +882,7 @@ const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 
 const carFix = () => { const d = carData; return d && typeof d.lat === 'number' && typeof d.lon === 'number' && typeof d.gps_ts === 'number' && Date.now() - d.gps_ts < 600000 ? {latitude: d.lat, longitude: d.lon} : null; };
 async function fetchCar(wake) { // 4 s timeout (35 s for wake, which polls the car); carBusy is always cleared
   if (!hasPin() || carBusy) return; carBusy = true; carT = Date.now(); carMsg = wake ? 'Waking car… (up to 30 s)' : 'Refreshing…'; renderCar();
-  const ac = new AbortController(), to = setTimeout(() => ac.abort(), wake ? 35000 : 4000);
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), wake ? 35000 : 10000); // 10 s: phone networks + Worker cold start; 4 s timed out and left the plan on a stale manual %
   try {
     const r = await fetch(CAR_URL + (wake ? '?wake=1' : ''), {headers: {'x-pin': lsGet('tesla_pin') || ''}, signal: ac.signal});
     const j = await r.json().catch(() => ({}));
@@ -1333,7 +1334,7 @@ function savePlan(items, totTxt, startSub, from) {
   if (!trip || planFrozen || !items.some(x => x.kind === 'dest') || items.some(x => x.kind === 'gap' || x.kind === 'note')) return;
   const slim = x => x.kind !== 'stop' ? x : {...x, c: {id: x.c.id, name: x.c.name, arriveAt: +x.c.arriveAt, arrive: x.c.arrive, chargeTo: x.c.chargeTo, minutes: x.c.minutes, cost: x.c.cost, detour_mi: x.c.detour_mi, nacs: x.c.nacs, unverified: x.c.unverified, edited: x.c.edited, mile: x.c.mile, backup: x.c.backup, s: Object.fromEntries(SLIM_S.map(k => [k, x.c.s[k]]))}};
   const corr = mode === 'route' ? slimCorr(tripLegs ? tripLegs.flatMap(L => L.stations) : cur) : []; // the route's corridor chargers: a restored plan redraws them and can swap
-  const mk = c => ({v: 1, settings: planSettings(), corr: c.length ? c : undefined, trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)});
+  const mk = c => ({v: 1, settings: planSettings(), car: carSnap(), corr: c.length ? c : undefined, trip: {start: trip.start, dest: trip.dest, miles: trip.miles, secs: trip.secs, from: trip.from, to: trip.to, line: trip.line ? simplify(trip.line, 300) : null}, from, redo: tripLegs ? {from: tripLegs[0].fromText === 'My location' ? '' : tripLegs[0].fromText, dests: tripLegs.map(l => l.toText)} : {from: trip.from || '', dests: [trip.to]}, totals: totTxt, startSub, sent: Object.fromEntries(sentAt), done: [...planDone], items: items.map(slim)});
   let sv = mk(corr); if (corr.length && JSON.stringify(sv).length > CORR_CAP) { sv = mk([]); if (!corrWarned) { corrWarned = true; console.warn('plan_v1: corridor chargers dropped (> 1.5 MB)'); } }
   try { writePlan(sv); } catch (e) { try { writePlan(mk([])); } catch (e2) {} } // quota: keep the plan itself, drop the corridor set
   syncClear();
@@ -1354,6 +1355,10 @@ async function planPush() { // skip when unchanged since the last push: every PU
   try { const r = await planPlay('PUT', JSON.stringify({plan: sv, updated: sv.ts})); if (r.ok) planPushed = planSig(sv); } catch (e) {} // offline: local copy wins, next save retries
 }
 function syncPill(t) { const d = document.createElement('div'); d.id = 'syncpill'; d.textContent = t; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);max-width:90vw;z-index:9999;padding:8px 16px;border-radius:999px;background:#0071e3;color:#fff;font:600 14px system-ui;box-shadow:0 2px 12px #0006'; document.body.append(d); setTimeout(() => d.remove(), 5000); }
+// Sol 2027-01-01: the car's telemetry travels WITH the plan, so the phone never has to read the car again — the car page snapshots its last reading into plan_v1 and the other device adopts it when newer than its own.
+const CAR_SNAP_KEYS = ['battery_level', 'ts', 'lat', 'lon', 'gps_ts', 'odometer', 'charging_state', 'state', 'usable_battery_level', 'battery_range', 'est_battery_range', 'outside_temp'];
+function carSnap() { const d = carData; if (!d || d.battery_level == null) return undefined; const o = {}; CAR_SNAP_KEYS.forEach(k => { if (d[k] != null) o[k] = d[k]; }); o.ts = d.ts || Date.now(); return o; }
+function adoptCar(sv) { const c = sv && sv.car; if (!c || c.battery_level == null || !(c.ts > 0)) return false; if (carData && carData.ts >= c.ts) return false; carData = {...c, ok: true, via: 'sync'}; carT = Date.now(); return true; }
 function planApply(remote) { // same path as a reload: write plan_v1, then restorePlan()
   const sv = {...remote.plan, ts: remote.updated}; try { Object.entries(sv.settings || {}).forEach(([k, v]) => { if (!PLAN_SET_KEYS.includes(k)) return; if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }); localStorage.setItem('plan_v1', JSON.stringify(sv)); } catch (e) { return; }
   planPushed = planSig(sv); showCcs = lsGet('show_ccs') === '1'; { const c = $('ccs'); if (c) c.checked = showCcs; } restorePlan(); syncPill('Plan updated from your other device');
@@ -1370,7 +1375,7 @@ function slimCorr(list) { const seen = new Set(); return (list || []).filter(s =
 function replanFrozen() { const r = planFrozen && planFrozen.redo; if (!r || !r.dests.length) return; pendingOff.forEach((st, id) => statMap.set(id, st)); pendingOff.clear(); $('from').value = r.from; $('dest').value = r.dests[0]; $('legs').textContent = ''; r.dests.slice(1).forEach(addLegInput); (r.dests.length > 1 ? runTrip(r.from, r.dests) : runRoute(r.from, r.dests[0])); }
 function restorePlan() { // load: show the saved plan (not recomputed) until the user plans again
   let sv = null; try { sv = JSON.parse(lsGet('plan_v1')); } catch (e) {} if (!sv || sv.v !== 1 || !Array.isArray(sv.items) || !sv.items.some(x => x.kind === 'stop' || x.kind === 'dest')) return;
-  planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); planDone.clear(); (sv.done || []).forEach(k => planDone.add(k)); corrSet = Array.isArray(sv.corr) && sv.corr.length ? sv.corr : null; renderPlan(); if (corrSet && map) drawMap(cur, null); // corridor pins along the whole route
+  adoptCar(sv); planFrozen = sv; mode = 'route'; trip = {...sv.trip}; sentAt.clear(); Object.entries(sv.sent || {}).forEach(([k, v]) => sentAt.set(k, v)); planDone.clear(); (sv.done || []).forEach(k => planDone.add(k)); corrSet = Array.isArray(sv.corr) && sv.corr.length ? sv.corr : null; renderPlan(); if (corrSet && map) drawMap(cur, null); // corridor pins along the whole route
 }
 function thawPlan() { // first swap on a restored plan: go live on the saved corridor chargers (no AFDC call), pinning the saved stops so only the swapped one changes
   const f = planFrozen; if (!f || !corrSet || !f.redo || f.redo.dests.length !== 1 || !planStart()) return false;
@@ -1584,7 +1589,7 @@ function renderPlan0() {
   items.forEach(it => {
     if (it.kind === 'note') return tl.append(Object.assign(document.createElement('div'), {className: 'pstop bad', textContent: it.text}));
     if (it.kind === 'gap') { const e = document.createElement('div'); e.className = 'pstop bad gap'; const pl = it.pl;
-      e.textContent = `${it.pre}No verified charger within range after ${pl.gapFrom < 0.5 ? 'the start' : 'mile ' + pl.gapFrom.toFixed(0)}.` + (pl.gapUnv && !o.allowUnverified ? ' Turn on “Allow unverified chargers” under Adjust to include unverified ones.' : '') + (showCcs ? '' : ' Try “Also show CCS chargers”.'); return tl.append(e); }
+      e.textContent = `${it.pre}No verified charger within range after ${pl.gapFrom < 0.5 ? 'the start' : 'mile ' + pl.gapFrom.toFixed(0)}.` + (pl.gapFrom < 0.5 && ss && ss.soc <= setting('car_floor') + 1 ? ` Start ${N0(ss.soc)}% (${ss.src}) is at the ${N0(setting('car_floor'))}% arrival floor — ${hasPin() ? 'tap Refresh under Car to read the real battery %' : 'enter your real battery %'}.` : '') + (pl.gapUnv && !o.allowUnverified ? ' Turn on “Allow unverified chargers” under Adjust to include unverified ones.' : '') + (showCcs ? '' : ' Try “Also show CCS chargers”.'); return tl.append(e); }
     tl.append(tlItem(it, it === nextIt, it === lastIt, firstND));
   });
   const notes = []; if (hasPin()) notes.push(`Send each stop to the car about ${PRECONDITION_LEAD_MIN} minutes before arrival so the battery preconditions.`, 'Your Tesla accepts one destination at a time. Send each stop when you leave the previous one.');
