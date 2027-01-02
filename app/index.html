@@ -440,6 +440,7 @@ body.car .send,body.car .row>.bar>.send{flex:2 1 max-content!important}
 body.car .row.cx>.name{font-size:20px}body.car .row.cx>.dist,body.car .row.cx>.prc{font-size:16px}
 @media(max-width:560px){.row.cx>.dist{display:none}.row.cx>.prc{max-width:34%}}
 .row.cx.hl{border-color:var(--acc)}
+.row.cx>.name{min-width:25%!important}.row.cx>:is(.dist,.prc){flex:0 1 auto!important;min-width:0!important}.row.cx>.bar>.send button.car{font-size:17px!important;min-height:calc(var(--cxh) - 12px)!important;padding:0 10px!important}body.narrow .row.cx>:is(.prc,.dist){display:none}body.narrow .row.cx{gap:5px;padding:4px 8px!important}body.narrow .row.cx>.bar>.send button.car{font-size:16px!important;padding:0 8px!important}body.narrow .row.cx>.bar{gap:0}@media(max-width:600px){body.narrow .row.cx>.rchev{display:none}}
 /* plan rows */
 .tl-item.cx,.tl-item.ox{--cxh:48px}body.car .tl-item.cx{--cxh:56px}
 .tl-line{display:none}.tl-item.cx .tl-line{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--cxh);padding:0;background:none;color:var(--fg);text-align:left;font:inherit;border-radius:10px}
