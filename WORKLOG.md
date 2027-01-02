@@ -54,6 +54,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - [ ] 2026-12-26 — test whole-trip push and trip mode at the car (parked)
 
 ## Done
+- 2027-01-01 20:50 EST — Sol's phone still zoomed (Safari remembers tab zoom): added unzoomViewport() on load/visible (pins maximum-scale=1 for 300 ms then restores). Deployed.
 - 2027-01-01 20:05 EST — deleg_d07bdd01 merged (wt-send, wt-map, tesla reconcile d777ae4); gate: smoke 0 fail, CARDS/COMPACT/DONE/VICINITY/ADDSTOP/SENDTRIP/JUMP/PRICEFAIL/LEGS/CCSPLAN OK, force_wide OVERFLOW/NOWRAP/NOOVERLAP OK x5 + FORCEWIDE OK, e2e 0 FAIL/48 OK. DEPLOYED (app.js 46e3692e) to gh-pages + pages.dev. Worktrees removed. Open follow-ups: (a) save real plan snapshots for receipts_reconcile (none exist → every row 'no planned price'); (b) add reconcile line to ~/.hermes/scripts/nacs_receipts_weekly.sh; (c) EVgo/EA receipt mails don't parse.
 - 2027-01-01 18:40 EST — e2e 0 FAIL/48 OK; DEPLOYED: iOS inputs >=16px (Battery % no longer zooms the page — Sol's report), /plan seeded on load by an already-planned device (phone had no route because Worker /plan was 404 until a change). Pre-existing force_wide_shots FAILs on merged main (tl-dl done-row clip at 560/640; OVERFLOW flags sr-only children of collapsed rows) steered to wt-send.
 - 2027-01-01 17:35 EST — merged main full e2e 0 FAIL / 48 OK (/tmp/head-e2e2.log). PAGE DEPLOYED: gh-pages + nacs-chargers.pages.dev (app.js md5 0f325c7d). Phone and car now have everything from rounds 1-2.
