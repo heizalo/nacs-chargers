@@ -487,7 +487,7 @@ function mapkitEngine() {
     destroy: () => m.destroy(),
     group() { const g = {a: [], o: []}; return {
       clear() { m.removeAnnotations(g.a); m.removeOverlays(g.o); g.a = []; g.o = []; },
-      line(pts, o) { const v = new mapkit.PolylineOverlay(pts.map(C), {style: new mapkit.Style({lineWidth: o.weight, strokeColor: o.color, strokeOpacity: o.opacity, lineCap: 'round', lineJoin: 'round'}), enabled: false}); m.addOverlay(v); g.o.push(v); },
+      line(pts, o) { const v = new mapkit.PolylineOverlay(pts.map(C), {style: new mapkit.Style({lineWidth: o.weight, strokeColor: o.color, strokeOpacity: o.opacity, lineCap: 'round', lineJoin: 'round', lineDash: o.dashArray ? o.dashArray.split(' ').map(Number) : []}), enabled: false}); m.addOverlay(v); g.o.push(v); },
       html(ll, html, n, o = {}) { const d = document.createElement('div'); d.style.cssText = `width:${n}px;height:${n}px`; d.innerHTML = html; const a = ann(g, ll, d, n, o);
         return {getLatLng: () => ({lat: a.coordinate.latitude, lng: a.coordinate.longitude}), move: p => { a.coordinate = C(p); }, set: h => { d.innerHTML = h; }, z: v => place(a, n, v)}; },
       dot(ll, o) { const d = document.createElement('div'); d.style.cssText = 'border-radius:50%;box-sizing:border-box;border-style:solid'; const a = ann(g, ll, d, 2 * o.r, o);
@@ -1169,6 +1169,7 @@ function doSwap(it, id, asked) { if (planFrozen && !thawPlan()) return; // repla
 function tlItem(it, next, last, firstND) {
   const d = document.createElement('div'), mk = (p, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.append(e); return e; };
   d.id = 'tl_' + it.key; d.className = 'tl-item tl-row' + (it.kind === 'stop' ? ' pstop' + (it.c.unverified ? ' unvstop' : '') : ' tl-dest') + (last ? ' tl-end' : '') + (planSel === it.key ? ' sel' : '') + (it.done ? ' isdone' : '');
+  if (it.kind === 'stop' || it.kind === 'dest') d.style.setProperty('--lc', legCol(it) + (it.done ? '59' : '')); // same colour as the map leg that ends here
   mk(d, 'div', 'tl-dot' + (it.kind === 'dest' ? ' dest' : ''), it.kind === 'stop' ? String(it.n) : '');
   const body = mk(d, 'div', 'tl-body');
   if (it.kind === 'stop' && it.done) { // reached stop: one tappable line; tapping toggles the full row
@@ -1666,18 +1667,18 @@ function drawPlan() { // numbered stop markers + destination pins on the map; ev
   legLines(); drawSwap();
   markers.forEach((m, id) => styleMarker(id));
 }
-const LEG_COL = [ACC, '#bf5af2']; // alternating leg colours; a leg whose end stop is done is dimmed
+const LEG_COL = ['#648fff', '#ffb000', '#dc267f', '#fe6100', '#785ef0']; // IBM colour-blind-safe cycle, readable on dark maps; leg k ends at the k-th stop/destination, done legs are dimmed
+const legEnds = () => planItems.filter(x => x.kind === 'stop' || x.kind === 'dest'), legCol = it => LEG_COL[Math.max(0, legEnds().indexOf(it)) % LEG_COL.length];
 function legLines() { // route cut at each planned stop: start→1, 1→2, …, last→destination, plus a connector for off-route pins
   const by = new Map(); planItems.forEach(it => { const g = parseInt(it.key, 10) || 0; if (!by.has(g)) by.set(g, []); by.get(g).push(it); });
-  let n = 0;
   by.forEach((its, g) => {
     const line = tripLegs ? tripLegs[g] && tripLegs[g].line : trip && trip.line; if (!line || line.length < 2) return;
     const stops = its.filter(x => x.kind === 'stop' && x.c.mile != null).sort((a, b) => a.c.mile - b.c.mile), ends = [...stops, ...its.filter(x => x.kind === 'dest')];
     const parts = splitLegs(line, stops.map(x => x.c.mile)), cum = cumMiles(line);
-    parts.forEach((pts, i) => { const it = ends[i]; if (!it || pts.length < 2) return; const col = LEG_COL[n++ % 2], op = it.done ? .35 : 1;
+    parts.forEach((pts, i) => { const it = ends[i]; if (!it || pts.length < 2) return; const col = legCol(it), op = it.done ? .35 : 1;
       planLayer.line(pts.map(p => [p[1], p[0]]), {color: col, weight: 5, opacity: op, interactive: false});
       if (it.kind !== 'stop') return; const q = pts[pts.length - 1], off = project(line, cum, [it.ll[1], it.ll[0]]).off;
-      if (off > 0.15) planLayer.line([[q[1], q[0]], it.ll], {color: col, weight: window.__mapEngine === 'mapkit' ? 2 : 3, opacity: op, dashArray: '2 7', interactive: false}); });
+      if (off > 0.15) planLayer.line([[q[1], q[0]], it.ll], {color: col, weight: 2, opacity: op, dashArray: '2 6', interactive: false}); });
   });
 }
 

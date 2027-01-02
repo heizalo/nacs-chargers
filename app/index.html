@@ -173,7 +173,7 @@ button.tl-adjust{min-height:var(--hs);background:none;color:var(--acct);padding:
 .tl-item::before{content:'';position:absolute;left:21px;top:0;bottom:0;width:2px;background:color-mix(in srgb,var(--acc) 55%,transparent)}
 .tl-start::before{top:22px}.tl-end::before{bottom:auto;height:22px}
 #plan .pstop.tl-item{border-top:0;padding:8px 8px 16px}
-.tl-row{cursor:pointer}.tl-row:active{background:var(--fill)}.tl-row.sel{background:rgba(255,255,255,.04)}.tl-row.sel .tl-name{color:var(--acct)}
+.tl-row{cursor:pointer}.tl-row[style*="--lc"]{box-shadow:inset 4px 0 0 var(--lc)}.tl-row:active{background:var(--fill)}.tl-row.sel{background:rgba(255,255,255,.04)}.tl-row.sel .tl-name{color:var(--acct)}
 .tl-dot{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;background:#ff3b30;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c2e}
 .tl-dot.start{width:16px;height:16px;margin:6px;background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent)}
 .tl-dot.dest{background:#fff}.tl-dot.dest::after{content:'';width:10px;height:10px;background:#000;border-radius:2px}
@@ -397,6 +397,7 @@ body.hasnext h1{top:calc(26px + var(--nbh,60px))}@media(min-width:900px){body.ha
 /* optimizer + CCS toggle: side by side, CCS wraps under the segmented control when narrow */
 .tl-modebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}.tl-modebar #planmode{flex:1 1 240px;min-width:min(100%,max-content);margin:0}
 label.tl-ccs{display:inline-flex;align-items:center;gap:8px;min-height:var(--hs);padding:0 12px;border-radius:999px;background:var(--fill);color:var(--fg);font-size:var(--t3,14px);white-space:nowrap;cursor:pointer}label.tl-ccs input{width:20px;height:20px;margin:0;accent-color:var(--acct)}body.car label.tl-ccs{min-height:var(--hp);font-size:16px}body.car label.tl-ccs input{width:28px;height:28px}
+.tl-modebar label.tl-ccs,body.car .tl-modebar label.tl-ccs{min-height:calc(var(--segh,40px) + 4px)} /* same height as the Fastest/Balanced/Cheapest segment */
 #offline2{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:14px}#offline2[hidden]{display:none}body.car #offline2{font-size:17px}
 .prc.stale .pv,.prc.stale .tag,.prc.stale .free{color:var(--sec);opacity:.6}.pd.stale{background:transparent;border:1.5px solid var(--sec)}
 body.car.narrow main{zoom:.8;width:clamp(360px,calc(50vw / .8),520px);padding:0 14px} /* Tesla browser < 900 px: forced two-pane, panel scaled down; 360-520 px wide (x.8) so the map keeps ~half the screen yet cards have room */
