@@ -184,7 +184,7 @@ try {
   const on = await nearbyCheck();
   const ui = await ev(`(()=>{const vis=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
     const t=document.querySelector('.row .name');const bs=[...document.querySelectorAll('button')].filter(vis);
-    return {car:document.body.classList.contains('car'),title:parseFloat(getComputedStyle(t).fontSize),minBtn:Math.min(...bs.map(b=>b.getBoundingClientRect().height)),nBtn:bs.length,
+    return {car:document.body.classList.contains('car'),title:parseFloat(getComputedStyle(t).fontSize),minBtn:Math.min(...bs.map(b=>b.getBoundingClientRect().height)),nBtn:bs.length,small:bs.filter(b=>b.getBoundingClientRect().height<44).map(b=>Math.round(b.getBoundingClientRect().height)+':'+b.className+':'+b.textContent.trim().slice(0,20)+'@'+(b.parentElement.id||b.parentElement.className)),
       share:bs.filter(b=>/^share/i.test(b.textContent)).length,send:bs.filter(b=>b.textContent==='Send to car').length,pct:parseFloat(getComputedStyle(document.querySelector('.cpct')).fontSize),
       base:parseFloat(getComputedStyle(document.body).fontSize),inp:Math.min(...[...document.querySelectorAll('input[type=text],input:not([type])')].filter(vis).map(i=>i.getBoundingClientRect().height)),
       panelRight:document.querySelector('main').getBoundingClientRect().right,mapLeft:document.getElementById('map').getBoundingClientRect().left,mapH:document.getElementById('map').getBoundingClientRect().height,tiles:document.querySelectorAll('.leaflet-tile').length,
