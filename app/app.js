@@ -1341,6 +1341,8 @@ function savePlan(items, totTxt, startSub, from) {
 // ---- plan sync: plan_v1 (+ plan settings) mirrors to the Worker so the car and the phone show the same plan. Newest `ts` wins; car mode and the PIN never sync. ----
 const PLAN_URL = 'https://tesla-send.heizalo.workers.dev/plan', PLAN_SET_KEYS = ['car_whmi', 'wh_manual', 'car_kwh', 'car_floor', 'car_dest', 'car_ceil', 'show_ccs', 'plan_adv_v1']; // plan_adv_v1 holds mode, ceiling-side advanced knobs
 function planSettings() { return Object.fromEntries(PLAN_SET_KEYS.map(k => [k, lsGet(k)])); }
+// NEVER-AGAIN (Sol 2027-01-01): iOS Safari remembers a tab's pinch/auto zoom across reloads, so a page once zoomed by a small input stayed zoomed (panel cut off). If the visual viewport is scaled on load/return, briefly pin maximum-scale=1 (forces 1x) and restore the normal viewport so pinch-zoom on the map still works.
+function unzoomViewport() { try { const vv = window.visualViewport; if (!vv || vv.scale <= 1.01) return; const m = document.querySelector('meta[name=viewport]'); if (!m) return; const orig = m.getAttribute('content'); m.setAttribute('content', orig + ',maximum-scale=1'); setTimeout(() => m.setAttribute('content', orig), 300); } catch (e) {} }
 function planMerge(local, remote) { return remote && Number.isFinite(remote.updated) && !(local && local.ts >= remote.updated) ? 'remote' : 'local'; } // newer wins; equal or missing remote keeps local
 const planSig = sv => JSON.stringify({...sv, ts: 0});
 let planPushT = 0, planPushed = '', planPulledAt = 0;
@@ -1880,6 +1882,7 @@ if (typeof document !== 'undefined') {
   $('addleg').onclick = () => addLegInput('').focus(); $('cleartrip').onclick = clearTrip;
   $('sortd').onclick = () => setSort('distance'); $('sortp').onclick = () => setSort('price'); setSort(sortMode);
   try { const sv = JSON.parse(lsGet('trip_v1')); if (sv && sv.dests && sv.dests.length > 1) { $('from').value = sv.from || ''; $('dest').value = sv.dests[0]; sv.dests.slice(1).forEach(addLegInput); } } catch (e) {} // saved trip: inputs restored, press Plan route
+  unzoomViewport(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') unzoomViewport(); });
   syncClear(); restorePlan(); planPull(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') planPull(); }); window.addEventListener('online', () => renderPlan()); window.addEventListener('offline', () => renderPlan());
   if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // not on localhost tests (http)
   $('pinbtn').onclick = setPin;
