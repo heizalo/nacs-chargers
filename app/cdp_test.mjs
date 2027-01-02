@@ -172,7 +172,7 @@ try {
   // ---- CAR mode: ?car=1 at 1200x800, /car mocked via localStorage.__carmock (online | low | offline) ----
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const f=window.fetch;window.fetch=function(u,o){const s=String(u);
     if(s.includes('tesla-send')&&s.includes('/car')){const m=localStorage.__carmock;if(m==='online'||m==='low')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'online',battery_level:m==='low'?30:55,battery_range:m==='low'?85:150,lat:localStorage.__cp?+localStorage.__cp.split(',')[0]:28.5421,lon:localStorage.__cp?+localStorage.__cp.split(',')[1]:-81.3790,heading:localStorage.__cp?+localStorage.__cp.split(',')[2]:null,gps_ts:Date.now(),stale:false,ts:Date.now()}),{status:200,headers:{'Content-Type':'application/json'}}));
-      if(m==='offline')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'asleep',stale:true,lat:null,lon:null,heading:null,gps_ts:null,ts:Date.now()-3600000,battery_level:55}),{status:200,headers:{'Content-Type':'application/json'}}));}
+      if(m==='offline')return Promise.resolve(new Response(JSON.stringify({ok:true,state:'asleep',stale:true,lat:null,lon:null,heading:null,gps_ts:null,ts:Date.now()-(+localStorage.__carage||7)*3600000,battery_level:55}),{status:200,headers:{'Content-Type':'application/json'}}));}
     return f.apply(this,arguments)}})()` });
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
   const carUrl = url + '?car=1';
@@ -814,6 +814,17 @@ try {
       const T=document.getElementById('plantotals');return {n,bad,car:document.body.classList.contains('car'),tot:T?T.innerText:'',totOk:!!T&&T.scrollWidth<=T.clientWidth+1}})()`);
     console.log('CAR OVERFLOW:', JSON.stringify(OV));
     console.log(OV.car && OV.n > 10 && OV.totOk && !OV.bad.length ? 'CAR OVERFLOW OK' : 'CAR OVERFLOW FAIL');
+  }
+  { // TELEM (Sol 2027-01-01): the car's own reading drives the plan — a 1 h-old asleep reading (55%) beats the typed 30%; a 7 h-old one does not
+    await ev("for (const k of ['plan_v1','trip_v1']) localStorage.removeItem(k); localStorage.tesla_pin='000000'; localStorage.car_batt='30'; localStorage.__pm='mock'; localStorage.__carmock='offline'; localStorage.__carage='1'");
+    await send('Page.navigate', { url }); await sleep(8000);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+    const T1 = await ev("document.getElementById('plan').innerText.match(/Depart[^\\n]*/)?.[0]||''");
+    await ev("localStorage.removeItem('__carage'); for (const k of ['plan_v1','trip_v1']) localStorage.removeItem(k)"); await send('Page.navigate', { url }); await sleep(8000);
+    await ev("document.getElementById('segr').click(); document.getElementById('from').value='Orlando, FL'; document.getElementById('dest').value='Tampa, FL'; document.getElementById('rf').requestSubmit(); document.activeElement.blur()"); await sleep(16000);
+    const T2 = await ev("document.getElementById('plan').innerText.match(/Depart[^\\n]*/)?.[0]||''");
+    console.log('TELEM:', JSON.stringify({ T1, T2 }));
+    console.log(/55%\s*\(car \d+ min ago|car 1 h ago\)/.test(T1) && /30%\s*\(?manual/i.test(T2) ? 'TELEM OK' : 'TELEM FAIL');
   }
   { // DESTFIRST E2E (car mode, PIN): planning a NEW route sends the destination once, first; a restored plan does not; /send is mocked here (never the Worker)
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{if(!localStorage.__dfmock)return;const f=window.fetch;window.__dfSends=[];window.fetch=function(u,o){const s=String(u);if(s.includes('tesla-send')&&s.includes('/send')){window.__dfSends.push(JSON.parse(o.body).text);return Promise.resolve(new Response(JSON.stringify({ok:true,queued:false}),{status:200}));}return f.apply(this,arguments)}})()` });

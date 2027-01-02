@@ -85,3 +85,7 @@ Pages app + Cloudflare Worker that finds non-Tesla chargers usable by a Tesla, p
 - Test price: curl -X POST $WORKER/prices with Origin header (Python urllib gets 403). Example in 12-28 handoff.
 - Runner: tesla/price_sources.py --source NAME|all [--dry] [--post] [--limit N] [--probe]. Runbook: docs/RUNBOOK.md "Price sources".
 - Rules: secrets only in ~/.secrets/tesla/; never print VIN/PIN/tokens; `unset PYTHONPATH`; commits prefixed `TASK:`; KV 1000 writes/day.
+- [ ] 2027-01-02 11:10 Sol (car photo, compact layout accepted "good compressed version"):
+  - [ ] a. nearby compact rows: show distance AND price on the same one line for every option (they are hidden in car/narrow; currently `body.narrow .row.cx>:is(.prc,.dist){display:none}`)
+  - [ ] b. NEXT STOP card: add a red "End" button next to Send (ends the trip = existing `tmRun('/stop')` / #tripend action, with confirm), additive
+  - [ ] c. car page shows "Position: browser" and no telemetry — find why the car browser gets no /car data (PIN present? 4 s timeout? car-mode detection without ?car=1) and fix
