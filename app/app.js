@@ -741,7 +741,7 @@ const priceQuery = s => ({network: s.ev_network || '', id: (s.ev_network_ids && 
 async function loadPrices(list) { // never throws, never shows an error: failed rows keep 'Price unknown'
   const now = Date.now();
   const dn = doneIds(), need = list.filter(s => { if (dn.has(String(s.id))) return false; const st = priceStatus.get(s.id), age = now - (priceAt.get(s.id) || 0);
-    return !(st === 'loading' || (st === 'done' && age < 300000) || (st === 'fail' && age < 60000)); });
+    return !(st === 'loading' || (st === 'done' && age < 300000) || (st === 'fail' && age < 300000)); });
   need.forEach(s => priceStatus.set(s.id, 'loading'));
   for (let i = 0; i < need.length; i += 60) {
     const chunk = need.slice(i, i + 60), ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000);
@@ -756,6 +756,9 @@ async function loadPrices(list) { // never throws, never shows an error: failed 
     paintPrices();
   }
 }
+function priceRetryBtn(par, s, inLine) { const r = document.createElement('span'); r.className = 'tl-pretry'; r.setAttribute('role', 'button'); r.textContent = 'Price unavailable · retry'; r.title = 'Try the price again'; r.onclick = e => { e.stopPropagation(); retryPrice(s); }; par.append(r); return r; }
+const priceTry = new Map(); // station id -> last manual retry; at most one per 5 min (Cloudflare quota)
+function retryPrice(s) { const t = Date.now(); if (t - (priceTry.get(s.id) || 0) < 300000) return false; priceTry.set(s.id, t); priceStatus.delete(s.id); priceAt.delete(s.id); loadPrices([s]); return true; }
 const SRC_TAG = {live: 'live', posted: 'posted', afdc: 'AFDC'}; // typical/receipt/unknown carry their meaning in the price text itself
 const srcTag = info => SRC_TAG[info.source];
 const appOnly = info => /app-only/i.test(info.notes || '');
@@ -839,7 +842,7 @@ function paintPrices() {
   if (typeof document === 'undefined') return;
   if (sortMode === 'price') render(cur); else cur.forEach(s => { const row = $('st' + s.id); if (row) paintRow(row, s); });
   paintSummary();
-  if (mode === 'route') renderPlan();
+  if (mode === 'route' || planFrozen) renderPlan(); // a restored plan (mode != route) repaints too: late prices never showed there
 }
 function setSort(m) {
   sortMode = m; try { localStorage.setItem('sort_mode', m); } catch (e) {}
@@ -1093,7 +1096,7 @@ const planDone = new Set(); // row keys already passed (auto-resume, trip mode, 
 function collapsedRow(done, expanded, firstNotDone, isDest) { return !!done && !expanded && !firstNotDone && !isDest; } // reached stops fold to one line; the Next stop, the destination and rows the user opened stay full
 function namedStop(n, name) { return name ? `Stop ${n} · ${name}` : `Stop ${n}`; }
 const planExp = new Set(); // done rows the user expanded this session (not persisted)
-function planJump(key) { planSel = key; planExp.add(key); focusKey = 'tl_' + key; renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
+function planJump(key) { planSel = key; planExp.add(key); rowOpen.set(key, true); focusKey = 'tl_' + key; renderPlan(); const r = $('tl_' + key); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'}); } // same as the map-marker click
 const rowOpen = new Map(); // compact rows: key -> true/false the user chose this session (in memory); no entry = default (the next upcoming stop open, everything else one line)
 const isOpen = (key, dflt) => rowOpen.has(key) ? rowOpen.get(key) : !!dflt;
 const doneIds = () => new Set([...planDone].map(k => String(k).split(':')[1])); // station ids of passed stops: never re-verified / re-priced
@@ -1147,6 +1150,17 @@ function tlSend(it, next) { // this row's own Send; the first unsent row is the 
   b.onclick = () => sendRow(it, b, st, it.kind === 'dest' ? 'Send destination' : 'Send');
   w.append(b, st); return w;
 }
+let restPriced = 0;
+const tripSnd = {busy: false, at: 0, msg: '', err: false};
+async function sendTrip(all) { // destination first, then the stops (last stop -> Stop 1, so the car ends on the next one); one /send each, status on the header .sendst
+  const now = Date.now(); if (tripSnd.busy || now - tripSnd.at < 10000) return; tripSnd.at = now; tripSnd.busy = true; tripSnd.err = false;
+  const q = all.filter(x => !x.done).reverse(), gb = document.createElement('button'), gs = document.createElement('span'); let n = 0;
+  for (const it of q) { const nm = it.kind === 'dest' ? 'destination' : 'Stop ' + it.n; tripSnd.msg = `Sending ${n + 1} of ${q.length} · ${nm}…`; renderPlan();
+    if (!(await postSend(gb, gs, it.text, 'Send', it.key))) { tripSnd.err = true; tripSnd.msg = `${n} of ${q.length} sent · ${nm} failed: ${gs.textContent}`; break; }
+    n++; markSent(it.key); }
+  if (!tripSnd.err) tripSnd.msg = `Trip sent · ${n} of ${q.length} at ${fmtTime(Date.now())}`;
+  tripSnd.busy = false; renderPlan();
+}
 async function sendRow(it, b, st, label) { if (await postSend(b, st, it.text, label, it.key)) { markSent(it.key); focusKey = 'tl_' + it.key; renderPlan(); } } // the one per-stop send: row button and Next stop bar
 function doSwap(it, id, asked) { if (planFrozen && !thawPlan()) return; // replace stop it with charger id (alternative or backup) and re-plan the rest; asks first if the stop was already sent (asked = the map card already did)
   if (isSent(it.key)) { if (!asked && !confirm('This stop was already sent. Replace it?')) return; sentAt.delete(it.key); }
@@ -1169,6 +1183,7 @@ function tlItem(it, next, last, firstND) {
   if (!it.done) { d.classList.add(cxOpen ? 'ox' : 'cx');
     if (!cxOpen) { const ln = mk(body, 'button', 'tl-line'), nm = it.kind === 'stop' ? displayName(it.c.name, String(it.c.s.ev_network || '').replace(/ network$/i, '')) : it.name; ln.type = 'button'; ln.setAttribute('aria-expanded', 'false'); ln.setAttribute('aria-label', 'Show details of ' + it.label);
       mk(ln, 'span', 'tl-ln-n', nm); mk(ln, 'span', 'tl-ln-m', it.kind === 'stop' ? stopSummary(it.c) : `${N0(it.soc)}% · ${fmtTime(it.at)}`); mk(ln, 'span', 'tl-chv', '▾');
+      if (it.kind === 'stop' && !priceCache.get(it.c.id) && priceStatus.get(it.c.id) === 'fail' && !it.c.pending) priceRetryBtn(ln, it.c.s, true);
       ln.onclick = e => { e.stopPropagation(); rowOpen.set(it.key, true); focusKey = d.id; renderPlan(); }; } }
   if (it.kind === 'stop') {
     const c = it.c, dn = displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, ''));
@@ -1176,8 +1191,8 @@ function tlItem(it, next, last, firstND) {
     mk(body, 'div', 'pname tl-name', dn).title = c.name;
     mk(body, 'div', 'tl-sub tl-chg', `Arrive ${N0(c.arrive)}% → Charge to ${N0(c.chargeTo)}% · ${N0(c.minutes)} min`); mk(body, 'div', 'tl-det', `Arrives ${fmtTime(c.arriveAt)}`);
     const mt = mk(body, 'div', 'tl-meta'); mt.append(planPill(c.s)); mk(mt, 'span', 'tl-det', (c.detour_mi != null ? (c.detour_mi >= 0.05 ? `detour ${c.detour_mi.toFixed(1)} mi` : 'On route') : '') + (c.nacs ? '' : (c.detour_mi != null ? ' · ' : '') + 'CCS'));
-    { const inf = priceCache.get(c.id), st = priceStatus.get(c.id), pr = c.pending ? 'Pricing…' : inf ? priceText(inf, rateNow(inf, c.arriveAt)) : st === 'fail' ? 'Price unknown' : 'Pricing…';
-      const pl = mk(body, 'div', 'tl-det tl-price', pr); chkMark(pl, c.id, 'age', networkLabel(c.s.ev_network)); }
+    { const inf = priceCache.get(c.id), st = priceStatus.get(c.id), pr = c.pending ? 'Pricing…' : inf ? priceText(inf, rateNow(inf, c.arriveAt)) : st === 'fail' ? '' : 'Pricing…';
+      const pl = mk(body, 'div', 'tl-det tl-price', pr); if (!inf && st === 'fail' && !c.pending) priceRetryBtn(pl, c.s); else chkMark(pl, c.id, 'age', networkLabel(c.s.ev_network)); }
     if (c.unverified) mk(body, 'div', 'meta err', 'Used because no verified charger covers this gap.');
     if (c.backup) { const bk = mk(body, 'button', 'tl-bk'), open = planBk === it.key; mk(bk, 'span', 'tl-bkl', 'Backup: ' + displayName(c.backup.name, c.backup.net)); bk.type = 'button'; bk.title = 'Show the backup charger'; bk.setAttribute('aria-expanded', open ? 'true' : 'false'); bk.disabled = !!planFrozen;
       bk.onclick = e => { e.stopPropagation(); planBk = open ? null : it.key; focusKey = d.id; renderPlan(); }; }
@@ -1495,7 +1510,7 @@ function readyLine(p, items) {
     bad.forEach(({c, n}) => { const it = items.find(x => x.c === c); parts.push({t: `${namedStop(n, displayName(c.name, String(c.s.ev_network || '').replace(/ network$/i, '')))} not verified`, fn: () => { if (it) planJump(it.key); }}); });
     nob.forEach(({n}) => parts.push({t: `Stop ${n} has no backup`}));
     if (preSt.car === true) parts.push({t: 'car link OK'}); else if (carBad) parts.push({t: 'car link needs attention', href: RUNBOOK_URL});
-    parts.push({t: `${ok} of ${live.length} stops verified`});
+    { const fb = bad[0], fi = fb && items.find(x => x.c === fb.c); parts.push({t: `${ok} of ${live.length} stops verified`, fn: fi ? () => planJump(fi.key) : null}); }
   }
   parts.forEach((x, i) => { d.append(i ? ' · ' : ' '); if (x.href) { const a = mk0(d, 'a', 'rdl', x.t); a.href = x.href; a.target = '_blank'; a.rel = 'noopener'; } else if (x.fn) { const e = mk0(d, 'button', 'rdl', x.t); e.type = 'button'; e.onclick = x.fn; } else d.append(x.t); });
 }
@@ -1548,7 +1563,7 @@ function renderPlan0() {
     savePlan(items, totTxt, startSub, from);
   }
   if (sgBox) [['fastest', 'Fastest'], ['balanced', 'Balanced'], ['cheapest', 'Cheapest']].forEach(([k, lab]) => { const b = btn(lab, () => { if (k === o.mode) return; advSet('mode', k); swaps.clear(); extras.clear(); forced.clear(); undoPrev.clear(); departEd.clear(); evPins.clear(); focusKey = 'pm_' + k; renderPlan(); }); b.type = 'button'; b.id = 'pm_' + k; b.setAttribute('aria-pressed', k === o.mode ? 'true' : 'false'); if (k === o.mode) b.classList.add('on'); sgBox.append(b); });
-  planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c);
+  planItems = items; planNow = items.filter(x => x.kind === 'stop').map(x => x.c); if (planFrozen && !restPriced) restPriced = setTimeout(() => { const pl = planItems.filter(x => x.kind === 'stop' && !x.done && !planDone.has(x.key)).map(x => x.c.s); if (pl.length) loadPrices(pl); }, 3000); // once, after the first position fix had a chance to mark passed stops done // restored stops are not in cur: price them (no-op when fresh / in flight / failed < 5 min)
   const sig = planNow.map(c => c.id).join(',') + (planFrozen ? '|f' : ''); // pre-trip check once per distinct plan
   if (planNow.length && sig !== preSig && navigator.onLine !== false) { preSig = sig; clearTimeout(preWait); if (planFrozen && !resumed && planDone.size === 0) preWait = setTimeout(preTrip, 2500); else setTimeout(preTrip, 0); } // restored plan: give resumeCheck a moment to mark the passed stops so they are never re-verified
   readyLine(p, items); tripBlock(p); wholeTripBlock(p);
@@ -1561,6 +1576,7 @@ function renderPlan0() {
   el('tl-name', !from || from === 'My location' ? 'Your location' : shortName(from), sb); { const m = /^(.*?) \((\w+)\)$/.exec(startSub), sub = el('tl-sub', m ? m[1] : startSub, sb); if (m) { const pl = mk0(sub, 'span', 'spill src', m[2][0].toUpperCase() + m[2].slice(1)); pl.title = 'Battery level source'; } } start.append(sd, sb, document.createElement('div')); tl.append(start);
   if (!planFrozen) autoDest(items);
   const sendable = items.filter(x => x.kind === 'stop' || x.kind === 'dest'); sendable.forEach((x, i) => { x.sent = isSent(x.key); x.done = planDone.has(x.key) || (tmActive() && i < tm.data.current_index); });
+  if (hasPin() && sendable.some(x => !x.done)) { const sb = btn(tripSnd.busy ? 'Sending…' : 'Send trip', () => sendTrip(sendable)); sb.className = 'tl-adjust tl-sendtrip'; sb.id = 'sendtrip'; sb.type = 'button'; sb.disabled = tripSnd.busy; sb.setAttribute('aria-label', 'Send the destination, then every stop, to the car'); hd.append(sb); mk0(hd, 'span', 'sendst' + (tripSnd.err ? ' err' : ''), tripSnd.msg).id = 'sendtripst'; }
   const firstND = sendable.find(x => !x.done), nextIt = sendable.find(x => !x.sent && !x.done), lastIt = sendable[sendable.length - 1];
   items.forEach(it => {
     if (it.kind === 'note') return tl.append(Object.assign(document.createElement('div'), {className: 'pstop bad', textContent: it.text}));
